@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/bricolage-grotesque/wdth.css";
+import "@fontsource-variable/archivo/wdth.css";
 import "@fontsource-variable/instrument-sans/wght.css";
 import "./globals.css";
 import { Nav } from "@/components/nav";
@@ -32,7 +32,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 export const viewport: Viewport = {
-  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#111833" }, { media: "(prefers-color-scheme: dark)", color: "#090d1d" }],
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#0c2340" }, { media: "(prefers-color-scheme: dark)", color: "#061225" }],
   width: "device-width",
   initialScale: 1,
 };
@@ -48,7 +48,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="min-h-dvh">
         <I18nProvider locale={locale}>
         <FeedbackProvider>
-          <a href="#contenu" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-full focus:bg-marigold focus:px-4 focus:py-2 focus:font-semibold focus:text-chrome">Aller au contenu</a>
+          <a href="#contenu" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-full focus:bg-action focus:px-4 focus:py-2 focus:font-semibold focus:text-on-action">Aller au contenu</a>
           {user ? (
             <div className="md:flex">
               <Nav admin={isAdminEmail(user.email)} />

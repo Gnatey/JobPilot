@@ -189,7 +189,7 @@ export function TriageDeck({ initial, day }: { initial: Reco[]; day?: DayInfo })
             <div className="mt-7 flex items-center justify-center gap-5">
               <button onClick={() => setReasonFor(cur)} className="grid h-16 w-16 place-items-center rounded-full border border-line bg-surface text-bad shadow-lift transition-transform hover:scale-105 active:scale-95" aria-label="Pas pour moi" title="Pas pour moi (←)"><X size={28} /></button>
               <button onClick={skip} disabled={queue.length < 2} className="grid h-12 w-12 place-items-center rounded-full border border-line bg-surface text-muted transition-transform hover:scale-105 active:scale-95 disabled:opacity-40" aria-label="Plus tard" title="Plus tard (↓)"><CornerUpRight size={20} /></button>
-              <button onClick={accept} className="grid h-16 w-16 place-items-center rounded-full bg-marigold text-chrome shadow-lift transition-transform hover:scale-105 active:scale-95" aria-label="Je candidate" title="Je candidate (→)"><Check size={30} strokeWidth={2.6} /></button>
+              <button onClick={accept} className="grid h-16 w-16 place-items-center rounded-full bg-action text-on-action shadow-lift transition-transform hover:scale-105 active:scale-95" aria-label="Je candidate" title="Je candidate (→)"><Check size={30} strokeWidth={2.6} /></button>
             </div>
           )}
           <p className="mt-6 hidden text-center text-sm text-muted md:block">

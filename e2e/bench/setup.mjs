@@ -17,7 +17,9 @@ for (const d of ["app", "components", "lib", "public", "scripts", "supabase", "d
 }
 for (const f of ["next.config.ts", "package.json", "postcss.config.mjs", "tsconfig.json", "next-env.d.ts", "AGENTS.md"]) if (existsSync(join(repo, f))) cpSync(join(repo, f), join(dest, f));
 // 2. node_modules : liens en dur (rapide, sans espace disque)
-if (!existsSync(join(dest, "node_modules"))) execFileSync("cp", ["-al", join(repo, "node_modules"), join(dest, "node_modules")]);
+// (refaits à chaque fois : un paquet installé depuis la dernière préparation doit y être ; supprimer des liens ne touche pas au dépôt)
+rmSync(join(dest, "node_modules"), { recursive: true, force: true });
+execFileSync("cp", ["-al", join(repo, "node_modules"), join(dest, "node_modules")]);
 rmSync(join(dest, ".next"), { recursive: true, force: true });
 // 3. Faux fournisseurs
 const bench = join(dest, "bench");

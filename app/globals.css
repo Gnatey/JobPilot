@@ -3,64 +3,72 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme {
-  --color-paper: #f2f4f9;
+  /* « Plan de vol » (refonte du 30 novembre 2026) : encre marine, papier de carte marine, une seule couleur d'action (magenta) ; le jaune reste le surlignage (focus de lecture, étape à faire, rang du milieu d'un score) */
+  --color-paper: #edf1f5;
   --color-surface: #ffffff;
-  --color-ink: #151c38;
-  --color-muted: #566083;
-  --color-line: #dde2ee;
+  --color-ink: #0c2340;
+  --color-muted: #4b5d76;
+  --color-line: #d3dce6;
   --color-marigold: #f5b800;
   --color-marigold-deep: #8f6700;
   --color-good: #12805c;
-  --color-bad: #c72f5a;
+  --color-bad: #b4340a;
   --color-sky: #3556d6;
-  --color-chrome: #111833;
-  --color-chrome-2: #1b2548;
-  --color-chrome-ink: #c4cbe6;
-  --color-chart-1: #4a5a9c;
+  --color-chrome: #0c2340;
+  --color-chrome-2: #163a63;
+  --color-chrome-ink: #c5d3e6;
+  --color-chart-1: #2b6396;
   --color-chart-2: #d9a100;
+  /* L'action : bouton principal, lien d'action, anneau de focus. Blanc dessus en clair, encre foncée en sombre (le rose y est plus clair) */
+  --color-action: #c4175f;
+  --color-on-action: #ffffff;
   /* Texte posé sur un fond plein rouge ou vert (pastille, bouton de suppression) : blanc en clair, encre foncée en sombre (le rouge et le vert y sont plus clairs) */
   --color-on-solid: #ffffff;
-  --font-display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
-  --shadow-lift: 0 1px 2px rgb(17 24 51 / 0.06), 0 8px 24px -12px rgb(17 24 51 / 0.18);
+  --shadow-lift: 0 1px 2px rgb(12 35 64 / 0.06), 0 8px 24px -12px rgb(12 35 64 / 0.2);
 }
 
 /* Mode sombre : automatique (réglage du téléphone) ou forcé par le bouton Apparence */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --color-paper: #0c1124;
-    --color-surface: #141b36;
-    --color-ink: #e9edf8;
-    --color-muted: #9aa5c6;
-    --color-line: #263056;
+    --color-paper: #08162a;
+    --color-surface: #0f2038;
+    --color-ink: #e8eef7;
+    --color-muted: #9fb0c8;
+    --color-line: #1f3452;
     --color-marigold-deep: #f2c230;
     --color-good: #35c493;
-    --color-bad: #ff7a9c;
-    --color-sky: #8aa2ff;
-    --color-chrome: #090d1d;
-    --color-chrome-2: #151c38;
-    --color-chart-1: #7a8de6;
+    --color-bad: #ff8a65;
+    --color-sky: #8fb0ff;
+    --color-chrome: #061225;
+    --color-chrome-2: #0f2038;
+    --color-chart-1: #6fa3d6;
     --color-chart-2: #e0ad1a;
-    --color-on-solid: #0c1124;
+    --color-action: #ff6fa3;
+    --color-on-action: #2a0614;
+    --color-on-solid: #08162a;
     --shadow-lift: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -12px rgb(0 0 0 / 0.6);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --color-paper: #0c1124;
-  --color-surface: #141b36;
-  --color-ink: #e9edf8;
-  --color-muted: #9aa5c6;
-  --color-line: #263056;
+  --color-paper: #08162a;
+  --color-surface: #0f2038;
+  --color-ink: #e8eef7;
+  --color-muted: #9fb0c8;
+  --color-line: #1f3452;
   --color-marigold-deep: #f2c230;
   --color-good: #35c493;
-  --color-bad: #ff7a9c;
-  --color-sky: #8aa2ff;
-  --color-chrome: #090d1d;
-  --color-chrome-2: #151c38;
-  --color-chart-1: #7a8de6;
+  --color-bad: #ff8a65;
+  --color-sky: #8fb0ff;
+  --color-chrome: #061225;
+  --color-chrome-2: #0f2038;
+  --color-chart-1: #6fa3d6;
   --color-chart-2: #e0ad1a;
-  --color-on-solid: #0c1124;
+  --color-action: #ff6fa3;
+  --color-on-action: #2a0614;
+  --color-on-solid: #08162a;
   --shadow-lift: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -12px rgb(0 0 0 / 0.6);
   color-scheme: dark;
 }
@@ -77,18 +85,19 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 ::selection { background: color-mix(in srgb, var(--color-marigold) 45%, transparent); }
-:focus-visible { outline: 2px solid var(--color-marigold); outline-offset: 2px; border-radius: 6px; }
+/* Anneau de focus : la couleur d'action (le jaune ne se voit pas sur un fond clair : moins de 3 : 1) */
+:focus-visible { outline: 2px solid var(--color-action); outline-offset: 2px; border-radius: 6px; }
 
 @layer components {
-  /* Titres : Bricolage resserré, c'est la voix de l'app */
+  /* Titres : Archivo serré et gras (largeur 75 %), c'est la voix de l'app */
   .display {
     font-family: var(--font-display);
-    font-stretch: 84%;
-    font-weight: 780;
-    letter-spacing: -0.022em;
-    line-height: 1.02;
+    font-stretch: 75%;
+    font-weight: 800;
+    letter-spacing: -0.012em;
+    line-height: 1;
   }
-  .heading { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.012em; }
+  .heading { font-family: var(--font-display); font-stretch: 88%; font-weight: 700; letter-spacing: -0.006em; }
 
   .field {
     width: 100%;
@@ -102,7 +111,7 @@ body {
   }
   .field::placeholder { color: color-mix(in srgb, var(--color-muted) 75%, transparent); }
   .field:hover { border-color: color-mix(in srgb, var(--color-muted) 55%, var(--color-line)); }
-  .field:focus { outline: none; border-color: var(--color-marigold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-marigold) 28%, transparent); }
+  .field:focus { outline: none; border-color: var(--color-action); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-action) 22%, transparent); }
 
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
@@ -114,8 +123,8 @@ body {
   .btn:hover { border-color: color-mix(in srgb, var(--color-muted) 70%, var(--color-line)); }
   .btn:active { transform: scale(.975); }
   .btn:disabled, .btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; transform: none; }
-  .btn-primary { background: var(--color-marigold); border-color: var(--color-marigold); color: #151c38; box-shadow: inset 0 -2px 0 rgb(0 0 0 / .12); }
-  .btn-primary:hover { background: #ffc61a; border-color: #ffc61a; }
+  .btn-primary { background: var(--color-action); border-color: var(--color-action); color: var(--color-on-action); box-shadow: inset 0 -2px 0 rgb(0 0 0 / .16); }
+  .btn-primary:hover { background: color-mix(in srgb, var(--color-action) 88%, var(--color-ink)); border-color: color-mix(in srgb, var(--color-action) 88%, var(--color-ink)); }
   .btn-ghost { border-color: transparent; background: transparent; }
   .btn-ghost:hover { background: color-mix(in srgb, var(--color-line) 55%, transparent); border-color: transparent; }
   .btn-danger { color: var(--color-bad); }

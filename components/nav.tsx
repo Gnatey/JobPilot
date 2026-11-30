@@ -169,7 +169,7 @@ export function Nav({ admin = false }: { admin?: boolean }) {
           </Link>
         ))}
         <Link href="/offres/nouvelle" aria-label={t("Analyser une offre")} className="flex items-center justify-center">
-          <span className="-mt-7 grid h-14 w-14 place-items-center rounded-full bg-marigold text-chrome shadow-[0_8px_20px_-6px_rgba(245,184,0,.7)] ring-4 ring-paper">
+          <span className="-mt-7 grid h-14 w-14 place-items-center rounded-full bg-action text-on-action shadow-[0_8px_20px_-6px_rgb(196_23_95_/_.6)] ring-4 ring-paper">
             <Plus size={26} strokeWidth={2.5} />
           </span>
         </Link>

@@ -43,6 +43,9 @@ const PAIRS: [string, string, string][] = [
   ["on-solid", "good", "coche sur pastille verte"],
   ["chrome-ink", "chrome", "menu latéral"],
   ["chrome", "marigold", "chiffre sur pastille jaune"],
+  ["on-action", "action", "texte du bouton principal (magenta)"],
+  ["action", "paper", "lien d'action et anneau de focus sur la page (non-texte : 3 suffirait)"],
+  ["action", "surface", "lien d'action et anneau de focus sur une carte"],
 ];
 for (const [name, theme] of [["clair", light], ["sombre", dark]] as const) {
   for (const [fg, bg, usage] of PAIRS) {
@@ -50,7 +53,12 @@ for (const [name, theme] of [["clair", light], ["sombre", dark]] as const) {
     ok(`${name} : ${usage} (${fg} sur ${bg})`, r >= 4.5, `${r.toFixed(2)} (${theme[fg]} sur ${theme[bg]})`);
   }
 }
-ok("bouton principal : encre foncée sur jaune", ratio("#151c38", light.marigold) >= 4.5 && /\.btn-primary \{[^}]*color: #151c38/.test(css));
+ok("bouton principal : texte `on-action` sur fond `action` (la couleur d'action, plus le jaune)", /\.btn-primary \{[^}]*background: var\(--color-action\)[^}]*color: var\(--color-on-action\)/.test(css));
+ok("l'anneau de focus est la couleur d'action (le jaune ne se voit pas sur un fond clair)", /:focus-visible \{ outline: 2px solid var\(--color-action\)/.test(css));
+ok("le rouge d'erreur reste distinct du magenta d'action (teintes à plus de 25° d'écart)", (() => {
+  const hue = (hex: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 0; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; };
+  return [light, dark].every((t) => { const x = Math.abs(hue(t.bad) - hue(t.action)); return Math.min(x, 360 - x) > 25; });
+})());
 
 // Garde-fou : aucun texte blanc posé sur un fond plein rouge ou vert (illisible en sombre) ; utiliser `text-on-solid`
 function walk(dir: string, out: string[] = []): string[] {
