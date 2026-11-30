@@ -74,6 +74,8 @@ const CANON: Record<string, string> = {
   comptable: "comptable", comptables: "comptable",
   // Pluriels courants des intitulés informatiques : « bases de données » et « base de données » sont le même métier (11 novembre : « gestionnaire de base de données » contre « Administrateur de bases de données »)
   bases: "base", systemes: "systeme", reseaux: "reseau", applications: "application", logiciels: "logiciel", infrastructures: "infrastructure",
+  // « Project manager » et « chef de projet » sont le même métier (30 novembre) ; « projets » au pluriel aussi
+  project: "projet", projects: "projet", projets: "projet",
 };
 const canon = (w: string) => CANON[w] ?? w;
 
@@ -105,6 +107,24 @@ export function titleMatchesRoles(title: string, roles: string[]): boolean {
   if (!targets.length) return true; // rien à comparer
   return targets.some((rw) => {
     const d = distinctive(rw);
+    return (d.length ? d : rw).some((w) => tw.has(w));
+  });
+}
+
+/**
+ * Le titre dit-il l'un des postes demandés pour la journée ? Plus strict que `titleMatchesRoles`, qui sert seulement à écarter l'éloigné.
+ * (30 novembre, Juliana : « Chef de projet », « Chef de projet Data », « Product Owner » demandés, et rien que des offres Data en retour.)
+ * Dans « Chef de projet Data », « chef de projet » est le métier et « data » le domaine : il faut les deux. Avec la règle large, le seul mot « data »
+ * suffisait à laisser passer « Data Analyst » ou « Data Engineer ». Un poste qui contient « projet » exige donc « projet » ET ses autres mots distinctifs ;
+ * pour les autres postes, un mot distinctif commun suffit, comme avant.
+ */
+export function titleSaysDayRole(title: string, roles: string[]): boolean {
+  const tw = new Set(titleTokens(title));
+  const targets = roles.map(titleTokens).filter((w) => w.length);
+  if (!targets.length) return true; // rien à comparer
+  return targets.some((rw) => {
+    const d = distinctive(rw);
+    if (rw.includes("projet")) return ["projet", ...d].every((w) => tw.has(w));
     return (d.length ? d : rw).some((w) => tw.has(w));
   });
 }

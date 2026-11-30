@@ -7,7 +7,7 @@ import { toReco, type RecoRow } from "./reco-query";
 import { recoCols } from "./posted-db";
 import { recoWhen, whenMs } from "./posted";
 import { computeLearning } from "./learning";
-import { fitCheck, roleAffinity, titleMatchesRoles } from "./fit";
+import { fitCheck, roleAffinity, titleSaysDayRole } from "./fit";
 import { CONTRACT_CODE, DEFAULT_DAILY_QUOTA, MAX_DAILY_QUOTA, MAX_TARGET_ROLES, normalizeZone, zoneDepartments } from "./onboarding";
 import { getProfileById, patchPreferences } from "./profile";
 import { storeSearchOffers } from "./sync";
@@ -114,8 +114,9 @@ async function pool(supabase: SupabaseClient, userId: string, profile: Profile, 
     if (crit.remoteOnly && !/t[ée]l[ée]travail|remote|distanciel|hybride/.test(blob)) continue;
     if (crit.maxYears != null && r.years != null && r.years > crit.maxYears) continue;
     if (!fitCheck(profile, { title: row.title ?? "", text: `${row.snippet ?? ""} ${row.location ?? ""}` }, { roles: crit.roles, contracts: crit.contracts }).ok) continue;
-    // Les postes du jour, et eux seuls : hier « Data Analyst », aujourd'hui « Data BI »
-    if (!titleMatchesRoles(row.title ?? "", crit.roles) && r.matched.length < 3) continue;
+    // Les postes du jour, et eux seuls : hier « Data Analyst », aujourd'hui « Data BI ». Le TITRE doit dire un de ces postes (30 novembre : une offre qui citait
+    // 3 compétences du profil passait quel que soit son titre, donc un profil Data remplissait une liste « Chef de projet » d'offres Data, et la recherche web ne partait même pas)
+    if (!titleSaysDayRole(row.title ?? "", crit.roles)) continue;
     // Le poste demandé d'abord (« Consultant BI » avant « Data Analyst » quand on cherche du BI), puis la compatibilité avec le profil
     out.push({ id: row.id, score: roleAffinity(row.title ?? "", crit.roles) * 80 + r.score });
   }

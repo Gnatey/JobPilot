@@ -288,3 +288,5 @@ Une ronde met à jour la colonne « Dernière vérif. » quand elle revérifie u
 | 243 | CV où l'IA a oublié la SNCF (la plus récente) | La SNCF revient, le CV a au moins 3 postes (complété par les plus proches de l'offre) | Auto (logique) | 18 nov. |
 | 244 | « Contrôler mes CV » sur un CV volontairement allégé (4 postes sur 8) | Pas de « Expérience absente du CV » | Auto (logique) | 18 nov. |
 | 245 | Page de l'offre : « Écarts avec l'offre » (« Oui, je connais » / « Non ») | Inchangé : les questions « tu connais ça ? » s'affichent comme avant | Non modifié (aucun fichier du module touché) | 18 nov. |
+| 246 | Recherche : postes « Chef de projet », « Chef de projet Data », « Product Owner » avec un profil Data, puis « Préparer ma journée » | La liste du jour ne contient que des titres qui disent un de ces postes (aucun « Data Analyst » ni « Data Engineer ») ; s'il en manque, la recherche web complète | Auto (logique, fausse base) ; vraies sources : À toi | 30 nov. |
+| 247 | Même liste avec le poste « Data Analyst » | Comme avant : « Analyste BI », « Analyste de données » y sont | Auto (logique) | 30 nov. |

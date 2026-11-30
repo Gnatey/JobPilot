@@ -32,6 +32,8 @@ export function fakeSupabase(seed: Record<string, Row[]> = {}, unique: Record<st
     lt(c: string, v: unknown) { this.filters.push((r) => r[c] != null && String(r[c]) < String(v)); return this; }
     range(a: number, b: number) { this.from_ = a; this.lim = b - a + 1; return this; }
     is(c: string, v: unknown) { this.filters.push((r) => (r[c] ?? null) === v); return this; }
+    /** `not(colonne, "is", null)` : seulement ce cas (colonne renseignée). */
+    not(c: string, op: string, v: unknown) { if (op === "is") this.filters.push((r) => (r[c] ?? null) !== v); return this; }
     order(c: string, o?: { ascending?: boolean }) { this.sort.push([c, o?.ascending !== false]); return this; }
     limit(k: number) { this.lim = k; return this; }
     maybeSingle() { this.mode = "maybe"; return this; }
