@@ -1,17 +1,16 @@
 "use client";
-import { createBrowserClient } from "@supabase/ssr";
+// Remplace lib/supabase/client.ts dans la COPIE du banc d'essai : base en mémoire propre au navigateur (mêmes données de départ que le serveur).
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { SAFE_SUPABASE_KEY as SUPABASE_ANON_KEY, SAFE_SUPABASE_URL as SUPABASE_URL } from "../env";
+import { fakeDb } from "../../bench/fake-db";
+import { makeSeed } from "../../bench/seed";
 
 let instance: SupabaseClient | null = null;
 
-/** Un seul client pour tout le navigateur. */
 export function supabaseBrowser() {
-  instance ??= createBrowserClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  instance ??= fakeDb(makeSeed()).sb as unknown as SupabaseClient;
   return instance;
 }
 
-/** Identifiant de l'utilisateur connecté, lu en local (la base vérifie de toute façon ses droits). */
 export async function myId(sb: SupabaseClient = supabaseBrowser()) {
   const { data } = await sb.auth.getSession();
   return data.session?.user.id ?? null;
