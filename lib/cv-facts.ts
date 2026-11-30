@@ -1,5 +1,6 @@
 import { parsePeriod, recentFirst } from "./cv-format";
 import { sameCompany, stemsOf } from "./cv-guard";
+import { bestRole, matchRole, roleChoices } from "./cv-roles";
 import { dedupeEducation, normText } from "./profile-fix";
 import type { CvDoc, Education, Experience, OfferExtract, Profile } from "./types";
 
@@ -8,7 +9,8 @@ import type { CvDoc, Education, Experience, OfferExtract, Profile } from "./type
  *
  * L'IA rédige le titre, le résumé, les puces et l'ordre des compétences. Mais elle ne doit pas décider quelles formations
  * existent (un Bachelor disparu laissait un trou d'un an entre le DUT et le Master), ni changer un intitulé de poste,
- * une date, un nom d'entreprise ou un niveau de langue. Ici, tout cela est remis tel que le profil l'écrit.
+ * une date, un nom d'entreprise ou un niveau de langue. Ici, tout cela est remis tel que le profil l'écrit. Seule exception pour l'intitulé : une expérience qui porte une
+ * base fixe et une liste de précisions (`role_base`, `role_precisions`, lib/cv-roles.ts) peut s'écrire « base – précision » avec une précision de SA liste ; tout autre titre est remis.
  * Seul ce qu'on ne peut pas remettre (un diplôme ou une certification absents du profil, une entreprise inconnue) est signalé dans
  * « notes_for_candidate ». Corriger une erreur de l'IA ne fait aucune note : le CV est juste, c'est tout.
  *
@@ -219,10 +221,12 @@ export function enforceFacts(cv: CvDoc, profile: Profile, offerHint = ""): { cv:
       notes.push(`« ${e.company} » ne correspond à aucune expérience de ton profil : à vérifier.`);
       return e;
     }
-    // Deux postes dans la même entreprise : on prend celui dont la période, puis l'intitulé, ressemble le plus
-    const best = cands.map((p) => ({ p, score: (samePeriod(e.dates, periodOf(p)) ? 2 : 0) + share(p.role, e.role) })).sort((a, b) => b.score - a.score)[0].p;
+    // Deux postes dans la même entreprise : on prend celui dont la période, puis l'intitulé (le défaut ou l'une de ses précisions), ressemble le plus
+    const best = cands.map((p) => ({ p, score: (samePeriod(e.dates, periodOf(p)) ? 2 : 0) + Math.max(0, ...roleChoices(p).map((c) => share(c, e.role))) })).sort((a, b) => b.score - a.score)[0].p;
     used.add(best);
-    const role = best.role?.trim() ? best.role.trim() : e.role;
+    // L'intitulé est celui du profil, sauf une précision que la personne a autorisée (lib/cv-roles.ts) : « base – précision » de sa liste, écrite comme le profil l'écrit
+    const allowed = matchRole(best, e.role);
+    const role = allowed ?? (best.role?.trim() ? best.role.trim() : e.role);
     if (normText(role) !== normText(e.role)) report.roles.push({ company: best.company, from: e.role, to: role });
     const period = periodOf(best);
     const keepDates = samePeriod(e.dates, period) || !parsePeriod(period);
@@ -251,7 +255,7 @@ export function enforceFacts(cv: CvDoc, profile: Profile, offerHint = ""): { cv:
 
   let allExperiences: CvExperience[] = experiences;
   if (added.length) {
-    const rows: CvExperience[] = added.map((p) => ({ company: p.company.trim(), role: (p.role ?? "").trim(), location: (p.location ?? "").trim(), dates: periodOf(p), bullets: restoredBullets(p, offerText) }));
+    const rows: CvExperience[] = added.map((p) => ({ company: p.company.trim(), role: bestRole(p, want), location: (p.location ?? "").trim(), dates: periodOf(p), bullets: restoredBullets(p, offerText) }));
     for (const p of added) report.missingExperiences.push(`${p.company.trim()}${p.role?.trim() ? ` (${p.role.trim()})` : ""}`);
     const merged = [...experiences, ...rows];
     allExperiences = recentFirst(merged, (x) => x.dates).map((i) => merged[i]);

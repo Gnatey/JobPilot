@@ -8,6 +8,7 @@ import { guardCv } from "./cv-guard";
 import { checkSummary, summaryNotes } from "./summary-guard";
 import { guardLetter } from "./letter-guard";
 import { enforceFacts, offerWords } from "./cv-facts";
+import { roleChoicesPrompt } from "./cv-roles";
 import { alignHeadline } from "./cv-title";
 import { refusedLine } from "./offer-gaps";
 import { dropVagueOfferGaps } from "./analysis-gaps";
@@ -26,8 +27,8 @@ const HONESTY = `Règles absolues :
 - Le profil ne dit pas toujours le genre de la personne : sans indication claire, préfère des formulations neutres plutôt que des accords au féminin ou au masculin.
 - Tu écris en français, ton professionnel, sobre et concret.`;
 
-/** Le profil envoyé à l'IA : sans les étiquettes d'origine des CV (inutiles pour rédiger, et elles coûtent des jetons) ni la mémoire des questions réglées (`settled` : le diagnostic et l'audit la reçoivent à part). */
-export const forAi = (p: Profile): Profile => ({ ...p, settled: undefined, experiences: p.experiences.map((e) => ({ ...e, achievements: e.achievements.map(({ text, tags }) => ({ text, tags })) })) });
+/** Le profil envoyé à l'IA : sans les étiquettes d'origine des CV (inutiles pour rédiger, et elles coûtent des jetons) ni la mémoire des questions réglées (`settled` : le diagnostic et l'audit la reçoivent à part), ni l'intitulé officiel d'un poste (`role_officiel` : mémoire de la personne, jamais proposé à l'IA). */
+export const forAi = (p: Profile): Profile => ({ ...p, settled: undefined, experiences: p.experiences.map((e) => ({ ...e, role_officiel: undefined, achievements: e.achievements.map(({ text, tags }) => ({ text, tags })) })) });
 
 /* ---------- 1. Extraction d'une offre ---------- */
 
@@ -143,6 +144,8 @@ Règles absolues :
 
 export async function generateCv(profile: Profile, offer: OfferExtract, analysis: OfferAnalysis | null, variant: string): Promise<CvDoc> {
   const target = profile.targets.find((t) => t.id === variant);
+  // Intitulés à précision variable (lib/cv-roles.ts) : vide tant qu'aucune expérience n'a de base fixe et de liste de précisions
+  const roleBlock = roleChoicesPrompt(profile);
   const cv = await structured<CvDoc>({
     maxTokens: 6000,
     system: `Tu rédiges un CV français d'UNE page, une colonne, optimisé ATS, ciblé sur une offre précise.
@@ -159,7 +162,7 @@ Méthode :
 - projects : 2-3 projets max, les plus pertinents. Un projet du profil marqué "pin": true figure toujours dans la liste (il compte dans les 3).
 - certifications : seulement les pertinentes.
 - Reprends les dates exactes du profil.
-- notes_for_candidate : ce que la personne doit vérifier ou compléter avant d'envoyer (ex : un chiffre manquant qui renforcerait une puce).
+- notes_for_candidate : ce que la personne doit vérifier ou compléter avant d'envoyer (ex : un chiffre manquant qui renforcerait une puce).${roleBlock ? `\n${roleBlock}` : ""}
 ${HONESTY}
 Règles propres au profil : ${profile.rules.join(" / ")}`,
     prompt: `PROFIL MAÎTRE :\n${JSON.stringify(forAi(profile))}\n\nOFFRE :\n${JSON.stringify(forPrompt(offer))}\n\nANALYSE :\n${JSON.stringify(analysis ?? {})}\n\nCible choisie : ${variant}${refusedLine(offer) ? `\n\n${refusedLine(offer)}` : ""}`,

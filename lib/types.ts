@@ -11,6 +11,14 @@ export type Experience = {
   start: string;
   end: string;
   achievements: Achievement[];
+  /**
+   * Intitulé à précision variable (lib/cv-roles.ts) : `role_base` est la partie fixe de l'intitulé, `role_precisions` la liste des précisions que le CV a le droit
+   * d'écrire après la base (« Chargée de projet numérique – SIRH »), `role_officiel` l'intitulé du contrat (mémoire, jamais proposé à l'IA). `role` reste l'intitulé par défaut.
+   * Sans `role_base`, l'expérience garde son intitulé unique. Se remplissent dans le JSON du profil (Mode expert) ou dans la fiche de l'expérience.
+   */
+  role_base?: string;
+  role_precisions?: string[];
+  role_officiel?: string;
 };
 
 export type Education = { degree: string; school: string; start?: string; end?: string; details?: string[] };
