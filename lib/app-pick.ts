@@ -8,7 +8,7 @@ export const UNSENT = ["a_postuler", "abandonne", "expiree"];
 export const isUnsentApp = (a: { status: string; applied_at?: string | null }) => UNSENT.includes(a.status) && !a.applied_at;
 
 /**
- * Peut-on retirer cette ligne depuis Offres & CV ? Oui si elle est jamais envoyée (`isUnsentApp`), et aussi une ligne « À postuler » qui porte une
+ * Peut-on retirer cette ligne depuis Mes offres ? Oui si elle est jamais envoyée (`isUnsentApp`), et aussi une ligne « À postuler » qui porte une
  * date d'envoi laissée par une ancienne version de la synchro des e-mails (« À postuler » dit qu'elle n'est pas partie) pourvu qu'elle n'ait AUCUNE
  * autre trace de travail : ni note, ni contact, ni salaire, ni entretien. Une ligne Postulé / Entretien… n'est jamais concernée.
  */

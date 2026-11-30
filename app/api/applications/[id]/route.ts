@@ -5,7 +5,7 @@ import { deletionReason } from "@/lib/offer-delete";
 import { rejectRecosOfApplication } from "@/lib/offer-ops";
 
 /**
- * Supprime une ligne « À analyser » d'Offres & CV (candidature sans analyse), avec une raison facultative (corps `{ reason }`).
+ * Supprime une ligne « À analyser » de Mes offres (candidature sans analyse), avec une raison facultative (corps `{ reason }`).
  * Seule une ligne jamais envoyée peut partir par ici : une candidature envoyée se gère dans Suivi. Une ligne « À postuler » avec une date d'envoi
  * laissée par une ancienne synchro, sans note, contact, salaire ni entretien, part aussi (`isRemovableToApply`) : elle bloquait la suppression.
  */

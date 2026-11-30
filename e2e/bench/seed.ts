@@ -6,7 +6,8 @@ const DAY = 86400_000;
 const iso = (d: Date) => d.toISOString();
 const ymd = (d: Date) => iso(d).slice(0, 10);
 
-export function makeSeed(now = new Date()): Record<string, Row[]> {
+/** `scenario` : quelle carte l'accueil doit montrer en premier (variable BENCH_SCENARIO du banc) : « tri », « envoi », « relance », « vide » ; sans valeur, l'entretien à venir. */
+export function makeSeed(now = new Date(), scenario = ""): Record<string, Row[]> {
   const ago = (days: number, h = 9) => { const d = new Date(now.getTime() - days * DAY); d.setUTCHours(h, 0, 0, 0); return d; };
   const uid = "u-demo";
 
@@ -96,6 +97,10 @@ export function makeSeed(now = new Date()): Record<string, Row[]> {
     reco(11, "Data Analyst Marketing", "Studio Lumen", "Remote", "APEC", 69, 6, { status: "analyzed", offer_id: "o4" }),
   ];
 
+  if (scenario === "relance") applications.splice(0, applications.length, ...applications.filter((a) => !(a.id === "a5" || a.status === "a_postuler")));
+  if (scenario === "envoi") applications.splice(0, applications.length, ...applications.filter((a) => !(a.id === "a5" || a.id === "a6")));
+  if (scenario === "tri") applications.splice(0, applications.length, ...applications.filter((a) => !["a1", "a2", "a5", "a6"].includes(a.id as string)));
+  if (scenario === "vide") { applications.splice(0, applications.length, ...applications.filter((a) => a.status === "refuse")); recommendations.length = 0; }
   return {
     profiles: [{ user_id: uid, data: profile, updated_at: iso(ago(1)), cron_at: iso(ago(0, 5)) }],
     offers, applications, recommendations,

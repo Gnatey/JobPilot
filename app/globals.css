@@ -162,6 +162,30 @@ body {
     display: inline-flex; min-width: 1.35rem; justify-content: center; border: 1px solid var(--color-line); border-bottom-width: 2px;
     border-radius: 6px; padding: 0 .35rem; font-size: .72rem; font-weight: 600; color: var(--color-muted); background: var(--color-surface);
   }
+  /* Billet (accueil) : corps à gauche, talon sombre à droite, perforation et encoches. Sur téléphone le talon passe dessous. Il se pose sur le papier de la page (les encoches en ont la couleur). */
+  .ticket { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; overflow: hidden; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 20px; box-shadow: var(--shadow-lift); }
+  .ticket-main { min-width: 0; padding: 1.25rem 1.4rem; }
+  .ticket-stub {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; min-width: 7.8rem; padding: 1rem .9rem;
+    background: var(--color-chrome); color: #fff; text-align: center;
+    border-left: 2px dashed color-mix(in srgb, var(--color-chrome-ink) 45%, transparent);
+  }
+  .ticket-stub::before, .ticket-stub::after { content: ""; position: absolute; left: -.85rem; width: 1.5rem; height: 1.5rem; border-radius: 999px; background: var(--color-paper); }
+  .ticket-stub::before { top: -.85rem; }
+  .ticket-stub::after { bottom: -.85rem; }
+  @media (max-width: 559px) {
+    .ticket { grid-template-columns: minmax(0, 1fr); }
+    .ticket-main { padding: 1.1rem 1.1rem 1rem; }
+    .ticket-stub { flex-direction: row; justify-content: space-between; gap: .75rem; min-width: 0; padding: .65rem 1.2rem; border-left: 0; border-top: 2px dashed color-mix(in srgb, var(--color-chrome-ink) 45%, transparent); }
+    .ticket-stub::before { left: -.85rem; top: -.85rem; }
+    .ticket-stub::after { left: auto; right: -.85rem; top: -.85rem; bottom: auto; }
+  }
+  /* Itinéraire (accueil, « Où tu en es ») : un trait relie les étapes, magenta là où il y a des candidatures */
+  .route > li { position: relative; padding-left: 1.7rem; }
+  .route > li::before { content: ""; position: absolute; left: .2rem; top: .72rem; width: .78rem; height: .78rem; border-radius: 999px; background: var(--color-surface); border: 2px solid var(--color-line); }
+  .route > li[data-on="true"]::before { background: var(--color-action); border-color: var(--color-action); }
+  .route > li:not(:last-child)::after { content: ""; position: absolute; left: .53rem; top: 1.55rem; bottom: -.4rem; width: 2px; background: var(--color-line); }
+  .route > li[data-on="true"]:not(:last-child)::after { background: color-mix(in srgb, var(--color-action) 40%, var(--color-line)); }
   .skeleton { border-radius: 10px; background: linear-gradient(100deg, var(--color-line) 30%, color-mix(in srgb, var(--color-line) 40%, var(--color-surface)) 50%, var(--color-line) 70%); background-size: 220% 100%; animation: shimmer 1.4s linear infinite; }
 }
 

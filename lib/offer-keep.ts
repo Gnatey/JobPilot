@@ -1,6 +1,6 @@
 /**
  * « Garder pour plus tard » : enregistrer une offre, ou le texte de son annonce, SANS l'analyser (aucun appel d'IA). Logique pure, testée par
- * tests/offer-keep.test.ts ; la route est app/api/offers/keep, la base lib/offer-keep-db.ts. Le texte reste attaché à SA ligne « À analyser » d'Offres & CV
+ * tests/offer-keep.test.ts ; la route est app/api/offers/keep, la base lib/offer-keep-db.ts. Le texte reste attaché à SA ligne « À analyser » de Mes offres
  * (table `application_texts`) : il revient quand on rouvre la ligne, et « Tout analyser » / « Analyser la sélection » le lisent. Rien n'est créé dans
  * Recommandées : une offre qu'on a sous les yeux n'a pas à y apparaître.
  */
@@ -68,7 +68,7 @@ export function planKeep(input: KeepInput): { ok: true; plan: KeepPlan } | { ok:
   return { ok: true, plan: { url, rawUrl, text, title, company, titleGuessed: !typed && !!guessed, site: detectSource(url) } };
 }
 
-/** Texte collé pour une ligne d'Offres & CV déjà ouverte : nettoyé et plafonné (l'analyse ne lit que les 18 000 premiers caractères). */
+/** Texte collé pour une ligne de Mes offres déjà ouverte : nettoyé et plafonné (l'analyse ne lit que les 18 000 premiers caractères). */
 export const cleanAdText = (v: unknown): string => (typeof v === "string" ? tidyText(v).slice(0, MAX_TEXT) : "");
 
 /** Ce que la route a fait, pour la phrase de confirmation. `missing` : la ligne n'existe plus. */
@@ -79,14 +79,14 @@ export type TextState = "added" | "replaced" | "same" | "short" | "none";
 export function keepMessage(outcome: KeepOutcome, title: string, text: TextState = "none"): string {
   const tooShort = ` Le texte collé est trop court pour servir (${MIN_TEXT} caractères au moins) : colle l'annonce complète.`;
   switch (outcome) {
-    case "kept": return `Gardée dans Offres & CV (à analyser) : ${title}.${text === "added" ? " Son texte est gardé avec elle." : text === "short" ? tooShort : ""}`;
+    case "kept": return `Gardée dans Mes offres (à analyser) : ${title}.${text === "added" ? " Son texte est gardé avec elle." : text === "short" ? tooShort : ""}`;
     case "exists":
       switch (text) {
-        case "added": return "Texte gardé sur cette ligne d'Offres & CV : tu le retrouveras en la rouvrant.";
+        case "added": return "Texte gardé sur cette ligne de Mes offres : tu le retrouveras en la rouvrant.";
         case "replaced": return "J'ai remplacé le texte gardé sur cette ligne par celui que tu viens de coller.";
         case "same": return "Ce texte est déjà gardé sur cette ligne.";
         case "short": return `Rien n'a changé.${tooShort}`;
-        default: return "Cette offre est déjà dans ta liste (Offres & CV, à analyser). Pour lui garder le texte de l'annonce, colle-le dans la zone de texte, puis « Garder ».";
+        default: return "Cette offre est déjà dans ta liste (Mes offres, à analyser). Pour lui garder le texte de l'annonce, colle-le dans la zone de texte, puis « Garder ».";
       }
     case "tracked": return "Cette offre est déjà dans ton suivi : rien n'a été ajouté.";
     case "analyzed": return "Cette offre est déjà analysée : je te l'ouvre.";

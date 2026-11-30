@@ -1,4 +1,4 @@
-// Sélection de lignes « À analyser » dans Offres & CV (lib/selection.ts) : cocher, décocher, élaguer, restreindre la file.
+// Sélection de lignes « À analyser » dans Mes offres (lib/selection.ts) : cocher, décocher, élaguer, restreindre la file.
 import { checkedLabel, pruneSelection, restrictQueue, setMany, toggleId } from "../lib/selection";
 import { ok, done } from "./helpers";
 

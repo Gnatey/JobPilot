@@ -1,4 +1,4 @@
-// Offres & CV : la date d'une ligne vient de sa recommandation (publiée / reçue), sinon de son ajout ; le tri de la liste.
+// Mes offres : la date d'une ligne vient de sa recommandation (publiée / reçue), sinon de son ajout ; le tri de la liste.
 import { indexRecoDates, lineWhen, type RecoDate } from "../lib/offers-when";
 import { ITEM_SORTS, sortItems } from "../lib/offers-filter";
 import { whenLabel } from "../lib/posted";

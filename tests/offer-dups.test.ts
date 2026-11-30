@@ -1,4 +1,4 @@
-// Doublons d'Offres & CV : repérage (sûr / à relire), choix de la ligne gardée, protections. Logique pure, aucun réseau.
+// Doublons de Mes offres : repérage (sûr / à relire), choix de la ligne gardée, protections. Logique pure, aucun réseau.
 import { findDuplicates, droppable, droppableKeys, dupSummary, titleKey, companyKey, knownCompany, MIN_MAYBE_TITLE, type DupItem } from "../lib/offer-dups";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -80,7 +80,7 @@ ok("un intitulé vide n'est jamais rapproché", findDuplicates([it("", "X"), it(
   ok("confirmation avant de supprimer, et lien d'annonce sûr (linkOf, noopener)", /showModal/.test(c) && /linkOf\(it\.ad\)/.test(c) && /noopener noreferrer/.test(c));
   ok("aucune requête de calcul : tout se fait dans le navigateur", !/fetch\("\/api\/offers\/check|\/api\/.*dup/.test(c));
   const w = src("components/offers-workspace.tsx");
-  ok("le composant est branché dans Offres & CV", /<OfferDups items=\{dupItems\}/.test(w));
+  ok("le composant est branché dans Mes offres", /<OfferDups items=\{dupItems\}/.test(w));
   const p = src("app/offres/page.tsx");
   ok("la page donne l'entreprise de chaque ligne (offres et lignes à analyser)", (p.match(/company: \(/g) ?? []).length === 2);
 }

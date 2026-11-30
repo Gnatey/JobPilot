@@ -1,4 +1,4 @@
-// Candidatures et offres lues en entier : ni l'accueil, ni Suivi, ni Offres & CV, ni l'email du matin ne coupent la liste en silence.
+// Candidatures et offres lues en entier : ni l'accueil, ni Suivi, ni Mes offres, ni l'email du matin ne coupent la liste en silence.
 import { readFileSync } from "node:fs";
 import { loadApplications } from "../lib/applications";
 import { olderThanLoaded } from "../lib/reco-query";
@@ -66,8 +66,8 @@ for (const f of ["app/page.tsx", "app/suivi/page.tsx", "components/suivi-board.t
 {
   const src = read("app/offres/page.tsx");
   const at = src.indexOf('from("offers")');
-  ok("Offres & CV : toutes les offres lues (avant : les 300 plus récentes, une vieille offre « À postuler » disparaissait)", at > 0 && src.lastIndexOf("fetchAll(", at) > at - 80 && !/from\("offers"\)[^\n]*\.limit\(/.test(src));
-  for (const t of ["documents", "recommendations"]) ok(`Offres & CV : lecture de « ${t} » par pages`, new RegExp(`fetchAll\\(\\(a, b\\) => supabase\\.from\\("${t}"\\)`).test(src));
+  ok("Mes offres : toutes les offres lues (avant : les 300 plus récentes, une vieille offre « À postuler » disparaissait)", at > 0 && src.lastIndexOf("fetchAll(", at) > at - 80 && !/from\("offers"\)[^\n]*\.limit\(/.test(src));
+  for (const t of ["documents", "recommendations"]) ok(`Mes offres : lecture de « ${t} » par pages`, new RegExp(`fetchAll\\(\\(a, b\\) => supabase\\.from\\("${t}"\\)`).test(src));
 }
 {
   const src = read("app/recommandees/page.tsx");

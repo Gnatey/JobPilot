@@ -134,12 +134,12 @@ export function TriageDeck({ initial, day }: { initial: Reco[]; day?: DayInfo })
           <h1 className="display mt-4 text-3xl">{day ? "Ta liste du jour est triée." : total ? "Tout est trié." : "Rien à trier."}</h1>
           <p className="mt-2 text-muted">
             {day
-              ? `${day.accepted + yes} offre${day.accepted + yes > 1 ? "s" : ""} retenue${day.accepted + yes > 1 ? "s" : ""} sur ${day.quota} visée${day.quota > 1 ? "s" : ""} aujourd'hui. Elles t'attendent dans Offres & CV et dans le suivi.`
+              ? `${day.accepted + yes} offre${day.accepted + yes > 1 ? "s" : ""} retenue${day.accepted + yes > 1 ? "s" : ""} sur ${day.quota} visée${day.quota > 1 ? "s" : ""} aujourd'hui. Elles t'attendent dans Mes offres et dans le suivi.`
               : total ? `${handled} offre${handled > 1 ? "s" : ""} traitée${handled > 1 ? "s" : ""}. Celles que tu as retenues t'attendent dans le suivi.` : "Les nouvelles offres arrivent avec ta synchronisation du matin."}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             {day && <button className="btn btn-primary" onClick={more} disabled={moreBusy}>{moreBusy ? <><Loader2 size={16} className="animate-spin" /> Recherche…</> : "Voir d'autres offres du même type"}</button>}
-            {day ? <Link href="/offres" className="btn">Ouvrir Offres & CV</Link> : <Link href="/" className="btn btn-primary">Retour à l'accueil</Link>}
+            {day ? <Link href="/offres" className="btn">Ouvrir Mes offres</Link> : <Link href="/" className="btn btn-primary">Retour à l'accueil</Link>}
             <Link href="/suivi" className="btn">Voir le suivi</Link>
           </div>
         </div>

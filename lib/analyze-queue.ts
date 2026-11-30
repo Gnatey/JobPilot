@@ -2,7 +2,7 @@ import { detectSource, normalizeJobUrl } from "./fetch-offer";
 import { recoText } from "./reco-text";
 import { UNTITLED } from "./offer-keep";
 
-/** Une candidature « À postuler » sans analyse (ligne « À analyser » d'Offres & CV). */
+/** Une candidature « À postuler » sans analyse (ligne « À analyser » de Mes offres). */
 export type QueueApp = { id: string; title: string | null; company: string | null; url: string | null; created_at?: string | null; /** Texte d'annonce gardé sur la ligne (« Garder pour plus tard » : table application_texts). */ has_text?: boolean };
 /** L'offre recommandée d'où elle vient, quand on la retrouve : elle porte le pré-score et parfois le texte de l'annonce. */
 export type QueueReco = { id: string; title: string | null; company: string | null; url: string | null; quick_score: number | null; source: string | null; origin: string | null; snippet: string | null };

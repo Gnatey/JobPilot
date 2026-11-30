@@ -80,7 +80,7 @@ const queueOf = (tables: Record<string, Row[]>) => buildQueue(
   ok("les deux lignes sont lisibles par « Tout analyser » (sans lien, par leur texte gardé)", q.items.length === 2 && q.items.every((i) => i.full));
 }
 
-// ---------- 7. Depuis une ligne d'Offres & CV ouverte (?app=…) : le texte va SUR cette ligne ----------
+// ---------- 7. Depuis une ligne de Mes offres ouverte (?app=…) : le texte va SUR cette ligne ----------
 {
   // La ligne vient d'une recherche : sa recommandation existe, avec un extrait. Elle ne doit PAS être touchée.
   const reco = { id: "r1", user_id: "u1", dedupe_key: "az:555", status: "accepted", url: URL2, title: "Data analyst", company: "Acme", origin: "search", snippet: "Extrait de la recherche.", offer_id: null };

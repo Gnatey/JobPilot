@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * « Garder pour plus tard » : range une offre, ou le texte de son annonce, SANS l'analyser (aucun appel d'IA, donc aucune action IA dépensée).
- * Le texte reste attaché à SA ligne « À analyser » d'Offres & CV (table `application_texts`), et rien n'est créé dans Recommandées.
- * Avec `app_id` (ligne ouverte depuis Offres & CV) : le texte va sur cette ligne. Sans : la ligne est retrouvée par son adresse, sinon créée.
+ * Le texte reste attaché à SA ligne « À analyser » de Mes offres (table `application_texts`), et rien n'est créé dans Recommandées.
+ * Avec `app_id` (ligne ouverte depuis Mes offres) : le texte va sur cette ligne. Sans : la ligne est retrouvée par son adresse, sinon créée.
  * Jamais de doublon. La logique est dans lib/offer-keep-db.ts (testée).
  */
 export async function POST(req: Request) {

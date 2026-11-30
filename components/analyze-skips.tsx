@@ -45,7 +45,7 @@ function Row({ s, onRemoved, check, paste }: { s: Skip; onRemoved: (ids: string[
 /**
  * Bilan des lignes que « Tout analyser » n'a pas pu analyser, rangées par cause. Toutes sont listées (jamais « et 11 autres ») avec un lien vers
  * l'annonce pour vérifier. Les annonces plus disponibles sont cochées d'office : on ouvre les liens, on décoche celles qu'on veut garder,
- * puis « Supprimer » les retire d'un coup d'Offres & CV et de Suivi (jamais une ligne envoyée : le serveur refuse). La raison notée est
+ * puis « Supprimer » les retire d'un coup de Mes offres et de Suivi (jamais une ligne envoyée : le serveur refuse). La raison notée est
  * « Offre plus disponible », neutre pour le tri.
  * Le bilan est un instantané, mais « Coller le texte » s'ouvre dans un autre onglet : à l'affichage, puis à chaque retour sur cet onglet, il demande
  * l'état actuel des lignes (lib/skip-sync.ts). Une ligne analysée depuis, supprimée ou passée dans Suivi en sort ; une ligne qui porte maintenant un
@@ -198,7 +198,7 @@ export function SkipReport({ skips, onRemoved, onAnalyze }: { skips: Skip[]; onR
           <div className="p-5">
             <h2 className="heading text-lg">Supprimer {chosen.length} ligne{chosen.length > 1 ? "s" : ""} ?</h2>
             <p className="mt-2 text-sm text-muted">
-              Ces lignes seront supprimées d'Offres & CV et de Suivi, avec la raison « Offre plus disponible ». Cette action est définitive.
+              Ces lignes seront supprimées de Mes offres et de Suivi, avec la raison « Offre plus disponible ». Cette action est définitive.
               Une candidature déjà envoyée n'est jamais supprimée ici.
             </p>
             {chosen.some(isOfferSkip) && (

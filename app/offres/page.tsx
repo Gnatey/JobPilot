@@ -15,7 +15,7 @@ import { whenLabel } from "@/lib/posted";
 import { indexRecoDates, lineWhen, type RecoDate } from "@/lib/offers-when";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Offres & CV" };
+export const metadata = { title: "Mes offres" };
 
 export default async function Offres() {
   const { supabase } = await requireUser();
@@ -72,7 +72,7 @@ export default async function Offres() {
 
   return (
     <>
-      <PageTitle title="Offres & CV" sub="Les offres à postuler, leur score et les CV générés pour elles. Celles que tu n'as pas encore tranchées restent dans Recommandées, les candidatures envoyées sont dans Suivi.">
+      <PageTitle title="Mes offres" sub="Les offres à postuler, leur score et les CV générés pour elles. Celles que tu n'as pas encore tranchées restent dans Recommandées, les candidatures envoyées sont dans Suivi.">
         <Link href="/offres/nouvelle" className="btn btn-primary"><Plus size={16} /> Analyser une offre</Link>
       </PageTitle>
       {!items.length ? (

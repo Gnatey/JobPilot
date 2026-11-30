@@ -1,4 +1,4 @@
-// Offres & CV : supprimer avec la même liste de raisons que « Je ne postule pas », et bouton « Annonce » pour retrouver le lien.
+// Mes offres : supprimer avec la même liste de raisons que « Je ne postule pas », et bouton « Annonce » pour retrouver le lien.
 import { readFileSync } from "node:fs";
 import { REJECTABLE_RECO, deletionReason, planOfferDeletion } from "../lib/offer-delete";
 import { rejectRecosOfApplication } from "../lib/offer-ops";
@@ -25,7 +25,7 @@ ok("Postulé, entretien, test, offre, refus : envoyés", ["entretien", "test", "
 ok("abandonné ou « offre plus disponible » sans date d'envoi : ce n'est pas une candidature, la raison compte", planOfferDeletion([{ status: "abandonne", applied_at: null }, { status: "expiree", applied_at: null }], "salaire").rejectRecos === true);
 ok("une ligne abandonnée mais envoyée un jour : envoyée", planOfferDeletion([{ status: "abandonne", applied_at: "2026-10-20" }], "salaire").sent === true);
 ok("la recommandation déjà écartée n'est jamais réécrite (nouvelle, analysée ou acceptée seulement)", REJECTABLE_RECO.join(",") === "new,analyzed,accepted");
-ok("une ligne envoyée ne se supprime pas depuis Offres & CV", isUnsentApp({ status: "a_postuler", applied_at: null }) && !isUnsentApp({ status: "a_postuler", applied_at: "2026-11-01" }) && !isUnsentApp({ status: "postule", applied_at: null }) && !isUnsentApp({ status: "entretien", applied_at: null }));
+ok("une ligne envoyée ne se supprime pas depuis Mes offres", isUnsentApp({ status: "a_postuler", applied_at: null }) && !isUnsentApp({ status: "a_postuler", applied_at: "2026-11-01" }) && !isUnsentApp({ status: "postule", applied_at: null }) && !isUnsentApp({ status: "entretien", applied_at: null }));
 ok("« offre plus disponible » ne nourrit pas l'apprentissage, « trop senior » oui", NEUTRAL_REASONS.includes("expiree") && !NEUTRAL_REASONS.includes("trop_senior"));
 
 // ---------- Ligne « À analyser » : la recommandation d'où elle vient ----------
@@ -80,7 +80,7 @@ ok("fenêtre de suppression : la même liste de raisons que « Je ne postule pas
 ok("fenêtre : un clic sur une raison supprime avec cette raison ; la raison part en JSON", dialog.includes("onPick={(reason) => remove(reason)}") && dialog.includes("JSON.stringify({ reason })"));
 ok("fenêtre : Échap et clic à côté la ferment, sans supprimer", dialog.includes("onCancel=") && dialog.includes("e.target === ref.current"));
 ok("fenêtre : pas de formulaire imbriqué (la raison « Autre » est elle-même un formulaire)", !/<form[\s>]/.test(dialog));
-ok("Offres & CV : bouton « Annonce » (nouvel onglet, noreferrer, libellé pour lecteur d'écran), adresse filtrée par httpUrlOrNull", rows.includes("Annonce") && rows.includes('target="_blank"') && rows.includes('rel="noreferrer"') && /aria-label=\{`Ouvrir l'annonce/.test(rows) && page.includes("httpUrlOrNull("));
-ok("Offres & CV : lien « Annonce » aussi pour les lignes « À analyser » (adresse de la candidature) et les offres analysées (colonne url lue)", /ad: httpUrlOrNull\(a\.url\)/.test(page) && page.includes('select("id, title, company, location, url, created_at")') && page.includes('select("id, title, company, location, url, score,'));
+ok("Mes offres : bouton « Annonce » (nouvel onglet, noreferrer, libellé pour lecteur d'écran), adresse filtrée par httpUrlOrNull", rows.includes("Annonce") && rows.includes('target="_blank"') && rows.includes('rel="noreferrer"') && /aria-label=\{`Ouvrir l'annonce/.test(rows) && page.includes("httpUrlOrNull("));
+ok("Mes offres : lien « Annonce » aussi pour les lignes « À analyser » (adresse de la candidature) et les offres analysées (colonne url lue)", /ad: httpUrlOrNull\(a\.url\)/.test(page) && page.includes('select("id, title, company, location, url, created_at")') && page.includes('select("id, title, company, location, url, score,'));
 
 done();

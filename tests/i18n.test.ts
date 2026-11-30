@@ -41,13 +41,13 @@ const keys = [...new Set(found.map((f) => f.key))];
 const lacksEn = keys.filter((k) => !(k in en));
 const lacksTr = keys.filter((k) => !(k in tr));
 ok(`${keys.length} textes relevés dans le code`, keys.length > 300);
-ok("aucun texte sans traduction anglaise", lacksEn.length === 0, lacksEn.slice(0, 5).join(" | "));
-ok("aucun texte sans traduction turque", lacksTr.length === 0, lacksTr.slice(0, 5).join(" | "));
+ok("aucun texte sans traduction anglaise", lacksEn.length === 0, lacksEn.slice(0, 40).join(" | "));
+ok("aucun texte sans traduction turque", lacksTr.length === 0, lacksTr.slice(0, 40).join(" | "));
 const known = new Set(keys);
 const orphEn = Object.keys(en).filter((k) => !known.has(k));
 const orphTr = Object.keys(tr).filter((k) => !known.has(k));
-ok("aucune traduction anglaise orpheline (le texte a changé dans le code)", orphEn.length === 0, orphEn.slice(0, 5).join(" | "));
-ok("aucune traduction turque orpheline", orphTr.length === 0, orphTr.slice(0, 5).join(" | "));
+ok("aucune traduction anglaise orpheline (le texte a changé dans le code)", orphEn.length === 0, orphEn.slice(0, 40).join(" | "));
+ok("aucune traduction turque orpheline", orphTr.length === 0, orphTr.slice(0, 40).join(" | "));
 
 // --- Qualité des dictionnaires
 for (const [name, dict] of [["en", en], ["tr", tr]] as const) {

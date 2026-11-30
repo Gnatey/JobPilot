@@ -66,9 +66,9 @@ const ids = (n: number) => Array.from({ length: n }, (_, i) => `r${i}`);
   ok("un paquet en échec isolé n'arrête pas la vérification (les autres sont lus)", calls.length === 4 && out.stopped === null && out.results.length === 18);
 }
 
-// ---------- La route : mêmes garanties que « Vérifier les annonces » d'Offres & CV ----------
+// ---------- La route : mêmes garanties que « Vérifier les annonces » de Mes offres ----------
 const route = src("app/api/recommendations/check/route.ts");
-ok("route : limite de requêtes appelée juste après requireUser (même seau que la vérification d'Offres & CV)", /requireUser\(\);\s*await rateLimit\(supabase, "checkAds"\)/.test(route));
+ok("route : limite de requêtes appelée juste après requireUser (même seau que la vérification de Mes offres)", /requireUser\(\);\s*await rateLimit\(supabase, "checkAds"\)/.test(route));
 ok("route : les adresses viennent de la base, jamais du corps de la requête", /from\("recommendations"\)\.select\("id, url"\)/.test(route) && !/body\.url|body\.urls|\.url\s*\?\?\s*body/.test(route));
 ok("route : les offres « À trier » (new ou analyzed), et 6 identifiants au plus", /\.in\("status", \["new", "analyzed"\]\)/.test(route) && !/\.is\("offer_id", null\)/.test(route) && /slice\(0, CHECK_BATCH\)/.test(route));
 ok("route : lecture directe seulement (jamais le lecteur de secours, jamais d'IA)", /readOffer\(/.test(route) && !/readOfferWithReader|structured\(|spendAi|checkQuota/.test(route));

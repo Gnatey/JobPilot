@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CalendarClock, Circle, CircleAlert, Mail, Send, FileText, ArrowRight, Sparkles } from "lucide-react";
+import { CalendarClock, Circle, CircleAlert, Mail, FileText, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import { getUser, requireUser } from "@/lib/supabase/server";
 import { supabaseConfigured } from "@/lib/env";
@@ -11,7 +11,9 @@ import { fetchAll } from "@/lib/paged";
 import { archiveOld } from "@/lib/reco-age-db";
 import { modelInfo } from "@/lib/llm";
 import { isAdminEmail } from "@/lib/admin";
-import { Section } from "@/components/ui/page-title";
+import { Fold } from "@/components/fold";
+import { CapCard } from "@/components/cap-card";
+import { pickCap } from "@/lib/cap";
 import { Gauge } from "@/components/ui/score";
 import { SyncButton } from "@/components/sync-button";
 import { FollowupButton } from "@/components/followup-button";
@@ -110,28 +112,8 @@ async function Today() {
   const answered = sent.filter((a) => ["entretien", "test", "offre", "refuse"].includes(a.status)).length;
   const firstName = profile.identity.name.split(" ")[0] || "";
 
-  // Le « cap » : la seule chose à faire en premier
-  const iv = upcoming[0];
-  type Cap = { headline: string; cta: string; href: string };
-  const cap: Cap = iv
-    ? {
-        headline: iv.interview_at ? `${iv.status === "test" ? "Test" : "Entretien"} chez ${iv.company} ${until(dateOf(iv.interview_at))}.` : `Prépare ton entretien chez ${iv.company}.`,
-        cta: "Préparer l'entretien", href: iv.offer_id ? `/offres/${iv.offer_id}#prep` : `/suivi/${iv.id}`,
-      }
-    : due.length
-      ? { headline: `${plural(due.length, "entretien sans nouvelles", "entretiens sans nouvelles")} : ${due.length > 1 ? "des relances sont prêtes à partir" : "une relance est prête à partir"}.`, cta: "Rédiger les relances", href: "#relances" }
-      : toSend.length
-        ? hasCv(toSend[0])
-          ? { headline: `Ta candidature chez ${toSend[0].company} n'attend que son envoi.`, cta: "Ouvrir le CV", href: cvLink(toSend[0], true) }
-          : { headline: `Prépare le CV pour ${toSend[0].company}.`, cta: "Faire le CV", href: cvLink(toSend[0], false) }
-        : toSort
-          ? { headline: `${plural(toSort, "nouvelle offre attend", "nouvelles offres attendent")} ton avis.`, cta: "Trier en 2 minutes", href: "/recommandees/tri" }
-          : { headline: "Rien d'urgent. Colle une offre ou lance une recherche.", cta: "Lancer une recherche", href: "/recherche" };
-  const rest = [
-    iv && due.length ? plural(due.length, "relance", "relances") : null,
-    (iv || due.length) && toSend.length ? `${plural(toSend.length, "candidature", "candidatures")} à envoyer` : null,
-    (iv || due.length || toSend.length) && toSort ? `${plural(toSort, "offre", "offres")} à trier` : null,
-  ].filter(Boolean);
+  // Le « cap » : la seule chose à faire en premier, avec de quoi la faire sur place (lib/cap.ts)
+  const { cap, rest } = pickCap({ upcoming, due, toSend, recos, toSort, hasCv, cvLink });
 
   // Ce qui reste à brancher pour que l'app travaille à ta place
   const ai = modelInfo();
@@ -151,19 +133,16 @@ async function Today() {
     { label: "Offres", n: apps.filter((a) => a.status === "offre").length },
     { label: "Refus", n: apps.filter((a) => a.status === "refuse").length },
   ];
-  const maxPipe = Math.max(...pipeline.map((p) => p.n), 1);
 
   return (
     <>
-      <header className="mb-8">
-        <p className="text-muted first-letter:uppercase">{weekday()}</p>
-        <h1 className="display mt-1 text-[2.7rem] md:text-[3.7rem]">{greeting()}{firstName ? ` ${firstName}` : ""}.</h1>
-        <p className="heading mt-3 max-w-[30ch] text-[1.4rem] leading-snug md:text-[1.8rem]">{cap.headline}</p>
-        {rest.length > 0 && <p className="mt-2 text-muted">Ensuite : {rest.join(", ")}.</p>}
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <Link href={cap.href} className="btn btn-primary btn-xl">{cap.cta} <ArrowRight size={18} /></Link>
-          <SyncButton />
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div>
+          <p className="text-muted first-letter:uppercase">{weekday()}</p>
+          <h1 className="display mt-1 text-[2.3rem] md:text-[3rem]">{greeting()}{firstName ? ` ${firstName}` : ""}.</h1>
+          {rest.length > 0 && <p className="mt-2 text-muted">Ensuite : {rest.join(", ")}.</p>}
         </div>
+        <SyncButton />
       </header>
 
       {gmailRes.data && profile.preferences.gmail_issue && (
@@ -174,12 +153,14 @@ async function Today() {
         </div>
       )}
 
-      <div className="mb-10"><QuickPaste /></div>
+      <CapCard cap={cap} />
+
+      <div className="mb-8"><QuickPaste /></div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-x-14 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <div>
           {upcoming.length > 0 && (
-            <Section title="Entretiens à préparer">
+            <Fold id="entretiens" title="Entretiens à préparer" count={upcoming.length}>
               <ul className="list">
                 {upcoming.map((a) => (
                   <li key={a.id} className="flex items-center gap-3 px-4 py-3.5">
@@ -192,11 +173,11 @@ async function Today() {
                   </li>
                 ))}
               </ul>
-            </Section>
+            </Fold>
           )}
 
           {due.length > 0 && (
-            <Section title="Relances après entretien" id="relances" aside={<span className="text-sm text-muted">sans nouvelles depuis l'entretien</span>}>
+            <Fold id="relances" title="Relances après entretien" count={due.length} hint="sans nouvelles depuis l'entretien">
               <ul className="list">
                 {due.map((a) => (
                   <li key={a.id} className="flex flex-wrap items-center gap-3 px-4 py-3.5">
@@ -209,11 +190,11 @@ async function Today() {
                   </li>
                 ))}
               </ul>
-            </Section>
+            </Fold>
           )}
 
           {toSend.length > 0 && (
-            <Section title="À envoyer" aside={<Link href="/suivi" className="link text-sm font-semibold">Suivi</Link>}>
+            <Fold id="a-envoyer" title="À envoyer" count={toSend.length}>
               <ul className="list">
                 {toSend.slice(0, 6).map((a) => (
                   <li key={a.id} className="flex flex-wrap items-center gap-3 px-4 py-3.5">
@@ -229,18 +210,19 @@ async function Today() {
                   </li>
                 ))}
               </ul>
-            </Section>
+              <p className="mt-2 px-1 text-sm"><Link href="/suivi" className="link font-semibold">Tout le suivi</Link></p>
+            </Fold>
           )}
 
-          {recos.length > 0 && (
-            <Section title="Offres pour toi" aside={<span className="text-sm text-muted">{toSort > 40 ? "40+" : toSort} à trier</span>}>
+          {recos.length > 0 && cap.kind !== "triage" && (
+            <Fold id="offres-pour-toi" title="Offres pour toi" count={toSort} hint="à trier">
               <TopRecos recos={recos.slice(0, 5)} />
               <SeeAll n={toSort} />
-            </Section>
+            </Fold>
           )}
 
           {(emailsRes.data?.length ?? 0) > 0 && (
-            <Section title="Derniers emails de recruteurs">
+            <Fold id="emails" title="Derniers emails de recruteurs" count={emailsRes.data!.length}>
               <ul className="list">
                 {emailsRes.data!.map((e) => (
                   <li key={e.id} className="px-4 py-3">
@@ -249,7 +231,7 @@ async function Today() {
                   </li>
                 ))}
               </ul>
-            </Section>
+            </Fold>
           )}
 
           {!upcoming.length && !due.length && !toSend.length && !recos.length && (
@@ -274,16 +256,16 @@ async function Today() {
 
           <section aria-label="Pipeline">
             <h2 className="heading mb-3 text-xl">Où tu en es</h2>
-            <ul className="space-y-0.5">
+            <ol className="route space-y-0.5">
               {pipeline.map((p) => (
-                <li key={p.label}>
-                  <Link href="/suivi" className="group block py-1.5">
-                    <div className="flex justify-between text-sm"><span>{p.label}</span><span className="font-semibold tabular-nums">{p.n}</span></div>
-                    <div className="mt-1 h-1.5 rounded-full bg-line"><div className="h-1.5 rounded-full bg-chart-1 transition-[width]" style={{ width: `${p.n ? Math.max(6, (p.n / maxPipe) * 100) : 0}%` }} /></div>
+                <li key={p.label} data-on={p.n > 0}>
+                  <Link href="/suivi" className="flex items-center justify-between py-1.5 text-sm">
+                    <span className={p.n > 0 ? "font-semibold" : "text-muted"}>{p.label}</span>
+                    <span className="font-semibold tabular-nums">{p.n}</span>
                   </Link>
                 </li>
               ))}
-            </ul>
+            </ol>
           </section>
 
           {setup.length > 0 && (

@@ -13,7 +13,7 @@ export type AuthUser = { id: string; email: string | null };
 
 type Db = ReturnType<typeof fakeDb>;
 const g = globalThis as unknown as { __benchDb?: Db };
-const db = () => (g.__benchDb ??= fakeDb(makeSeed()));
+const db = () => (g.__benchDb ??= fakeDb(makeSeed(new Date(), process.env.BENCH_SCENARIO ?? "")));
 
 export const supabaseServer = cache(async () => db().sb as never);
 

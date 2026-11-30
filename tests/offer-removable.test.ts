@@ -1,4 +1,4 @@
-// Supprimer une ligne d'Offres & CV : une ligne « À postuler » qui porte une date d'envoi laissée par une ancienne synchro n'est plus bloquée,
+// Supprimer une ligne de Mes offres : une ligne « À postuler » qui porte une date d'envoi laissée par une ancienne synchro n'est plus bloquée,
 // une vraie candidature l'est toujours. Bilan des lignes impossibles à vérifier. Aucun réseau.
 import { isRemovableToApply, isUnsentApp } from "../lib/app-pick";
 import { unclearSkips, NO_LINK_SITE, type CheckResult } from "../lib/offer-check";

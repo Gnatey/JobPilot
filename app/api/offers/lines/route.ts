@@ -6,7 +6,7 @@ import { pickApplication } from "@/lib/app-pick";
 export const dynamic = "force-dynamic";
 
 /**
- * État actuel de quelques lignes d'Offres & CV (100 au plus) : toujours « À analyser », analysée depuis, ou sortie de la liste ; et porte-t-elle un
+ * État actuel de quelques lignes de Mes offres (100 au plus) : toujours « À analyser », analysée depuis, ou sortie de la liste ; et porte-t-elle un
  * texte gardé. Sert à remettre à jour le bilan de « Tout analyser » / « Vérifier les annonces » quand la personne a collé un texte ou analysé une ligne
  * dans un autre onglet. `offer_ids` : les offres déjà analysées vérifiées par « Vérifier les annonces ». Lecture seule, aucune IA. Une ligne qui n'existe plus (ou qui n'est pas à la personne) est simplement absente de la réponse.
  * Table des textes absente (base pas encore à jour) : aucune ligne n'a de texte, sans erreur.

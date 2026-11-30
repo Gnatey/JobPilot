@@ -13,7 +13,7 @@ export type LineState = { id: string; state: LineStatus; has_text: boolean };
 /** Lignes demandées par requête : assez peu pour que la liste d'identifiants tienne dans l'adresse de la requête à la base. */
 export const SYNC_CHUNK = 100;
 
-/** Même définition que la liste d'Offres & CV et que la file d'analyse : « À postuler » et sans offre analysée. */
+/** Même définition que la liste de Mes offres et que la file d'analyse : « À postuler » et sans offre analysée. */
 export function lineStatus(row: { status: string | null; offer_id: string | null }): LineStatus {
   if (row.offer_id) return "analyzed";
   return row.status === "a_postuler" ? "todo" : "away";

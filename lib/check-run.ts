@@ -1,7 +1,7 @@
 /**
  * Boucle de « Vérifier les annonces » côté écran : envoie les identifiants par paquets de CHECK_BATCH, un paquet après l'autre, et s'arrête proprement
  * (session expirée, trop de vérifications, échecs répétés, arrêt demandé). Logique pure (la requête est injectée), testée par tests/reco-check.test.ts.
- * Utilisée par components/check-recos.tsx (Recommandées) ; components/check-ads.tsx (Offres & CV) garde sa propre boucle, identique.
+ * Utilisée par components/check-recos.tsx (Recommandées) ; components/check-ads.tsx (Mes offres) garde sa propre boucle, identique.
  */
 import { CHECK_BATCH, chunk, type CheckResult } from "./offer-check";
 

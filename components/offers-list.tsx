@@ -11,7 +11,7 @@ import { ITEM_SORTS, PAGE_SIZE, TOOLS_FROM, filterCounts, nextBatch, selectItems
 /** Sélection des lignes « À analyser » (cases à cocher). Sans elle, la liste est en lecture seule comme avant. */
 export type Selection = { ids: ReadonlySet<string>; toggle: (id: string) => void; setMany: (ids: string[], on: boolean) => void };
 
-/** Liste d'Offres & CV : recherche, filtres (avec CV / sans CV / à analyser) et affichage par paquets de 30. */
+/** Liste de Mes offres : recherche, filtres (avec CV / sans CV / à analyser) et affichage par paquets de 30. */
 export function OffersList({ items, selection }: { items: ListItem[]; selection?: Selection }) {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<FilterId>("all");
@@ -40,7 +40,7 @@ export function OffersList({ items, selection }: { items: ListItem[]; selection?
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <label className="relative min-w-52 flex-1">
             <Search size={16} aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
-            <input type="search" className="field !pl-10" placeholder="Rechercher un poste, une entreprise, une ville…" value={q} onChange={(e) => search(e.target.value)} aria-label="Rechercher dans Offres & CV" />
+            <input type="search" className="field !pl-10" placeholder="Rechercher un poste, une entreprise, une ville…" value={q} onChange={(e) => search(e.target.value)} aria-label="Rechercher dans Mes offres" />
           </label>
           <select className="field w-full sm:w-56" aria-label="Trier par" value={sort} onChange={(e) => order(e.target.value as ItemSort)}>
             {ITEM_SORTS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}

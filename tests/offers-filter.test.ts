@@ -1,4 +1,4 @@
-// Offres & CV : recherche, filtres (avec CV / sans CV / à analyser) et « Voir les N autres » (la liste faisait 13 000 px avec 200 lignes).
+// Mes offres : recherche, filtres (avec CV / sans CV / à analyser) et « Voir les N autres » (la liste faisait 13 000 px avec 200 lignes).
 import { readFileSync } from "node:fs";
 import { FILTERS, PAGE_SIZE, TOOLS_FROM, filterCounts, matchesFilter, matchesQuery, nextBatch, norm, selectItems, visibleFilters, type ListItem } from "../lib/offers-filter";
 import { ok, done } from "./helpers";
@@ -51,7 +51,7 @@ const work = readFileSync("components/offers-workspace.tsx", "utf8");
 ok("la page passe ses lignes à l'espace de travail, qui les passe à OffersList (plus de liste de 200 lignes écrite en dur)", /<OffersWorkspace\s+items=\{items\}/.test(page) && work.includes("<OffersList items={items}") && !page.includes('<ul className="list">'));
 ok("la page lit toujours toutes les offres, candidatures, CV, textes gardés et dates de recommandations page après page", (page.match(/fetchAll\(/g) ?? []).length === 7 && !/\.limit\(/.test(page));
 ok("chaque ligne garde sa fiche, « Annonce » et la suppression avec raison", comp.includes("<Link href={it.href}") && comp.includes("Ouvrir l'annonce") && comp.includes("<OfferRowDelete kind={it.kind} id={it.key} label={it.title} />"));
-ok("accessibilité : champ de recherche étiqueté, filtres en boutons à état (aria-pressed), nombre de résultats annoncé (role=status), bouton « Tout afficher »", comp.includes('aria-label="Rechercher dans Offres & CV"') && comp.includes("aria-pressed={filter === f.id}") && comp.includes('role="status"') && comp.includes("Tout afficher") && comp.includes('className="link hit font-semibold"'));
+ok("accessibilité : champ de recherche étiqueté, filtres en boutons à état (aria-pressed), nombre de résultats annoncé (role=status), bouton « Tout afficher »", comp.includes('aria-label="Rechercher dans Mes offres"') && comp.includes("aria-pressed={filter === f.id}") && comp.includes('role="status"') && comp.includes("Tout afficher") && comp.includes('className="link hit font-semibold"'));
 ok("« Voir les N autres » et le compte des lignes affichées", comp.includes("Voir les {batch} autres") && comp.includes("affichées sur"));
 ok("une nouvelle recherche ou un autre filtre repart des 30 premières lignes", /const search = [^\n]*setShown\(PAGE_SIZE\)/.test(comp) && /const pick = [^\n]*setShown\(PAGE_SIZE\)/.test(comp));
 

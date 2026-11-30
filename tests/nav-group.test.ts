@@ -16,6 +16,9 @@ ok("Administration n'est ajoutée au groupe que pour l'administratrice", /const 
 ok("le groupe s'ouvre tout seul quand on est sur une de ses pages (et se rouvre en y arrivant)", /useState\(inSettings\)/.test(nav) && /if \(inSettings\) setGroupOpen\(true\)/.test(nav));
 ok("le téléphone garde sa feuille « Plus » à plat : Réglages et Administration y sont toujours listés", /const secondary = admin \? \[\.\.\.SECONDARY, \{ href: "\/admin"/.test(nav) && /\.\.\.secondary/.test(nav));
 ok("Réglages reste dans la liste à plat du téléphone", /const SECONDARY = \[[\s\S]*?"\/parametres"[\s\S]*?\];/.test(nav));
-ok("le bureau ne montre pas Réglages deux fois (la ligne est retirée de la liste, le groupe la remplace)", /SECONDARY\.filter\(\(m\) => m\.href !== "\/parametres"\)/.test(nav));
+const aside = nav.slice(nav.indexOf("<aside"), nav.indexOf("</aside>"));
+ok("le bureau ne montre pas Réglages deux fois (le groupe est la seule ligne Réglages, la liste à plat du téléphone n'est pas affichée dans la barre latérale)", !/secondary\.map|SECONDARY\.map/.test(aside) && (aside.match(/aria-controls="nav-reglages"/g) ?? []).length === 1);
+ok("le menu a cinq entrées : Aujourd'hui, Offres, Suivi, Mon profil (barre latérale) et Réglages (groupe du bas)", /const MAIN[^=]*= \[[\s\S]*?\];/.test(nav) && (nav.match(/^  \{ href: "[^"]+", label: tx\("[^"]+"\), icon: \w+(, badge: "\w+")?(, section: "\w+")? \},$/gm) ?? []).length >= 4);
+ok("la barre du bas du téléphone : Aujourd'hui, Offres, +, Suivi, Moi", /\[MAIN\[0\], MAIN\[1\]\]/.test(nav) && /t\("Moi"\)/.test(nav) && /grid-cols-5/.test(nav));
 
 done();

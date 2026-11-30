@@ -1,5 +1,5 @@
 /**
- * Offres & CV : la date d'une ligne (logique pure, testée par tests/offers-when.test.ts). Une ligne est une offre analysée ou une ligne « À analyser » ;
+ * Mes offres : la date d'une ligne (logique pure, testée par tests/offers-when.test.ts). Une ligne est une offre analysée ou une ligne « À analyser » ;
  * sa date de publication sur le site n'est pas sur la ligne mais sur la recommandation d'où elle vient (rattachée par son offre analysée, ou par son
  * adresse). Sans recommandation (offre analysée à la main), la seule date connue est celle de l'ajout (« ajoutée »).
  */

@@ -7,7 +7,7 @@ import { fetchAll } from "@/lib/paged";
 export const dynamic = "force-dynamic";
 
 /**
- * File d'attente de « Tout analyser » : les lignes « À analyser » d'Offres & CV, meilleur pré-score d'abord,
+ * File d'attente de « Tout analyser » : les lignes « À analyser » de Mes offres, meilleur pré-score d'abord,
  * et ce qu'il reste d'actions IA aujourd'hui. Rien n'est stocké : la file se recalcule à chaque fois, donc « reprendre plus tard » est gratuit.
  */
 export async function GET() {

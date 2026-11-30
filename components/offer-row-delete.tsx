@@ -7,7 +7,7 @@ import { refreshBadges } from "@/components/nav";
 import { ReasonChips } from "@/components/reason-chips";
 
 /**
- * Corbeille d'une ligne d'Offres & CV. Un clic ouvre une fenêtre : la même liste de raisons que « Je ne postule pas » (trop senior, autre…).
+ * Corbeille d'une ligne de Mes offres. Un clic ouvre une fenêtre : la même liste de raisons que « Je ne postule pas » (trop senior, autre…).
  * Choisir une raison supprime tout de suite, et la raison aide JobPilot à mieux trier ; « Supprimer sans préciser » supprime sans raison.
  * - « offer » : offre analysée. Son analyse et ses documents partent avec elle, ainsi que ses lignes « À postuler » dans Suivi.
  * - « app » : ligne « À analyser » (candidature sans analyse) : seule la ligne du suivi est supprimée.

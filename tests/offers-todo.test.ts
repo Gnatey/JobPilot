@@ -1,4 +1,4 @@
-// Offres & CV : quelle offre analysée reste dans Recommandées, laquelle passe ici, laquelle va dans Suivi.
+// Mes offres : quelle offre analysée reste dans Recommandées, laquelle passe ici, laquelle va dans Suivi.
 import { partitionOffers } from "../lib/offers-todo";
 import { ok, done } from "./helpers";
 
@@ -17,8 +17,8 @@ const inReco = new Set(["analysee-a-trier"]);
 const r = partitionOffers(offers, status, inReco);
 const ids = r.todo.map((o) => o.id);
 
-ok("analysée mais pas décidée (venue de Recommandées) : ne bouge pas, absente d'Offres & CV", !ids.includes("analysee-a-trier") && r.waiting === 1);
-ok("« Je candidate » (À postuler) : dans Offres & CV", ids.includes("a-postuler"));
+ok("analysée mais pas décidée (venue de Recommandées) : ne bouge pas, absente de Mes offres", !ids.includes("analysee-a-trier") && r.waiting === 1);
+ok("« Je candidate » (À postuler) : dans Mes offres", ids.includes("a-postuler"));
 ok("postulée, refusée, abandonnée : dans Suivi, pas ici", !ids.includes("postulee") && !ids.includes("refusee") && !ids.includes("abandonnee"));
 ok("« Pas pour moi » : n'apparaît plus", !ids.includes("ecartee") && !ids.includes("a-la-main-ecartee"));
 ok("analyse faite à la main, pas décidée : à décider ici (pas d'autre endroit)", ids.includes("a-la-main"));
@@ -27,7 +27,7 @@ ok("compteurs : 2 ici, 1 attend dans Recommandées, 5 ailleurs (Suivi ou écart�
 
 // Dès qu'une décision est prise, l'offre quitte Recommandées pour sa nouvelle place
 const decided = partitionOffers(offers, new Map([...status, ["analysee-a-trier", "a_postuler"]]), new Set());
-ok("décidée « À postuler » : passe dans Offres & CV", decided.todo.some((o) => o.id === "analysee-a-trier") && decided.waiting === 0);
+ok("décidée « À postuler » : passe dans Mes offres", decided.todo.some((o) => o.id === "analysee-a-trier") && decided.waiting === 0);
 const sent = partitionOffers(offers, new Map([...status, ["analysee-a-trier", "postule"]]), new Set());
 ok("analysée puis postulée : va dans Suivi, plus ici", !sent.todo.some((o) => o.id === "analysee-a-trier") && sent.waiting === 0);
 // Même si la reco est encore marquée « à trier » par erreur, une candidature existante l'emporte

@@ -1,5 +1,5 @@
 /**
- * Doublons dans Offres & CV : la même annonce reçue plusieurs fois (autre site, autre e-mail, entreprise qui republie), sous des adresses différentes.
+ * Doublons dans Mes offres : la même annonce reçue plusieurs fois (autre site, autre e-mail, entreprise qui republie), sous des adresses différentes.
  * Logique pure, lisible par l'écran (aucun import serveur), testée par tests/offer-dups.test.ts ; l'écran est components/offer-dups.tsx.
  *
  * Deux niveaux :

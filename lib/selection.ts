@@ -1,5 +1,5 @@
 /**
- * Sélection de lignes « À analyser » dans Offres & CV (cases à cocher, puis « Analyser la sélection » / « Vérifier les liens »).
+ * Sélection de lignes « À analyser » dans Mes offres (cases à cocher, puis « Analyser la sélection » / « Vérifier les liens »).
  * Logique pure (testée par tests/selection.test.ts), lue aussi par l'écran : aucun import venant du serveur.
  */
 

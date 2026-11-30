@@ -4,7 +4,7 @@ export { Logo };
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Sun, Inbox, Plus, Columns3, BarChart3, Search, UserRound, Settings, FileText, ScanSearch, Menu, X, Zap, LogOut, ShieldCheck, ChevronDown, Lock } from "lucide-react";
+import { Sun, Inbox, Plus, Columns3, Search, UserRound, Settings, X, LogOut, ShieldCheck, ChevronDown, Lock } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { followupDue } from "@/lib/followup";
 import { withKind } from "@/lib/interview-kind-db";
@@ -12,20 +12,21 @@ import { openPalette } from "./palette";
 import { ThemeToggle } from "./theme";
 import { useT } from "@/components/i18n";
 import { tx } from "@/lib/i18n/translate";
+import { sectionOf, type SectionId } from "@/lib/sections";
 
 type BadgeKey = "recos" | "due";
-const MAIN: { href: string; label: string; icon: typeof Sun; badge?: BadgeKey }[] = [
+/** Cinq entrées (refonte du 30 novembre 2026) : les quatre d'usage ici, Réglages en bas. `section` : l'entrée reste allumée sur toutes les pages de sa section (voir lib/sections.ts). */
+const MAIN: { href: string; label: string; icon: typeof Sun; badge?: BadgeKey; section?: SectionId }[] = [
   { href: "/", label: tx("Aujourd'hui"), icon: Sun },
-  { href: "/recommandees", label: tx("Recommandées"), icon: Inbox, badge: "recos" },
-  { href: "/suivi", label: tx("Suivi"), icon: Columns3, badge: "due" },
-  { href: "/offres", label: tx("Offres & CV"), icon: FileText },
-  { href: "/recherche", label: tx("Recherche"), icon: Search },
-  { href: "/stats", label: tx("Stats"), icon: BarChart3 },
+  { href: "/recommandees", label: tx("Offres"), icon: Inbox, badge: "recos", section: "offres" },
+  { href: "/suivi", label: tx("Suivi"), icon: Columns3, badge: "due", section: "suivi" },
+  { href: "/profil", label: tx("Mon profil"), icon: UserRound, section: "profil" },
 ];
+/** Feuille « Moi » du téléphone (la barre du bas n'a que cinq places). */
 const SECONDARY = [
-  { href: "/mon-cv", label: tx("Mon CV"), icon: ScanSearch },
-  { href: "/profil", label: tx("Profil maître"), icon: UserRound },
+  { href: "/profil", label: tx("Mon profil"), icon: UserRound },
   { href: "/parametres", label: tx("Réglages"), icon: Settings },
+  { href: "/confidentialite", label: tx("Confidentialité"), icon: Lock },
 ];
 
 /** Bureau : le groupe « Réglages » (s'ouvre au clic, pas au survol : tactile, clavier et lecteurs d'écran). Sur mobile, la feuille « Plus » garde ses entrées à plat. */
@@ -36,6 +37,10 @@ const SETTINGS_KIDS = [
 
 function active(path: string, href: string) {
   return href === "/" ? path === "/" : path.startsWith(href);
+}
+/** Une entrée du menu est allumée sur sa page et sur toute sa section (Offres : À trier, Chercher, Mes offres, une offre…). */
+function onEntry(path: string, m: { href: string; section?: SectionId }) {
+  return m.section ? sectionOf(path) === m.section : active(path, m.href);
 }
 
 /** Compteurs de la barre latérale : chargés après l'affichage, sans ralentir la page. */
@@ -106,12 +111,12 @@ export function Nav({ admin = false }: { admin?: boolean }) {
   }, [more]);
   if (path.startsWith("/bienvenue")) return null;
 
-  const item = (href: string, label: string, Icon: typeof Sun, badge?: BadgeKey, sub = false) => {
-    const on = active(path, href);
+  const item = (href: string, label: string, Icon: typeof Sun, badge?: BadgeKey, sub = false, section?: SectionId) => {
+    const on = onEntry(path, { href, section });
     return (
       <Link key={href} href={href} aria-current={on ? "page" : undefined}
         className={`relative flex items-center gap-3 rounded-xl px-3 ${sub ? "py-1.5 text-[0.9rem]" : "py-2 text-[0.94rem]"} transition-colors ${on ? "bg-chrome-2 font-semibold text-white" : "text-chrome-ink hover:bg-chrome-2/60 hover:text-white"}`}>
-        {on && !sub && <span className="absolute -left-4 top-2 bottom-2 w-1 rounded-r-full bg-marigold" aria-hidden />}
+        {on && !sub && <span className="absolute -left-4 top-2 bottom-2 w-1 rounded-r-full bg-action" aria-hidden />}
         <Icon size={sub ? 16 : 18} /> {t(label)}
         {badge && <Badge n={badges[badge]} tone={badge} />}
       </Link>
@@ -129,13 +134,9 @@ export function Nav({ admin = false }: { admin?: boolean }) {
         </button>
         <Link href="/offres/nouvelle" className="btn btn-primary mt-3 w-full"><Plus size={18} /> {t("Analyser une offre")}</Link>
         <nav className="mt-6 flex flex-col gap-0.5" aria-label={t("Navigation principale")}>
-          {MAIN.map((m) => item(m.href, m.label, m.icon, m.badge))}
+          {MAIN.map((m) => item(m.href, m.label, m.icon, m.badge, false, m.section))}
         </nav>
-        <Link href="/recommandees/tri" className="mt-3 flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-marigold hover:bg-chrome-2/60">
-          <Zap size={16} /> {t("Tri rapide des offres")}
-        </Link>
         <nav className="mt-auto flex flex-col gap-0.5 border-t border-white/10 pt-4" aria-label={t("Compte")}>
-          {SECONDARY.filter((m) => m.href !== "/parametres").map((m) => item(m.href, m.label, m.icon))}
           <div>
             <button type="button" onClick={() => setGroupOpen((o) => !o)} aria-expanded={groupOpen} aria-controls="nav-reglages"
               className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[0.94rem] transition-colors ${inSettings && !groupOpen ? "bg-chrome-2 font-semibold text-white" : "text-chrome-ink hover:bg-chrome-2/60 hover:text-white"}`}>
@@ -159,35 +160,38 @@ export function Nav({ admin = false }: { admin?: boolean }) {
         <button onClick={openPalette} aria-label={t("Rechercher")} className="grid h-10 w-10 place-items-center rounded-full text-chrome-ink hover:bg-chrome-2"><Search size={20} /></button>
       </header>
 
-      {/* Mobile : barre du bas */}
+      {/* Mobile : barre du bas (Aujourd'hui, Offres, +, Suivi, Moi) */}
       <nav className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 bg-chrome pb-[env(safe-area-inset-bottom)] md:hidden" aria-label={t("Navigation principale")}>
-        {[MAIN[0], MAIN[1]].map(({ href, label, icon: Icon, badge }) => (
-          <Link key={href} href={href} aria-current={active(path, href) ? "page" : undefined}
-            className={`relative flex flex-col items-center gap-0.5 py-2.5 text-[0.7rem] ${active(path, href) ? "font-semibold text-white" : "text-chrome-ink"}`}>
-            <span className="relative"><Icon size={21} />{badge && badges[badge] > 0 && <span className="absolute -right-2 -top-1 grid min-w-4 place-items-center rounded-full bg-marigold px-1 text-[0.62rem] font-bold leading-4 text-chrome">{badges[badge]}</span>}</span>
-            {t(label)}
-          </Link>
-        ))}
+        {[MAIN[0], MAIN[1]].map((m) => {
+          const on = onEntry(path, m), Icon = m.icon;
+          return (
+            <Link key={m.href} href={m.href} aria-current={on ? "page" : undefined}
+              className={`relative flex flex-col items-center gap-0.5 py-2.5 text-[0.7rem] ${on ? "font-semibold text-white" : "text-chrome-ink"}`}>
+              <span className="relative"><Icon size={21} />{m.badge && badges[m.badge] > 0 && <span className="absolute -right-2 -top-1 grid min-w-4 place-items-center rounded-full bg-marigold px-1 text-[0.62rem] font-bold leading-4 text-chrome">{badges[m.badge]}</span>}</span>
+              {t(m.label)}
+            </Link>
+          );
+        })}
         <Link href="/offres/nouvelle" aria-label={t("Analyser une offre")} className="flex items-center justify-center">
           <span className="-mt-7 grid h-14 w-14 place-items-center rounded-full bg-action text-on-action shadow-[0_8px_20px_-6px_rgb(196_23_95_/_.6)] ring-4 ring-paper">
             <Plus size={26} strokeWidth={2.5} />
           </span>
         </Link>
-        <Link href="/suivi" aria-current={active(path, "/suivi") ? "page" : undefined}
-          className={`flex flex-col items-center gap-0.5 py-2.5 text-[0.7rem] ${active(path, "/suivi") ? "font-semibold text-white" : "text-chrome-ink"}`}>
+        <Link href="/suivi" aria-current={onEntry(path, MAIN[2]) ? "page" : undefined}
+          className={`flex flex-col items-center gap-0.5 py-2.5 text-[0.7rem] ${onEntry(path, MAIN[2]) ? "font-semibold text-white" : "text-chrome-ink"}`}>
           <span className="relative"><Columns3 size={21} />{badges.due > 0 && <span className="absolute -right-2 -top-1 grid min-w-4 place-items-center rounded-full bg-bad px-1 text-[0.62rem] font-bold leading-4 text-on-solid">{badges.due}</span>}</span>
           {t("Suivi")}
         </Link>
-        <button onClick={() => setMore(true)} aria-expanded={more} className="flex flex-col items-center gap-0.5 py-2.5 text-[0.7rem] text-chrome-ink"><Menu size={21} /> {t("Plus")}</button>
+        <button onClick={() => setMore(true)} aria-expanded={more} className={`flex flex-col items-center gap-0.5 py-2.5 text-[0.7rem] ${[...secondary].some((m) => active(path, m.href)) ? "font-semibold text-white" : "text-chrome-ink"}`}><UserRound size={21} /> {t("Moi")}</button>
       </nav>
 
       {more && (
-        <div className="no-print fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true" aria-label={t("Plus de pages")}>
+        <div className="no-print fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true" aria-label={t("Moi")}>
           <button className="absolute inset-0 bg-black/55" aria-label={t("Fermer")} onClick={() => setMore(false)} />
           <div className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" style={{ animation: "toast-in .2s ease-out both" }}>
-            <div className="mb-2 flex items-center justify-between"><p className="heading text-lg">{t("Plus")}</p><button aria-label={t("Fermer")} className="btn btn-ghost btn-icon" onClick={() => setMore(false)}><X size={20} /></button></div>
+            <div className="mb-2 flex items-center justify-between"><p className="heading text-lg">{t("Moi")}</p><button aria-label={t("Fermer")} className="btn btn-ghost btn-icon" onClick={() => setMore(false)}><X size={20} /></button></div>
             <div className="grid grid-cols-3 gap-2">
-              {[MAIN[3], MAIN[4], MAIN[5], ...secondary, { href: "/recommandees/tri", label: tx("Tri rapide"), icon: Zap }].map(({ href, label, icon: Icon }) => (
+              {secondary.map(({ href, label, icon: Icon }) => (
                 <Link key={href} href={href} className={`flex flex-col items-center gap-1.5 rounded-2xl border border-line px-2 py-3.5 text-center text-sm ${active(path, href) ? "bg-paper font-semibold" : ""}`}>
                   <Icon size={22} /> {t(label)}
                 </Link>

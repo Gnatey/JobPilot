@@ -1,5 +1,5 @@
 /**
- * Offres & CV : recherche, filtres et affichage progressif de la liste (logique pure, testée dans tests/offers-filter.test.ts).
+ * Mes offres : recherche, filtres et affichage progressif de la liste (logique pure, testée dans tests/offers-filter.test.ts).
  * Avec 200 lignes la page faisait 13 000 px : on montre les 30 plus récentes, on cherche, on filtre, et on déroule le reste à la demande.
  */
 

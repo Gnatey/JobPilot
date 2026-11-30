@@ -9,7 +9,7 @@ import type { ListItem } from "@/lib/offers-filter";
 import { checkedLabel, pruneSelection, setMany, toggleId } from "@/lib/selection";
 
 /**
- * Offres & CV côté navigateur : « Tout analyser », « Vérifier les annonces » et la liste, reliés par la sélection.
+ * Mes offres côté navigateur : « Tout analyser », « Vérifier les annonces » et la liste, reliés par la sélection.
  * On coche des lignes « À analyser » dans la liste, et une barre collée en bas propose « Analyser la sélection » (2 actions IA par offre) ou
  * « Vérifier les liens » (sans IA). Seul le choix des lignes change : la file, les arrêts et le bilan sont ceux de « Tout analyser ».
  */

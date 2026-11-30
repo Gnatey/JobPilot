@@ -1,5 +1,5 @@
 /**
- * Ordre des listes d'offres (Recommandées › À trier, Tri rapide, Offres & CV) : par date de PUBLICATION sur le site quand on la connaît, sinon par date
+ * Ordre des listes d'offres (Recommandées › À trier, Tri rapide, Mes offres) : par date de PUBLICATION sur le site quand on la connaît, sinon par date
  * d'arrivée (lib/posted.ts : `recoWhen`), des plus récentes aux plus anciennes, ou par score. Logique pure, testée par tests/reco-sort.test.ts.
  */
 import { recoWhen, whenMs } from "./posted";

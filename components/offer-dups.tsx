@@ -11,7 +11,7 @@ import { droppable, dupSummary, findDuplicates, type DupGroup, type DupItem } fr
 const day = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 
 /**
- * « Doublons » : repère les lignes d'Offres & CV qui sont la même annonce (voir lib/offer-dups.ts). Calcul local, sans IA ni requête.
+ * « Doublons » : repère les lignes de Mes offres qui sont la même annonce (voir lib/offer-dups.ts). Calcul local, sans IA ni requête.
  * Dans chaque groupe, la meilleure ligne est gardée ; les autres sont cochées d'office quand le doublon est sûr (même intitulé et même entreprise),
  * à relire sinon. Les liens « Annonce » servent à vérifier. Une ligne qui a un CV n'est jamais proposée. Suppression en lot avec confirmation.
  */
@@ -138,7 +138,7 @@ export function OfferDups({ items }: { items: DupItem[] }) {
           <div className="p-5">
             <h2 className="heading text-lg">Supprimer {chosen.length} ligne{chosen.length > 1 ? "s" : ""} en double ?</h2>
             <p className="mt-2 text-sm text-muted">
-              Les lignes cochées sont supprimées d'Offres & CV (et, pour une offre analysée, son analyse et la ligne de Suivi qui l'accompagne). La ligne « À garder » de chaque groupe reste.
+              Les lignes cochées sont supprimées de Mes offres (et, pour une offre analysée, son analyse et la ligne de Suivi qui l'accompagne). La ligne « À garder » de chaque groupe reste.
               Cette action est définitive. Une candidature déjà envoyée n'est jamais supprimée ici.
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-end gap-2">

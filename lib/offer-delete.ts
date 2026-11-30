@@ -2,7 +2,7 @@ import { cleanReason } from "./types";
 import { isUnsentApp } from "./app-pick";
 
 /**
- * Supprimer une offre ou une ligne d'Offres & CV, avec une raison facultative (la même liste que « Je ne postule pas »).
+ * Supprimer une offre ou une ligne de Mes offres, avec une raison facultative (la même liste que « Je ne postule pas »).
  * Logique pure (testée dans tests/offer-delete.test.ts) ; les requêtes sont dans app/api/offers/[id] et app/api/applications/[id].
  */
 

@@ -13,7 +13,7 @@ export const maxDuration = 60;
  * ligne. AUCUNE IA, aucune action IA dépensée, et rien n'est écarté ni supprimé : c'est la personne qui écarte ensuite, depuis le bilan (seule la date de publication lue sur la page est rangée, quand la page la donne). Les adresses viennent de la
  * base (jamais du corps de la requête) et passent par la lecture protégée (`readOffer` → `safeGet` : pas d'adresse interne, taille et durée limitées).
  * Lecture directe seulement, jamais le lecteur de secours : pas d'appel en masse à un prestataire. Même seau de limite que « Vérifier les annonces »
- * d'Offres & CV (`checkAds`).
+ * de Mes offres (`checkAds`).
  */
 export async function POST(req: Request) {
   return handle(52_000, async () => {

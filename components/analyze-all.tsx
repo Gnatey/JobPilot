@@ -13,11 +13,11 @@ type Run = { total: number; done: number; ok: number; estimated: number; current
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Ce que l'écran voisin (liste d'Offres & CV) peut déclencher : analyser seulement les lignes cochées. */
+/** Ce que l'écran voisin (liste de Mes offres) peut déclencher : analyser seulement les lignes cochées. */
 export type AnalyzeHandle = { start: (only?: string[]) => void };
 
 /**
- * « Tout analyser » : analyse une par une les lignes « À analyser » d'Offres & CV, les mieux notées d'abord.
+ * « Tout analyser » : analyse une par une les lignes « À analyser » de Mes offres, les mieux notées d'abord.
  * S'arrête proprement quand les IA gratuites sont à leur limite ou que le budget d'actions du jour est atteint ; la liste se recalcule
  * à chaque fois, donc on reprend plus tard d'un simple clic. Les offres dont l'annonce n'a pu être lue qu'en extrait (Indeed…) sont
  * analysées quand même, avec un pourcentage marqué « estimé ».

@@ -1,5 +1,5 @@
 /**
- * Où se range chaque offre analysée dans « Offres & CV » (logique pure, testée dans tests/offers-todo.test.ts) :
+ * Où se range chaque offre analysée dans « Mes offres » (logique pure, testée dans tests/offers-todo.test.ts) :
  * - candidature « À postuler » → à traiter ici (le CV reste à faire) ;
  * - candidature envoyée, abandonnée, refusée… → c'est dans Suivi ;
  * - pas de candidature, offre venue de Recommandées et encore à trier → elle ne bouge pas : elle reste dans Recommandées, avec son score ;

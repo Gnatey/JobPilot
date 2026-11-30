@@ -1,5 +1,5 @@
 /**
- * « Vérifier les annonces » dans Recommandées : mêmes règles que dans Offres & CV (lib/offer-check.ts), appliquées aux offres « À trier ».
+ * « Vérifier les annonces » dans Recommandées : mêmes règles que dans Mes offres (lib/offer-check.ts), appliquées aux offres « À trier ».
  * SANS IA. On ne conclut « disparue » que sur une preuve (voir `verdictOf`). Logique pure, testée par tests/reco-check.test.ts ; la route est
  * app/api/recommendations/check, l'écran components/check-recos.tsx.
  */

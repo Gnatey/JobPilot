@@ -29,7 +29,7 @@ function Form() {
   const [note, setNote] = useState<string | null>(null); // ce que « Garder » a fait quand le formulaire reste rempli (texte trop court, ligne déjà là…)
   const step = useSteps(busy);
   const started = useRef(false);
-  const appId = params.get("app"); // ligne d'Offres & CV ouverte : « Garder » range le texte SUR cette ligne
+  const appId = params.get("app"); // ligne de Mes offres ouverte : « Garder » range le texte SUR cette ligne
 
   const run = useCallback(async (u: string, t: string) => {
     setBusy(true);
@@ -60,7 +60,7 @@ function Form() {
     if (t) setText(t);
     if (hash.size) history.replaceState(null, "", location.pathname + location.search);
     const auto = params.get("auto") === "1" && (u || t.length >= 150);
-    // Ligne d'Offres & CV avec un texte déjà gardé : on le remet dans la zone de texte et on NE relance PAS l'analyse (ni la lecture d'un site qui bloque,
+    // Ligne de Mes offres avec un texte déjà gardé : on le remet dans la zone de texte et on NE relance PAS l'analyse (ni la lecture d'un site qui bloque,
     // ni 2 actions IA à chaque ouverture) : la personne analyse quand elle veut, ou laisse « Tout analyser » s'en charger.
     if (appId && !t) {
       fetch(`/api/offers/keep?app=${encodeURIComponent(appId)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((j) => {
@@ -131,7 +131,7 @@ function Form() {
     // on le laisse tel quel, avec la phrase sous les boutons : la personne complète et reclique, sans rien retaper.
     const stored = (j.outcome === "kept" && j.text !== "short") || (j.outcome === "exists" && ["added", "replaced", "same"].includes(j.text));
     if (!stored) return setNote(j.message ?? null);
-    // Texte rangé sur une ligne ouverte depuis Offres & CV : retour à la liste, pour passer à la suivante (ou analyser)
+    // Texte rangé sur une ligne ouverte depuis Mes offres : retour à la liste, pour passer à la suivante (ou analyser)
     if (appId) return router.push("/offres");
     setUrl(""); setText(""); setTitle(""); setCompany(""); setNeedText(false);
   }
@@ -178,10 +178,10 @@ function Form() {
       </div>
       <p className="-mt-2 text-sm text-muted">
         {appId
-          ? <>« Garder » n'utilise aucune action IA : le texte reste sur cette ligne d'<Link href="/offres" className="link">Offres & CV</Link>. Tu le retrouveras en la rouvrant, et « Tout analyser » le lira.</>
-          : <>« Garder » n'utilise aucune action IA : l'offre va dans <Link href="/offres" className="link">Offres & CV</Link> (à analyser) avec son texte, et tu l'analyseras quand tu veux, seule ou avec d'autres cochées.</>}
+          ? <>« Garder » n'utilise aucune action IA : le texte reste sur cette ligne d'<Link href="/offres" className="link">Mes offres</Link>. Tu le retrouveras en la rouvrant, et « Tout analyser » le lira.</>
+          : <>« Garder » n'utilise aucune action IA : l'offre va dans <Link href="/offres" className="link">Mes offres</Link> (à analyser) avec son texte, et tu l'analyseras quand tu veux, seule ou avec d'autres cochées.</>}
       </p>
-      {kept > 0 && <p className="rounded-xl bg-good/10 p-3 text-sm" role="status">{kept} offre{kept > 1 ? "s" : ""} gardée{kept > 1 ? "s" : ""} pendant cette visite. Tu peux en coller une autre, ou <Link href="/offres" className="link font-semibold">ouvrir Offres & CV</Link>.</p>}
+      {kept > 0 && <p className="rounded-xl bg-good/10 p-3 text-sm" role="status">{kept} offre{kept > 1 ? "s" : ""} gardée{kept > 1 ? "s" : ""} pendant cette visite. Tu peux en coller une autre, ou <Link href="/offres" className="link font-semibold">ouvrir Mes offres</Link>.</p>}
       {busy && <p className="text-sm text-muted">Environ 20 secondes. Tu peux rester sur la page.</p>}
       {err && <p className="rounded-xl bg-bad/10 p-3 text-sm text-bad" role="alert">{err}</p>}
       {note && <p className="rounded-xl bg-marigold/10 p-3 text-sm" role="status">{note}</p>}

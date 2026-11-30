@@ -71,7 +71,7 @@ export async function rememberLineText(supabase: SupabaseClient, user: User, app
   }
 }
 
-/** « Garder » depuis une ligne d'Offres & CV ouverte (`?app=…`) : le texte va sur CETTE ligne, quelle que soit l'adresse. */
+/** « Garder » depuis une ligne de Mes offres ouverte (`?app=…`) : le texte va sur CETTE ligne, quelle que soit l'adresse. */
 export async function keepOnLine(supabase: SupabaseClient, user: User, appId: string, text: string): Promise<KeepResult> {
   const { data } = await supabase.from("applications").select(LINE_COLS).eq("id", appId).maybeSingle();
   const line = data as LineRow | null;
