@@ -96,6 +96,11 @@ export default function ProfilPage() {
         </p>
       </PageTitle>
 
+      {/* « À compléter » d'abord : c'est ce qui rend les CV plus forts, et la seule chose à faire ici pour qui est pressé. Remonté à chaque changement du profil (la clé) comme le reste. */}
+      <div key={`todo-${rev}`}>
+        <TodoAnswer getProfile={() => latest.current ?? p} onChange={(next) => { change(next); setRev((r) => r + 1); }} />
+      </div>
+
       <ProfileAudit getProfile={() => latest.current ?? p} onChange={(next) => { change(next); setRev((r) => r + 1); }} />
 
       <SkillSuggestions
@@ -103,8 +108,6 @@ export default function ProfilPage() {
         onDismiss={(s) => change(dismissSkills(latest.current ?? p, [s.skill]))} />
 
       <div key={rev}>
-        <TodoAnswer getProfile={() => latest.current ?? p} onChange={(next) => { change(next); setRev((r) => r + 1); }} />
-
         <Section title="Identité">
           <div className="grid gap-3 sm:grid-cols-2">
             {(["name", "email", "phone", "city", "mobility", "availability"] as const).map((k) => (

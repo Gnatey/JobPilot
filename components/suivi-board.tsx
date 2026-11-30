@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Download, LayoutGrid, List, CalendarDays, X, FileText, Search, Archive, Sparkles, Pencil } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -15,6 +16,7 @@ import { SuiviDups } from "@/components/suivi-dups";
 import { refreshBadges } from "@/components/nav";
 import { STATUSES, CHANNELS, statusLabel, type Application, type StatusId } from "@/lib/types";
 import { statusPatch } from "@/lib/dossier";
+import { nextStep } from "@/lib/next-step";
 import { followupOn, followupDue, isFollowupStatus, isGhosted } from "@/lib/followup";
 import { today, ago, until, plural } from "@/lib/format";
 
@@ -205,7 +207,7 @@ export function SuiviBoard({ initial, calendarUrl = null }: { initial: Applicati
           {!filtered.some((a) => shownStatuses.some((s) => s.id === a.status)) && <Empty>Aucune candidature ne correspond.</Empty>}
         </div>
       ) : (
-        <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-4 md:-mx-8 md:px-8 xl:-mx-12 xl:px-12">
+        <div className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-4 md:-mx-8 md:scroll-px-8 md:px-8 xl:-mx-12 xl:scroll-px-12 xl:px-12">
           {shownStatuses.map((s) => {
             const rows = filtered.filter((a) => a.status === s.id);
             return (
@@ -220,16 +222,19 @@ export function SuiviBoard({ initial, calendarUrl = null }: { initial: Applicati
                     const late = followupDue(a);
                     const on = followupOn(a);
                     return (
-                      <button key={a.id} draggable onDragStart={() => setDragId(a.id)} onDragEnd={() => { setDragId(null); setOver(null); }} onClick={() => openApp(a)}
-                        className={`block w-full rounded-xl border bg-surface p-3 text-left shadow-sm transition-shadow hover:shadow-lift ${late ? "border-bad/50" : "border-line"}`}>
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="text-sm font-semibold leading-snug">{a.title}</p>
-                          <ScorePill value={a.offer_id ? a.score : null} />
-                        </div>
-                        <p className="mt-1 flex items-center gap-1.5 text-sm text-muted"><Origin a={a} /> <span className="min-w-0 truncate">{a.company}</span></p>
-                        {a.interview_at && ["entretien", "test"].includes(a.status) && <p className="mt-1 text-xs font-semibold text-marigold-deep">{a.interview_kind === "contact" ? "Contact, " : ""}{new Date(a.interview_at).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p>}
-                        {on && <p className={`mt-1 text-xs ${late ? "font-semibold text-bad" : "text-muted"}`}>Relance {until(on)}</p>}
-                      </button>
+                      <div key={a.id} draggable onDragStart={() => setDragId(a.id)} onDragEnd={() => { setDragId(null); setOver(null); }}
+                        className={`rounded-xl border bg-surface p-3 shadow-sm transition-shadow hover:shadow-lift ${late ? "border-bad/50" : "border-line"}`}>
+                        <button type="button" onClick={() => openApp(a)} className="block w-full text-left">
+                          <span className="flex items-start justify-between gap-2">
+                            <span className="text-sm font-semibold leading-snug">{a.title}</span>
+                            <ScorePill value={a.offer_id ? a.score : null} />
+                          </span>
+                          <span className="mt-1 flex items-center gap-1.5 text-sm text-muted"><Origin a={a} /> <span className="min-w-0 truncate">{a.company}</span></span>
+                          {a.interview_at && ["entretien", "test"].includes(a.status) && <span className="mt-1 block text-xs font-semibold text-marigold-deep">{a.interview_kind === "contact" ? "Contact, " : ""}{new Date(a.interview_at).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>}
+                          {on && <span className={`mt-1 block text-xs ${late ? "font-semibold text-bad" : "text-muted"}`}>Relance {until(on)}</span>}
+                        </button>
+                        <NextStepRow a={a} />
+                      </div>
                     );
                   })}
                 </div>
@@ -242,6 +247,19 @@ export function SuiviBoard({ initial, calendarUrl = null }: { initial: Applicati
       {editing && <Sheet app={editing} onClose={() => { setEditing(null); if (location.search) history.replaceState(null, "", location.pathname); }} onSaved={() => { setEditing(null); reload(); if (location.search) history.replaceState(null, "", location.pathname); }} />}
     </>
   );
+}
+
+/** LE bouton de la prochaine étape (lib/next-step.ts) : envoyer, relancer, préparer l'entretien ou fixer sa date ; rien quand il n'y a rien à faire. */
+function NextStep({ a }: { a: Application }) {
+  const n = nextStep(a);
+  if (!n) return null;
+  if (n.kind === "send") return <MarkSentButton id={a.id} label={n.label} />;
+  if (n.kind === "followup") return <FollowupButton id={a.id} contact={a.contact} compact />;
+  return <Link href={n.href!} className="btn btn-sm">{n.label}</Link>;
+}
+/** Sous une carte du tableau : le même bouton, sur sa propre ligne (rien si rien à faire). */
+function NextStepRow({ a }: { a: Application }) {
+  return nextStep(a) ? <div className="mt-2.5 flex"><NextStep a={a} /></div> : null;
 }
 
 function Row({ a, onOpen, onStatus }: { a: Application; onOpen: () => void; onStatus: (s: StatusId) => void }) {
@@ -259,8 +277,7 @@ function Row({ a, onOpen, onStatus }: { a: Application; onOpen: () => void; onSt
         </p>
       </button>
       <ScorePill value={a.offer_id ? a.score : null} />
-      {a.status === "a_postuler" && <MarkSentButton id={a.id} />}
-      {late && <FollowupButton id={a.id} contact={a.contact} compact />}
+      <NextStep a={a} />
       <select aria-label={`Statut de ${a.company}`} className="field !w-auto !py-1.5 text-sm" value={a.status} onChange={(e) => onStatus(e.target.value as StatusId)}>
         {STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
       </select>

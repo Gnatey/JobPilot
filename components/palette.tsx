@@ -35,7 +35,7 @@ export function Palette() {
     { group: "Aller à", id: "p-suivi", label: "Suivi des candidatures", icon: Columns3, run: () => go("/suivi") },
     { group: "Aller à", id: "p-offres", label: "Mes offres", icon: FileText, run: () => go("/offres") },
     { group: "Aller à", id: "p-search", label: "Recherche d'offres", icon: Search, run: () => go("/recherche") },
-    { group: "Aller à", id: "p-stats", label: "Statistiques", icon: BarChart3, run: () => go("/stats") },
+    { group: "Aller à", id: "p-stats", label: "Bilan (statistiques)", icon: BarChart3, run: () => go("/stats") },
     { group: "Aller à", id: "p-cv", label: "Mon CV (diagnostic)", icon: ScanSearch, run: () => go("/mon-cv") },
     { group: "Aller à", id: "p-profil", label: "Profil maître", icon: UserRound, run: () => go("/profil") },
     { group: "Aller à", id: "p-set", label: "Réglages", icon: Settings, run: () => go("/parametres") },

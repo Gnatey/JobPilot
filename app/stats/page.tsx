@@ -3,12 +3,14 @@ import { computeStats } from "@/lib/stats";
 import { PageTitle, Section, Empty } from "@/components/ui/page-title";
 import { WeeklyChart, StatusDonut, RateList } from "@/components/stats-charts";
 import { InsightsButton } from "@/components/insights-button";
+import { AutoAdvice } from "@/components/auto-advice";
+import { adviceDue, noAdviceText } from "@/lib/weekly-advice";
 import { rejectLabel } from "@/lib/types";
 import { fmtDate } from "@/lib/format";
 import type { Insights } from "@/lib/ai";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Stats" };
+export const metadata = { title: "Bilan" };
 
 export default async function Stats() {
   const { supabase } = await requireUser();
@@ -18,17 +20,19 @@ export default async function Stats() {
   ]);
   const t = stats.totals;
   const ins = insight?.content as (Insights & { sample?: number }) | undefined;
+  const due = adviceDue({ lastAt: insight?.created_at ?? null, lastSample: typeof ins?.sample === "number" ? ins.sample : null, sent: t.sent });
   const PRIO = { haute: "text-bad", moyenne: "text-marigold-deep", basse: "text-muted" } as const;
 
   return (
     <>
-      <PageTitle title="Stats" sub="Où ta recherche avance, où elle bloque, et quoi changer.">
+      <PageTitle title="Bilan" sub="Où ta recherche avance, où elle bloque, et quoi changer.">
         <InsightsButton />
       </PageTitle>
 
-      <Section title="Le conseil de la semaine" aside={insight && <span className="text-sm text-muted">Analyse du {fmtDate(insight.created_at)}, sur {ins?.sample ?? 0} candidatures</span>}>
+      <AutoAdvice due={due} />
+      <Section title="Le conseil de la semaine" aside={insight && <span className="text-sm text-muted">Analyse du {fmtDate(insight.created_at)}, sur {ins?.sample ?? 0} candidatures. Elle se refait toute seule chaque semaine.</span>}>
         {!ins ? (
-          <Empty>Clique sur « Analyser mes résultats » : l'IA lit tes chiffres et te dit quoi changer. Plus utile à partir d'une quinzaine de candidatures envoyées.</Empty>
+          <Empty>{noAdviceText(t.sent)}</Empty>
         ) : (
           <div className="grid gap-6 md:grid-cols-[1.3fr_1fr]">
             <div>

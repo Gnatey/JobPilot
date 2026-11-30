@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, X, Bookmark, Trash2, ExternalLink, Search as SearchIcon, Loader2, CalendarCheck, Zap, Plus } from "lucide-react";
+import { Check, X, Bookmark, Trash2, ExternalLink, Search as SearchIcon, Loader2, CalendarCheck, Zap, Plus, ArrowRight, ChevronDown } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { PageTitle, Section, Empty } from "@/components/ui/page-title";
 import { ScorePill, isClose } from "@/components/ui/score";
@@ -19,6 +19,8 @@ import { ZonePicker } from "@/components/zone-picker";
 import { ChipGroup } from "@/components/ui/chip-group";
 import { OtherBoards } from "@/components/other-boards";
 import { CompanyDirectory } from "@/components/company-directory";
+import { Fold } from "@/components/fold";
+import { criteriaParts } from "@/lib/search-sentence";
 import { useFeedback } from "@/components/ui/feedback";
 import { refreshBadges } from "@/components/nav";
 
@@ -62,6 +64,7 @@ export default function Recherche() {
   const [working, setWorking] = useState<"save" | "day" | "more" | null>(null);
   const [day, setDay] = useState<DayStats | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false); // le formulaire complet des critères : replié, la carte « Ma journée » les dit en une phrase
 
   const [results, setResults] = useState<Result[] | null>(null);
   const [showFar, setShowFar] = useState(false);
@@ -90,6 +93,7 @@ export default function Recherche() {
   /** Critères à valider (format enregistré dans le profil) */
   const formCriteria = (): Omit<SavedCriteria, "saved_at"> => ({ roles, zone, contracts: c.contracts, publishedWithin: c.publishedWithin, remoteOnly: !!c.remoteOnly, exclude: c.exclude ?? "", maxYears: c.maxYears ?? null });
   const dirty = loaded && savedSig !== sig(formCriteria());
+  const sentence = criteriaParts({ roles, zone, contracts: c.contracts, publishedWithin: c.publishedWithin, maxYears: c.maxYears, remoteOnly: c.remoteOnly, exclude: c.exclude });
 
   const loadDay = useCallback(async (ids: string[]) => {
     if (!ids.length) return setDay(null);
@@ -126,6 +130,7 @@ export default function Recherche() {
         setC({ ...DEFAULT, keywords: t.join(", "), contracts: fc, maxYears: pref?.max_years ?? null });
         setZone(pref?.search_zone ?? FRANCE);
         setFromQuestionnaire(true);
+        if (!t.length) setEditing(true);
       }
       if (pref?.day?.date === today()) loadDay(pref.day.ids);
       setLoaded(true);
@@ -137,7 +142,7 @@ export default function Recherche() {
 
   /** Bouton 1 : enregistre les critères (ils remplacent les précédents). Renvoie true si c'est fait. */
   async function saveCriteria(quiet = false): Promise<boolean> {
-    if (!roles.length) { setErr("Choisis au moins un poste."); return false; }
+    if (!roles.length) { setErr("Choisis au moins un poste."); setEditing(true); return false; }
     setErr(null);
     const form = formCriteria();
     const r = await fetch("/api/criteria", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, daily_quota: quota }) })
@@ -270,33 +275,63 @@ export default function Recherche() {
 
   return (
     <>
-      <PageTitle title="Recherche" sub="Dis ce que tu cherches aujourd'hui. Valide tes critères (ils remplacent les précédents), puis prépare ta journée : l'app choisit tes meilleures offres et ouvre le Tri rapide." />
+      <PageTitle title="Recherche" sub="Un clic pour ta liste du jour : l'app choisit tes meilleures offres et ouvre le Tri rapide." />
 
-      {day && (
-        <section className="mb-6 rounded-2xl border border-line bg-surface p-4 md:p-5" aria-label="Ma journée">
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <div className="min-w-0">
-              <p className="heading flex items-center gap-2"><CalendarCheck size={18} className="text-marigold-deep" /> Ma journée</p>
-              <p className="mt-0.5 text-sm text-muted">
-                {plural(day.total, "offre préparée", "offres préparées")}, {day.yes} retenue{day.yes > 1 ? "s" : ""} sur {quota} visée{quota > 1 ? "s" : ""}
-                {day.no ? `, ${day.no} écartée${day.no > 1 ? "s" : ""}` : ""}, {day.left} à trancher.
-              </p>
-            </div>
+      <section className="mb-8" aria-label="Ma journée">
+        <div className="ticket">
+          <div className="ticket-main">
+            <p className="flex items-center gap-2 text-sm text-muted"><CalendarCheck size={17} aria-hidden className="text-marigold-deep" /> Ta liste du jour</p>
+            <p className="heading mt-2 max-w-[44ch] text-[1.25rem] leading-snug md:text-[1.5rem]">{loaded ? sentence.main : "Je lis tes critères…"}</p>
+            {loaded && sentence.extra && <p className="mt-1.5 max-w-[60ch] text-muted">{sentence.extra}</p>}
+            <p className="mt-2 text-sm text-muted" aria-live="polite">
+              {!loaded ? "" : fromQuestionnaire ? "Repris de ton questionnaire." : dirty ? "Tu as changé des critères : « Préparer ma journée » les enregistre d'abord." : savedAt ? `Critères enregistrés le ${fmtDate(savedAt)}. La recherche automatique du matin les suit.` : ""}
+            </p>
+          </div>
+          <div className="ticket-stub">
+            <span className="display text-[2.1rem] leading-none">{quota}</span>
+            <span className="text-[0.78rem] text-chrome-ink">offre{quota > 1 ? "s" : ""} par jour</span>
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {day && day.left > 0 && !dirty && savedQuota === quota ? (
+            <Link href="/recommandees/tri?jour=1" className="btn btn-primary btn-xl"><Zap size={18} aria-hidden /> Reprendre le tri ({day.left} à trancher)</Link>
+          ) : (
+            <button type="button" className="btn btn-primary btn-xl" onClick={() => prepareDay(false)} disabled={working !== null}>
+              {working === "day" ? <><Loader2 size={18} className="animate-spin" /> Je prépare ta liste…</> : <>Préparer ma journée ({quota}) <ArrowRight size={18} aria-hidden /></>}
+            </button>
+          )}
+          <button type="button" className="btn btn-ghost" aria-expanded={editing} aria-controls="criteres" onClick={() => setEditing((v) => !v)}>
+            Modifier mes critères <ChevronDown size={16} aria-hidden className={`transition-transform ${editing ? "rotate-180" : ""}`} />
+          </button>
+        </div>
+        <p className="mt-2 max-w-[65ch] text-sm text-muted">Choisit tes {quota} meilleures offres parmi celles déjà reçues (et cherche sur le web s'il en manque). Pas d'IA ici : l'analyse complète se lance quand tu prépares le CV d'une offre retenue.</p>
+
+        {day && (
+          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-line bg-surface px-4 py-3">
+            <p className="min-w-0 text-sm text-muted">
+              {plural(day.total, "offre préparée", "offres préparées")}, {day.yes} retenue{day.yes > 1 ? "s" : ""} sur {quota} visée{quota > 1 ? "s" : ""}
+              {day.no ? `, ${day.no} écartée${day.no > 1 ? "s" : ""}` : ""}, {day.left} à trancher.
+            </p>
             <div className="ml-auto flex flex-wrap gap-2">
-              {day.left > 0 && <Link href="/recommandees/tri?jour=1" className="btn btn-primary btn-sm"><Zap size={15} /> Reprendre le tri</Link>}
+              {day.left > 0 && (dirty || savedQuota !== quota) && <Link href="/recommandees/tri?jour=1" className="btn btn-sm"><Zap size={15} /> Reprendre le tri</Link>}
               <button type="button" className="btn btn-sm" disabled={working !== null} onClick={() => prepareDay(true)}>
                 {working === "more" ? <><Loader2 size={15} className="animate-spin" /> Recherche…</> : <><Plus size={15} /> Voir d'autres offres du même type</>}
               </button>
             </div>
           </div>
-        </section>
-      )}
+        )}
 
-      <form onSubmit={(e) => e.preventDefault()} className="card mb-10 space-y-7 p-5 md:p-6">
+        {!editing && err && <p className="mt-3 rounded-xl bg-bad/10 p-3 text-sm text-bad" role="alert">{err}</p>}
+        {notice && <p className="mt-3 rounded-xl bg-marigold/10 p-3 text-sm" role="status">{notice}</p>}
+      </section>
+
+      {editing && (
+      <form id="criteres" onSubmit={(e) => e.preventDefault()} className="card mb-10 space-y-7 p-5 md:p-6">
         <div>
           <h2 className="heading">Mes critères</h2>
           <p className="mt-0.5 text-sm text-muted">
-            {fromQuestionnaire ? "Repris de ton questionnaire : change ce que tu veux pour aujourd'hui." : "Change ce que tu veux pour aujourd'hui."} Les nouveaux critères remplacent les anciens.{!fromQuestionnaire && savedAt ? ` Dernier enregistrement : ${fmtDate(savedAt)}` : ""}
+            Change ce que tu veux pour aujourd'hui. Les nouveaux critères remplacent les anciens.
           </p>
         </div>
 
@@ -371,15 +406,15 @@ export default function Recherche() {
         <div className="grid gap-4 border-t border-line pt-6 md:grid-cols-2">
           <div>
             <button type="button" className="btn btn-xl w-full justify-center" onClick={onSave} disabled={working !== null}>
-              {working === "save" ? <><Loader2 size={18} className="animate-spin" /> Enregistrement…</> : <><span className="grid h-6 w-6 place-items-center rounded-full bg-ink text-xs font-bold text-paper" aria-hidden>1</span> Valider mes critères</>}
+              {working === "save" ? <><Loader2 size={18} className="animate-spin" /> Enregistrement…</> : <>Enregistrer mes critères</>}
             </button>
             <p className="mt-2 text-sm text-muted">{dirty || fromQuestionnaire ? "Garde ces critères à la place des précédents. La recherche automatique du matin les suit." : "Critères enregistrés. La recherche automatique du matin les suit."}</p>
           </div>
           <div>
             <button type="button" className="btn btn-primary btn-xl w-full justify-center" onClick={() => prepareDay(false)} disabled={working !== null}>
-              {working === "day" ? <><Loader2 size={18} className="animate-spin" /> Je prépare ta liste…</> : <><span className="grid h-6 w-6 place-items-center rounded-full bg-chrome text-xs font-bold text-marigold" aria-hidden>2</span> Préparer ma journée ({quota})</>}
+              {working === "day" ? <><Loader2 size={18} className="animate-spin" /> Je prépare ta liste…</> : <>Préparer ma journée ({quota}) <ArrowRight size={18} aria-hidden /></>}
             </button>
-            <p className="mt-2 text-sm text-muted">Choisit tes {quota} meilleures offres parmi celles déjà reçues (et cherche sur le web s'il en manque), puis ouvre le Tri rapide. Pas d'IA ici : l'analyse complète se lance quand tu prépares le CV d'une offre retenue.</p>
+            <p className="mt-2 text-sm text-muted">Enregistre tes critères si tu les as changés, puis ouvre le Tri rapide.</p>
           </div>
         </div>
 
@@ -388,134 +423,132 @@ export default function Recherche() {
             {err}
           </p>
         )}
-        {notice && (
-          <p className="rounded-xl bg-marigold/10 p-3 text-sm" role="status">
-            {notice}
+      </form>
+      )}
+
+      <Fold id="recherche-plus" title="Chercher plus loin" hint="autres sites d'emploi, annuaire d'entreprises, recherches automatiques">
+        {sources && !auto && (
+          <p className="mb-8 max-w-[65ch] rounded-xl bg-surface p-4 text-sm" role="note">
+            <strong>Pas de recherche automatique ici.</strong> Les offres arrivent autrement : tes alertes emploi lues dans Gmail (rangées dans <Link href="/recommandees" className="link">Recommandées</Link>) et le copier-coller ci-dessous.
+            Pour brancher une source automatique, voir <Link href="/parametres#sources" className="link">Réglages, Sources d'offres</Link>.
           </p>
         )}
-      </form>
 
-      {sources && !auto && (
-        <p className="mb-8 max-w-[65ch] rounded-xl bg-surface p-4 text-sm" role="note">
-          <strong>Pas de recherche automatique ici.</strong> Les offres arrivent autrement : tes alertes emploi lues dans Gmail (rangées dans <Link href="/recommandees" className="link">Recommandées</Link>) et le copier-coller ci-dessous.
-          Pour brancher une source automatique, voir <Link href="/parametres#sources" className="link">Réglages, Sources d'offres</Link>.
-        </p>
-      )}
+        <OtherBoards roles={roles} zone={zone} days={c.publishedWithin} auto={auto} />
 
-      <OtherBoards roles={roles} zone={zone} days={c.publishedWithin} auto={auto} />
+        <CompanyDirectory roles={roles} sectors={sectors} />
 
-      <CompanyDirectory roles={roles} sectors={sectors} />
+        {auto && (
+          <Section title="Explorer le web">
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" className="btn" disabled={busy} onClick={() => run()}>{busy ? <><Loader2 size={16} className="animate-spin" /> Recherche…</> : <><SearchIcon size={16} /> Voir les offres trouvées avec ces critères</>}</button>
+              <p className="text-sm text-muted">Un aperçu pour parcourir à la main. Pour gagner du temps, « Préparer ma journée » fait le tri pour toi.</p>
+            </div>
+          </Section>
+        )}
 
-      {auto && (
-        <Section title="Explorer le web">
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="button" className="btn" disabled={busy} onClick={() => run()}>{busy ? <><Loader2 size={16} className="animate-spin" /> Recherche…</> : <><SearchIcon size={16} /> Voir les offres trouvées avec ces critères</>}</button>
-            <p className="text-sm text-muted">Un aperçu pour parcourir à la main. Pour gagner du temps, « Préparer ma journée » fait le tri pour toi.</p>
-          </div>
-        </Section>
-      )}
-
-      {results && report.some((r) => !r.ok) && (
-        <p className="mb-3 rounded-xl bg-marigold/10 p-3 text-sm" role="status">
-          {report.filter((r) => !r.ok).map((r) => `${r.label} n'a pas répondu (${r.error}).`).join(" ")} Les autres sources ont répondu.
-        </p>
-      )}
-      {results && (
-        <Section title={`${shown.length} offre${shown.length > 1 ? "s" : ""}`}
-          aside={shown.some((r) => r.quick_score >= 50) && <button className="btn btn-sm" onClick={storeTop} disabled={busy}><Bookmark size={15} /> Ranger les bonnes pistes et celles à regarder</button>}>
-          {far > 0 && (
-            <label className="mb-3 flex items-start gap-2 text-sm">
-              <input type="checkbox" checked={showFar} onChange={(e) => setShowFar(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-marigold)]" />
-              <span>Afficher aussi {plural(far, "offre éloignée", "offres éloignées")} de mes postes {!showFar && <span className="text-muted">(masquée{far > 1 ? "s" : ""})</span>}</span>
-            </label>
-          )}
-          {!shown.length ? (
-            far > 0 ? (
-              <Empty action={<button type="button" className="btn btn-sm" onClick={() => setShowFar(true)}>{far > 1 ? `Afficher les ${far} offres éloignées` : "Afficher l'offre éloignée"}</button>}>
-                Aucune offre proche de tes postes, mais {plural(far, "offre éloignée est masquée", "offres éloignées sont masquées")}.
-              </Empty>
-            ) : <Empty>Aucune offre. Élargis la zone, la période ou les mots-clés, ou lis la suite des sources.</Empty>
-          ) : (
-            <ul className="list">
-              {shown.map((o) => (
-                <li key={o.key} className="px-4 py-3">
-                  <div className="flex items-start gap-3">
-                    {isClose(o.quick_score) && <div className="w-[5.6rem] shrink-0 pt-0.5 text-center"><ScorePill value={o.quick_score} estimate /></div>}
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold leading-snug">{o.title}</p>
-                      <p className="text-sm text-muted">{[o.company, o.location, o.contract, o.salary].filter(Boolean).join(", ")}</p>
-                      <p className="text-xs text-muted">{[o.experience, o.date ? `publiée le ${fmtDate(o.date)}` : "", `via ${o.source}`].filter(Boolean).join(", ")}</p>
-                      {o.matched.length > 0 && <div className="mt-1.5 flex flex-wrap gap-1">{o.matched.map((m) => <span key={m} className="tag tag-good">{m}</span>)}</div>}
-                      {o.penalties.length > 0 && <p className="mt-1 text-xs text-bad">{o.penalties.join(" ; ")}</p>}
-                      {o.fit_reason && <p className="mt-1 text-xs text-muted">Éloignée de tes postes visés.</p>}
+        {results && report.some((r) => !r.ok) && (
+          <p className="mb-3 rounded-xl bg-marigold/10 p-3 text-sm" role="status">
+            {report.filter((r) => !r.ok).map((r) => `${r.label} n'a pas répondu (${r.error}).`).join(" ")} Les autres sources ont répondu.
+          </p>
+        )}
+        {results && (
+          <Section title={`${shown.length} offre${shown.length > 1 ? "s" : ""}`}
+            aside={shown.some((r) => r.quick_score >= 50) && <button className="btn btn-sm" onClick={storeTop} disabled={busy}><Bookmark size={15} /> Ranger les bonnes pistes et celles à regarder</button>}>
+            {far > 0 && (
+              <label className="mb-3 flex items-start gap-2 text-sm">
+                <input type="checkbox" checked={showFar} onChange={(e) => setShowFar(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-marigold)]" />
+                <span>Afficher aussi {plural(far, "offre éloignée", "offres éloignées")} de mes postes {!showFar && <span className="text-muted">(masquée{far > 1 ? "s" : ""})</span>}</span>
+              </label>
+            )}
+            {!shown.length ? (
+              far > 0 ? (
+                <Empty action={<button type="button" className="btn btn-sm" onClick={() => setShowFar(true)}>{far > 1 ? `Afficher les ${far} offres éloignées` : "Afficher l'offre éloignée"}</button>}>
+                  Aucune offre proche de tes postes, mais {plural(far, "offre éloignée est masquée", "offres éloignées sont masquées")}.
+                </Empty>
+              ) : <Empty>Aucune offre. Élargis la zone, la période ou les mots-clés, ou lis la suite des sources.</Empty>
+            ) : (
+              <ul className="list">
+                {shown.map((o) => (
+                  <li key={o.key} className="px-4 py-3">
+                    <div className="flex items-start gap-3">
+                      {isClose(o.quick_score) && <div className="w-[5.6rem] shrink-0 pt-0.5 text-center"><ScorePill value={o.quick_score} estimate /></div>}
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold leading-snug">{o.title}</p>
+                        <p className="text-sm text-muted">{[o.company, o.location, o.contract, o.salary].filter(Boolean).join(", ")}</p>
+                        <p className="text-xs text-muted">{[o.experience, o.date ? `publiée le ${fmtDate(o.date)}` : "", `via ${o.source}`].filter(Boolean).join(", ")}</p>
+                        {o.matched.length > 0 && <div className="mt-1.5 flex flex-wrap gap-1">{o.matched.map((m) => <span key={m} className="tag tag-good">{m}</span>)}</div>}
+                        {o.penalties.length > 0 && <p className="mt-1 text-xs text-bad">{o.penalties.join(" ; ")}</p>}
+                        {o.fit_reason && <p className="mt-1 text-xs text-muted">Éloignée de tes postes visés.</p>}
+                      </div>
                     </div>
-                  </div>
-                  <div className={`mt-2 flex flex-wrap gap-2 ${isClose(o.quick_score) ? "md:pl-[6.5rem]" : ""}`}>
-                    {done[o.key] ? <p className="py-2 text-sm font-semibold">{done[o.key]}</p> : o.decision === "accepted" ? <p className="py-2 text-sm font-semibold">Déjà dans ton suivi</p> : (
-                      <>
-                        <button className="btn btn-sm btn-primary" disabled={rowBusy === o.key} onClick={() => decide(o, "accept")}><Check size={15} /> Je candidate</button>
-                        <button className="btn btn-sm" onClick={() => setRejecting(rejecting === o.key ? null : o.key)}><X size={15} /> Pas pour moi</button>
-                        <button className="btn btn-sm btn-ghost" disabled={rowBusy === o.key} onClick={() => decide(o, "store")}><Bookmark size={15} /> Ranger</button>
-                      </>
+                    <div className={`mt-2 flex flex-wrap gap-2 ${isClose(o.quick_score) ? "md:pl-[6.5rem]" : ""}`}>
+                      {done[o.key] ? <p className="py-2 text-sm font-semibold">{done[o.key]}</p> : o.decision === "accepted" ? <p className="py-2 text-sm font-semibold">Déjà dans ton suivi</p> : (
+                        <>
+                          <button className="btn btn-sm btn-primary" disabled={rowBusy === o.key} onClick={() => decide(o, "accept")}><Check size={15} /> Je candidate</button>
+                          <button className="btn btn-sm" onClick={() => setRejecting(rejecting === o.key ? null : o.key)}><X size={15} /> Pas pour moi</button>
+                          <button className="btn btn-sm btn-ghost" disabled={rowBusy === o.key} onClick={() => decide(o, "store")}><Bookmark size={15} /> Ranger</button>
+                        </>
+                      )}
+                      {o.offer_id && <Link href={`/offres/${o.offer_id}`} className="btn btn-sm btn-ghost">Analyse</Link>}
+                      <a href={o.url} target="_blank" rel="noreferrer" className="btn btn-sm btn-ghost"><ExternalLink size={15} /> Annonce</a>
+                    </div>
+                    {rejecting === o.key && (
+                      <ReasonChips className={`mt-2 ${isClose(o.quick_score) ? "md:pl-[6.5rem]" : ""}`} disabled={rowBusy === o.key} onPick={(reason) => decide(o, "reject", reason)} />
                     )}
-                    {o.offer_id && <Link href={`/offres/${o.offer_id}`} className="btn btn-sm btn-ghost">Analyse</Link>}
-                    <a href={o.url} target="_blank" rel="noreferrer" className="btn btn-sm btn-ghost"><ExternalLink size={15} /> Annonce</a>
-                  </div>
-                  {rejecting === o.key && (
-                    <ReasonChips className={`mt-2 ${isClose(o.quick_score) ? "md:pl-[6.5rem]" : ""}`} disabled={rowBusy === o.key} onPick={(reason) => decide(o, "reject", reason)} />
-                  )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {lastCrit && (
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                {!exhausted ? (
+                  <>
+                    <button type="button" className="btn" disabled={moreBusy || busy} onClick={runMore}>
+                      {moreBusy ? <><Loader2 size={16} className="animate-spin" /> Lecture…</> : <><Plus size={16} /> Voir la suite des offres</>}
+                    </button>
+                    <p className="text-sm text-muted">Lit la page suivante de chaque source (page {pages + 1} sur {MAX_PAGE} au plus).</p>
+                  </>
+                ) : (
+                  <p className="text-sm text-muted">Les sources n'ont rien d'autre pour ces critères{pages >= MAX_PAGE ? ` (${MAX_PAGE} pages lues, c'est le maximum)` : ""}.</p>
+                )}
+              </div>
+            )}
+            {why.length > 0 && shown.length < 20 && (
+              <details className="mt-4 rounded-xl bg-surface p-4 text-sm" open={!shown.length}>
+                <summary className="cursor-pointer font-semibold">Pourquoi si peu d'offres ?</summary>
+                <ul className="mt-2 list-disc space-y-1 pl-5">{why.map((l) => <li key={l}>{l}</li>)}</ul>
+                <p className="mt-2 text-muted">Pour en voir plus : retire un de ces réglages, choisis « Afficher aussi… », ou clique sur « Voir la suite des offres ».</p>
+              </details>
+            )}
+          </Section>
+        )}
+
+        <Section title="Recherches automatiques">
+          {!saved.length ? <Empty>Aucune. « Valider mes critères » crée la recherche du matin : ses nouvelles offres arrivent dans Recommandées.</Empty> : (
+            <ul className="list">
+              {saved.map((s) => (
+                <li key={s.id} className="flex items-center gap-3 px-4 py-3">
+                  <button className="min-w-0 flex-1 text-left" onClick={() => { setC({ ...DEFAULT, ...s.criteria }); setZone(s.criteria.cities?.length ? zone : zoneOf(s.criteria.departments ?? [])); if (auto) run(s.criteria); }}>
+                    <p className="truncate font-semibold">{s.name}</p>
+                    <p className="text-sm text-muted">{s.auto ? "Relancée chaque matin" : "En pause"}{s.criteria.keywords ? `, ${s.criteria.keywords}` : ""}</p>
+                  </button>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" className="h-4 w-4 accent-[var(--color-marigold)]" checked={s.auto}
+                      onChange={async (e) => { const { error } = await sb.from("searches").update({ auto: e.target.checked }).eq("id", s.id); if (error) toast("Le changement n'a pas été enregistré.", { tone: "err" }); loadSaved(); }} /> Auto
+                  </label>
+                  <button className="btn btn-ghost btn-icon text-bad" aria-label={`Supprimer ${s.name}`} onClick={async () => {
+                    if (!(await confirm({ title: "Supprimer cette recherche ?", body: s.name, confirmLabel: "Supprimer", danger: true }))) return;
+                    const { error } = await sb.from("searches").delete().eq("id", s.id);
+                    if (error) toast("La recherche n'a pas été supprimée.", { tone: "err" });
+                    loadSaved();
+                  }}><Trash2 size={16} /></button>
                 </li>
               ))}
             </ul>
           )}
-          {lastCrit && (
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              {!exhausted ? (
-                <>
-                  <button type="button" className="btn" disabled={moreBusy || busy} onClick={runMore}>
-                    {moreBusy ? <><Loader2 size={16} className="animate-spin" /> Lecture…</> : <><Plus size={16} /> Voir la suite des offres</>}
-                  </button>
-                  <p className="text-sm text-muted">Lit la page suivante de chaque source (page {pages + 1} sur {MAX_PAGE} au plus).</p>
-                </>
-              ) : (
-                <p className="text-sm text-muted">Les sources n'ont rien d'autre pour ces critères{pages >= MAX_PAGE ? ` (${MAX_PAGE} pages lues, c'est le maximum)` : ""}.</p>
-              )}
-            </div>
-          )}
-          {why.length > 0 && shown.length < 20 && (
-            <details className="mt-4 rounded-xl bg-surface p-4 text-sm" open={!shown.length}>
-              <summary className="cursor-pointer font-semibold">Pourquoi si peu d'offres ?</summary>
-              <ul className="mt-2 list-disc space-y-1 pl-5">{why.map((l) => <li key={l}>{l}</li>)}</ul>
-              <p className="mt-2 text-muted">Pour en voir plus : retire un de ces réglages, choisis « Afficher aussi… », ou clique sur « Voir la suite des offres ».</p>
-            </details>
-          )}
         </Section>
-      )}
-
-      <Section title="Recherches automatiques">
-        {!saved.length ? <Empty>Aucune. « Valider mes critères » crée la recherche du matin : ses nouvelles offres arrivent dans Recommandées.</Empty> : (
-          <ul className="list">
-            {saved.map((s) => (
-              <li key={s.id} className="flex items-center gap-3 px-4 py-3">
-                <button className="min-w-0 flex-1 text-left" onClick={() => { setC({ ...DEFAULT, ...s.criteria }); setZone(s.criteria.cities?.length ? zone : zoneOf(s.criteria.departments ?? [])); if (auto) run(s.criteria); }}>
-                  <p className="truncate font-semibold">{s.name}</p>
-                  <p className="text-sm text-muted">{s.auto ? "Relancée chaque matin" : "En pause"}{s.criteria.keywords ? `, ${s.criteria.keywords}` : ""}</p>
-                </button>
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" className="h-4 w-4 accent-[var(--color-marigold)]" checked={s.auto}
-                    onChange={async (e) => { const { error } = await sb.from("searches").update({ auto: e.target.checked }).eq("id", s.id); if (error) toast("Le changement n'a pas été enregistré.", { tone: "err" }); loadSaved(); }} /> Auto
-                </label>
-                <button className="btn btn-ghost btn-icon text-bad" aria-label={`Supprimer ${s.name}`} onClick={async () => {
-                  if (!(await confirm({ title: "Supprimer cette recherche ?", body: s.name, confirmLabel: "Supprimer", danger: true }))) return;
-                  const { error } = await sb.from("searches").delete().eq("id", s.id);
-                  if (error) toast("La recherche n'a pas été supprimée.", { tone: "err" });
-                  loadSaved();
-                }}><Trash2 size={16} /></button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
+      </Fold>
     </>
   );
 }

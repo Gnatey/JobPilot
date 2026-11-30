@@ -32,12 +32,12 @@ const BUTTON = String.raw`
       if (text) n.textContent = text;
       return n;
     }
-    var box = el('div', 'font:600 14px/1.35 system-ui,sans-serif;color:#14142b;background:#fff;border:2px solid #14142b;border-radius:14px;padding:12px 14px;max-width:280px;box-shadow:3px 3px 0 #14142b;display:flex;flex-direction:column;gap:8px;');
+    var box = el('div', 'font:600 14px/1.35 system-ui,sans-serif;color:#0c2340;background:#fff;border:2px solid #0c2340;border-radius:14px;padding:12px 14px;max-width:280px;box-shadow:3px 3px 0 #0c2340;display:flex;flex-direction:column;gap:8px;');
     var msg = el('div', 'font-weight:500;', "Ton navigateur a bloqué l'ouverture de JobPilot. Un clic ici l'ouvre avec cette page.");
-    var go = el('button', 'font:700 15px system-ui,sans-serif;color:#14142b;background:#ffd93d;border:2px solid #14142b;border-radius:999px;min-height:44px;padding:0 18px;cursor:pointer;');
+    var go = el('button', 'font:700 15px system-ui,sans-serif;color:#fff;background:#c4175f;border:2px solid #0c2340;border-radius:999px;min-height:44px;padding:0 18px;cursor:pointer;');
     go.type = 'button';
     go.textContent = 'Ouvrir JobPilot';
-    var close = el('button', 'position:absolute;top:-12px;right:-12px;width:28px;height:28px;border-radius:50%;border:2px solid #14142b;background:#fff;color:#14142b;font:700 16px/1 system-ui,sans-serif;cursor:pointer;padding:0;');
+    var close = el('button', 'position:absolute;top:-12px;right:-12px;width:28px;height:28px;border-radius:50%;border:2px solid #0c2340;background:#fff;color:#0c2340;font:700 16px/1 system-ui,sans-serif;cursor:pointer;padding:0;');
     close.type = 'button';
     close.textContent = '×';
     close.setAttribute('aria-label', 'Fermer');
