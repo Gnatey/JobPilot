@@ -62,8 +62,8 @@ export default function Confidentialite() {
       </section>
 
       <section>
-        <H2>Pages que tu envoies avec le favori</H2>
-        <p>Quand tu cliques sur le favori « Envoyer à JobPilot », ton navigateur transmet à JobPilot le texte et les liens de la page que tu regardes à cet instant. Rien n'est lu sans ton clic. JobPilot ne se connecte jamais à ta place à un autre site.</p>
+        <H2>Pages que tu envoies avec le favori ou l'extension</H2>
+        <p>Quand tu cliques sur le favori « Envoyer à JobPilot » ou sur l'icône de l'extension JobPilot de ton navigateur, celui-ci transmet à JobPilot le texte et les liens de la page que tu regardes à cet instant. Rien n'est lu sans ton clic : l'extension n'a accès qu'à l'onglet sur lequel tu cliques, et seulement à ce moment-là. JobPilot ne se connecte jamais à ta place à un autre site.</p>
       </section>
 
       <section>

@@ -36,6 +36,11 @@ fetch(u.href,{credentials:'include'}).then(function(r){if(!r.ok)throw 0;return r
 })();
 `;
 
+/** Le même code sur plusieurs lignes : l'extension Chrome l'embarque telle quelle (`lib/extension-script.ts`), une seule source pour les deux. */
+export function captureSource(app: string): string {
+  return SOURCE.trim().replace("__APP__", app.replace(/'/g, ""));
+}
+
 /** Une seule ligne, prête à être posée dans l'adresse d'un favori. */
 export function bookmarkletCode(app: string): string {
   const oneLine = SOURCE.trim().split("\n").map((l) => l.trim()).join("");
