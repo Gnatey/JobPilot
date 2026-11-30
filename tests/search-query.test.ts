@@ -154,7 +154,7 @@ ok("message de la liste du jour : dit qu'elle ne remonte pas plus loin que 1 moi
   const d = explainDay({ sourcesOn: true, web: { searched: true }, period: "0", read: 0, dropped: { exclude: 0, remote: 0, years: 0, contract: 0, old: 0 }, stats: { read: 0, far: 0, low: 0, asked: 0, senior: 0, known: 0, fresh: 0 }, variants: ["base données", "DBA"] });
   ok("liste du jour sans période : ne conseille pas d'« élargir la période » et cite les variantes cherchées", !d.includes("Élargis la période") && d.includes("« base données », « DBA »"), d);
   const w = explainSearch({ sources: [{ label: "Adzuna", ok: true, count: 3 }], read: 3, dropped: { exclude: 0, remote: 0, years: 0, contract: 0, old: 0 }, far: 0, shown: 3, criteria: { contracts: [] }, zone: "", pages: 1, variants: ["DBA"] });
-  ok("encadré « Pourquoi si peu d'offres ? » : cite les variantes", w.some((l) => l.includes("j'ai aussi cherché « DBA »")), w.join(" / "));
+  ok("encadré « Pourquoi si peu d'offres ? » : cite les variantes", w.some((l) => l.includes("titres voisins de tes postes : « DBA »")), w.join(" / "));
 }
 
 // ---------- Écran : la période se décoche, les autres sites n'ont plus de limite ----------

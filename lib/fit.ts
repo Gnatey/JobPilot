@@ -1,5 +1,9 @@
 import type { Profile } from "./types";
 import { quickScore } from "./quick-score";
+import { strip, STOP, GENERIC, titleTokens, distinctive } from "./title-words";
+import { sameFamily } from "./role-family";
+
+export { STOP, GENERIC, titleTokens };
 
 /**
  * « Cette offre est-elle faite pour toi ? » — le filtre qui garde hors de ta liste ce que tu n'as pas demandé :
@@ -9,8 +13,6 @@ import { quickScore } from "./quick-score";
  */
 
 export type ContractKind = "stage" | "alternance";
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 /* ---------- Type de contrat ---------- */
 
@@ -56,47 +58,6 @@ function mentionsChosenContract(title: string, contracts: string[]): boolean {
 
 /* ---------- Métier ---------- */
 
-export const STOP = new Set(["de", "du", "la", "le", "les", "des", "un", "une", "et", "en", "au", "aux", "pour", "the", "and", "of", "to", "for", "hf", "fh", "h", "f", "sur", "chez", "par", "dans", "avec"]);
-/** Mots qui ne disent rien du métier : « chef de projet » ne rapproche pas deux métiers. */
-export const GENERIC = new Set([
-  "chef", "projet", "projets", "responsable", "charge", "chargee", "ingenieur", "ingenieure", "consultant", "consultante", "manager", "assistant", "assistante",
-  "technicien", "technicienne", "developpeur", "developpeuse", "gestionnaire", "expert", "experte", "senior", "junior", "lead", "adjoint", "adjointe",
-  "directeur", "directrice", "agent", "conseiller", "conseillere", "specialiste", "referent", "referente", "stagiaire", "stage", "alternance", "alternant",
-  "alternante", "apprenti", "cdi", "cdd", "poste", "equipe", "service", "mission", "confirme", "confirmee", "debutant", "debutante", "france", "paris",
-]);
-/** Mots de sens voisin, ramenés à une seule forme. */
-const CANON: Record<string, string> = {
-  analyste: "analyst", analystes: "analyst", analysts: "analyst",
-  donnees: "data", donnee: "data", datas: "data",
-  decisionnel: "bi", decisionnelle: "bi", decisionnels: "bi",
-  scientist: "scientist", scientifique: "scientist",
-  ingenieure: "ingenieur", developpeuse: "developpeur", developer: "developpeur", engineer: "ingenieur",
-  comptable: "comptable", comptables: "comptable",
-  // Pluriels courants des intitulés informatiques : « bases de données » et « base de données » sont le même métier (11 novembre : « gestionnaire de base de données » contre « Administrateur de bases de données »)
-  bases: "base", systemes: "systeme", reseaux: "reseau", applications: "application", logiciels: "logiciel", infrastructures: "infrastructure",
-  // « Project manager » et « chef de projet » sont le même métier (30 novembre) ; « projets » au pluriel aussi
-  project: "projet", projects: "projet", projets: "projet",
-};
-const canon = (w: string) => CANON[w] ?? w;
-
-/**
- * Expressions longues et leur sigle (11 novembre, Juliana : « consultant SI » ne sortait presque rien) : « SI » n'était reconnu que s'il était écrit tel quel,
- * donc « Consultant Système d'Information » était jugé sans rapport avec la recherche « consultant SI » et masqué comme « éloigné ».
- * Appliqué sur le texte déjà sans accents ni majuscules.
- */
-const ACRONYMS: [RegExp, string][] = [
-  [/(?<![a-z0-9])systemes?\s+d\W{0,2}\s*informations?(?![a-z0-9])/g, " si "],
-  [/(?<![a-z0-9])business\s+intelligence(?![a-z0-9])/g, " bi "],
-  [/(?<![a-z0-9])intelligence\s+artificielle(?![a-z0-9])/g, " ia "],
-];
-
-/** Mots du titre (2 lettres conservées : « BI », « IA »), sans mots vides, formes voisines unifiées, expressions longues ramenées à leur sigle. */
-export function titleTokens(s: string): string[] {
-  const t = ACRONYMS.reduce((acc, [re, short]) => acc.replace(re, short), strip(s));
-  return t.split(/[^a-z0-9+#]+/).filter((w) => w.length >= 2 && !STOP.has(w)).map(canon);
-}
-const distinctive = (ws: string[]) => ws.filter((w) => !GENERIC.has(w));
-
 /**
  * Le titre se rapproche-t-il des postes visés ? Oui s'il partage un mot qui dit le métier (data, BI, analyst…).
  * Si les postes visés n'ont que des mots génériques (« Chef de projet »), les mots génériques suffisent.
@@ -108,25 +69,7 @@ export function titleMatchesRoles(title: string, roles: string[]): boolean {
   return targets.some((rw) => {
     const d = distinctive(rw);
     return (d.length ? d : rw).some((w) => tw.has(w));
-  });
-}
-
-/**
- * Le titre dit-il l'un des postes demandés pour la journée ? Plus strict que `titleMatchesRoles`, qui sert seulement à écarter l'éloigné.
- * (30 novembre, Juliana : « Chef de projet », « Chef de projet Data », « Product Owner » demandés, et rien que des offres Data en retour.)
- * Dans « Chef de projet Data », « chef de projet » est le métier et « data » le domaine : il faut les deux. Avec la règle large, le seul mot « data »
- * suffisait à laisser passer « Data Analyst » ou « Data Engineer ». Un poste qui contient « projet » exige donc « projet » ET ses autres mots distinctifs ;
- * pour les autres postes, un mot distinctif commun suffit, comme avant.
- */
-export function titleSaysDayRole(title: string, roles: string[]): boolean {
-  const tw = new Set(titleTokens(title));
-  const targets = roles.map(titleTokens).filter((w) => w.length);
-  if (!targets.length) return true; // rien à comparer
-  return targets.some((rw) => {
-    const d = distinctive(rw);
-    if (rw.includes("projet")) return ["projet", ...d].every((w) => tw.has(w));
-    return (d.length ? d : rw).some((w) => tw.has(w));
-  });
+  }) || roles.some((r) => sameFamily(title, r)); // « PMO » ou « Chef de produit » ne partagent aucun mot avec « Chef de projet » / « Product Owner », mais sont leurs équivalents (30 novembre)
 }
 
 /** De 0 à 1 : à quel point le titre ressemble au meilleur des postes demandés (part de ses mots-clés présents dans le titre). */

@@ -21,7 +21,7 @@ export type WhyInput = {
   zone: string;
   /** Pages lues par source (« Voir la suite »). */
   pages: number;
-  /** Variantes de poste cherchées en plus des mots saisis (les mots saisis avaient rendu peu d'offres : lib/sources/query.ts). */
+  /** Titres voisins et variantes cherchés en plus des mots saisis (famille de métiers, ou mots saisis qui avaient rendu peu d'offres : lib/sources/query.ts). */
   variants?: string[];
 };
 
@@ -48,7 +48,7 @@ export function explainSearch(i: WhyInput): string[] {
     const per = ok.map((s) => `${s.label} : ${n(s.count, "offre lue", "offres lues")}`).join(" ; ");
     lines.push(`${per}${i.pages > 1 ? ` (${i.pages} pages)` : ""}.`);
   }
-  if (i.variants?.length) lines.push(`Tes mots ayant rendu peu d'offres, j'ai aussi cherché ${quoted(i.variants)}.`);
+  if (i.variants?.length) lines.push(`J'ai aussi cherché des titres voisins de tes postes : ${quoted(i.variants)}.`);
   const dropped = droppedPhrases(i.dropped, i.criteria.maxYears);
   const droppedTotal = Object.values(i.dropped).reduce((a, b) => a + b, 0);
   if (droppedTotal) lines.push(`Écartées d'office : ${droppedTotal} (${dropped.join(", ")}).`);
@@ -81,20 +81,26 @@ export type DayWhy = {
   read: number;
   dropped: Dropped;
   stats: StoreStats | null;
-  /** Variantes de poste cherchées en plus des mots saisis. */
+  /** Titres voisins et variantes cherchés en plus des mots saisis. */
   variants?: string[];
+  /** Offres au bon intitulé mais d'un autre domaine que celui de la personne, mises de côté (lib/role-fit.ts). */
+  aside?: number;
 };
 
+/** Les offres au bon intitulé mais d'un autre domaine (un « Chef de projet » du BTP pour un profil data) : dites à part, quelle que soit la suite du message. */
+const asideNote = (n?: number) => (n ? ` ${n} offre${n > 1 ? "s" : ""} au bon intitulé ${n > 1 ? "sont" : "est"} d'un autre domaine que le tien (ni numérique ni donnée dans l'annonce) : mise${n > 1 ? "s" : ""} de côté (pour en voir, précise le domaine dans le poste : « Chef de projet RH »).` : "");
+
 export function explainDay(i: DayWhy): string {
-  if (!i.sourcesOn) return " Aucune source de recherche automatique n'est branchée : les nouvelles offres viennent de tes alertes Gmail.";
-  if (i.web.error) return ` La recherche web a échoué (${i.web.error}).`;
+  if (!i.sourcesOn) return " Aucune source de recherche automatique n'est branchée : les nouvelles offres viennent de tes alertes Gmail." + asideNote(i.aside);
+  if (i.web.error) return ` La recherche web a échoué (${i.web.error}).` + asideNote(i.aside);
   // La période maximale proposée est 1 mois : ne pas la conseiller quand elle est déjà choisie
   const tail = i.period === "31" || i.period === "0"
     ? " Retire un réglage (zone, contrat, années max) ou ajoute un poste voisin, puis réessaie."
     : " Élargis la période (jusqu'à 1 mois), retire un réglage (zone, contrat, années max) ou ajoute un poste voisin, puis réessaie.";
-  if (!i.web.searched || !i.stats) return tail;
-  const also = i.variants?.length ? ` Tes mots ayant rendu peu d'offres, j'ai aussi cherché ${quoted(i.variants)}.` : "";
-  if (i.read === 0) return ` Les sources n'ont renvoyé aucune offre pour ces mots-clés dans cette zone et cette période.${also}${tail}`;
+  const aside = asideNote(i.aside);
+  if (!i.web.searched || !i.stats) return aside + tail;
+  const also = i.variants?.length ? ` J'ai aussi cherché des titres voisins de tes postes : ${quoted(i.variants)}.` : "";
+  if (i.read === 0) return ` Les sources n'ont renvoyé aucune offre pour ces mots-clés dans cette zone et cette période.${also}${aside}${tail}`;
   const d = Object.values(i.dropped).reduce((a, b) => a + b, 0);
   const parts: string[] = [];
   if (d) parts.push(`${d} écartée${d > 1 ? "s" : ""} d'office (${droppedPhrases(i.dropped, i.maxYears).join(", ")})`);
@@ -103,5 +109,5 @@ export function explainDay(i: DayWhy): string {
   if (i.stats.senior) parts.push(`${i.stats.senior} au-dessus de ta limite d'expérience`);
   if (i.stats.known) parts.push(`${i.stats.known} déjà connue${i.stats.known > 1 ? "s" : ""} (vue${i.stats.known > 1 ? "s" : ""}, décidée${i.stats.known > 1 ? "s" : ""} ou masquée${i.stats.known > 1 ? "s" : ""} avant)`);
   if (i.stats.fresh) parts.push(`${i.stats.fresh} nouvelle${i.stats.fresh > 1 ? "s" : ""} gardée${i.stats.fresh > 1 ? "s" : ""}`);
-  return ` Les sources ont renvoyé ${i.read} offre${i.read > 1 ? "s" : ""}${parts.length ? ` : ${parts.join(" ; ")}` : ""}.${also}${tail}`;
+  return ` Les sources ont renvoyé ${i.read} offre${i.read > 1 ? "s" : ""}${parts.length ? ` : ${parts.join(" ; ")}` : ""}.${also}${aside}${tail}`;
 }

@@ -11,6 +11,7 @@ export function fakeSupabase(seed: Record<string, Row[]> = {}, unique: Record<st
     private filters: ((r: Row) => boolean)[] = [];
     private op: "select" | "insert" | "update" | "delete" | "upsert" = "select";
     private conflict = "id";
+    private ignore = false;
     private patch: Row | Row[] | null = null;
     private head = false;
     private selected = false;
@@ -22,7 +23,7 @@ export function fakeSupabase(seed: Record<string, Row[]> = {}, unique: Record<st
     constructor(private t: string) {}
     select(_cols?: string, o?: { count?: string; head?: boolean }) { this.selected = true; if (o?.count) this.wantCount = true; if (o?.head) this.head = true; return this; }
     insert(r: Row | Row[]) { this.op = "insert"; this.patch = r; return this; }
-    upsert(r: Row, o?: { onConflict?: string }) { this.op = "upsert"; this.patch = r; this.conflict = o?.onConflict ?? "id"; return this; }
+    upsert(r: Row | Row[], o?: { onConflict?: string; ignoreDuplicates?: boolean }) { this.op = "upsert"; this.patch = r; this.conflict = o?.onConflict ?? "id"; this.ignore = o?.ignoreDuplicates === true; return this; }
     update(p: Row) { this.op = "update"; this.patch = p; return this; }
     delete() { this.op = "delete"; return this; }
     eq(c: string, v: unknown) { this.filters.push((r) => r[c] === v); return this; }
@@ -44,11 +45,17 @@ export function fakeSupabase(seed: Record<string, Row[]> = {}, unique: Record<st
       if (opts.missing?.includes(this.t)) return { data: null, error: { code: "PGRST205", message: `Could not find the table 'public.${this.t}' in the schema cache` } };
       const rows = (tables[this.t] ??= []);
       if (this.op === "upsert") {
-        const r = this.patch as Row;
-        const hit = rows.find((x) => x[this.conflict] === r[this.conflict]);
-        if (hit) { Object.assign(hit, r); return { data: null, error: null }; }
-        rows.push({ id: `${this.t}-${++n}`, created_at: `2026-11-07T04:${String(n).padStart(2, "0")}:00Z`, ...r });
-        return { data: null, error: null };
+        // Plusieurs lignes et clé composée (« user_id,dedupe_key ») : comme PostgREST ; avec `ignoreDuplicates` + `select`, seules les lignes NOUVELLES sont rendues
+        const cols = this.conflict.split(",").map((c) => c.trim());
+        const made: Row[] = [];
+        for (const r of Array.isArray(this.patch) ? this.patch : [this.patch as Row]) {
+          const hit = rows.find((x) => cols.every((c) => x[c] === r[c]));
+          if (hit) { if (!this.ignore) Object.assign(hit, r); continue; }
+          const row = { id: `${this.t}-${++n}`, created_at: `2026-11-07T04:${String(n).padStart(2, "0")}:00Z`, ...r };
+          rows.push(row);
+          made.push(row);
+        }
+        return this.selected && this.ignore ? this.shape(made) : { data: null, error: null };
       }
       if (this.op === "insert") {
         const made: Row[] = [];

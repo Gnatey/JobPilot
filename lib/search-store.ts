@@ -2,7 +2,8 @@ import type { Profile } from "./types";
 import type { Learning } from "./learning";
 import type { JobOffer } from "./sources/types";
 import { quickScore } from "./quick-score";
-import { fitCheck, roleAffinity } from "./fit";
+import { fitCheck } from "./fit";
+import { roleContext, roleFit, titleSaysRoles } from "./role-fit";
 import { splitRoles } from "./job-families";
 import { parsePosted } from "./posted";
 
@@ -73,17 +74,24 @@ type In = {
   withPosted: boolean;
 };
 
-/** Le titre dit-il un des postes demandés ? Tous les mots distinctifs du poste y sont (« consultant SI » : « SI » ; « Data Analyst » : « data » ET « analyst »). */
-export const titleSaysRole = (title: string, roles: string[]) => roles.length > 0 && roleAffinity(title, roles) >= 1;
+/**
+ * Le titre dit-il un des postes demandés ? Tous les mots distinctifs du poste y sont (« consultant SI » : « SI » ; « Data Analyst » : « data » ET « analyst »),
+ * ou, pour un poste d'une famille connue (`lib/role-family.ts`), un titre équivalent : « Chargé de projet digital » dit « Chef de projet » (30 novembre).
+ */
+export const titleSaysRole = (title: string, roles: string[]) => titleSaysRoles(title, roles, "store");
 
 export function planStore(i: In): StorePlan {
   const searched = splitRoles(i.keywords);
   const plan: StorePlan = { rows: [], read: i.offers.length, far: 0, low: 0, asked: 0, senior: 0 };
+  const ctx = roleContext(i.profile, searched);
   for (const o of i.offers) {
     const posted = parsePosted(o.date); // date de la source (Adzuna : création, Jooble : mise à jour), jamais une date inventée ni illisible
     const q = quickScore(i.profile, o.title, `${o.experience} ${o.description}`, i.learning, o.company);
     const fit = fitCheck(i.profile, { title: o.title, text: `${o.experience} ${o.description}` }, { roles: [...searched, ...i.criteriaRoles], contracts: i.contracts });
-    const wanted = titleSaysRole(o.title, searched);
+    // « Demandée » : le titre dit le poste (ou un équivalent) ET, pour un poste sans domaine (« Chef de projet »), l'offre est du domaine de la personne : un chef de projet BTP
+    // sous le seuil n'est pas gardé « parce qu'il porte le bon titre » (30 novembre)
+    const rf = roleFit(ctx, o.title, `${o.experience} ${o.description}`, q.matched, "store");
+    const wanted = rf.score != null && !rf.aside;
     if (q.score < MIN_STORE_SCORE) {
       // Au-dessus de la limite d'expérience de la personne : jamais « demandée », quel que soit le titre (c'est sa règle)
       if (q.senior) { plan.senior++; continue; }

@@ -5,7 +5,7 @@ import { ok, done } from "./helpers";
 import { fakeSupabase } from "./fake-supabase";
 import { completeProfile } from "../lib/profile";
 import { buildDay } from "../lib/day";
-import { titleSaysDayRole } from "../lib/fit";
+import { titleSaysDayRole } from "../lib/role-fit";
 
 const ROLES = ["assistant chef de projet", "Chef de projet Data", "Chef de projet", "Chef de projet IT", "Product Owner"];
 const profile = completeProfile({

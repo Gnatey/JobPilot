@@ -7,7 +7,8 @@ import { toReco, type RecoRow } from "./reco-query";
 import { recoCols } from "./posted-db";
 import { recoWhen, whenMs } from "./posted";
 import { computeLearning } from "./learning";
-import { fitCheck, roleAffinity, titleSaysDayRole } from "./fit";
+import { fitCheck } from "./fit";
+import { rankOffer, roleContext, roleFit } from "./role-fit";
 import { CONTRACT_CODE, DEFAULT_DAILY_QUOTA, MAX_DAILY_QUOTA, MAX_TARGET_ROLES, normalizeZone, zoneDepartments } from "./onboarding";
 import { getProfileById, patchPreferences } from "./profile";
 import { storeSearchOffers } from "./sync";
@@ -90,19 +91,32 @@ export type DayResult = {
   left: number;           // offres de la liste pas encore tranchées
   quota: number;
   web?: { searched: boolean; error?: string };
+  /** Offres au bon intitulé mais d'un autre domaine que celui de la personne, mises de côté. */
+  aside?: number;
   message?: string;
 };
 
 type Pooled = { id: string; score: number };
 
-/** Offres déjà reçues qui correspondent aux critères, meilleures d'abord. Aucune IA. */
-async function pool(supabase: SupabaseClient, userId: string, profile: Profile, crit: SavedCriteria, skip: Set<string>): Promise<Pooled[]> {
+/**
+ * Combien d'offres candidates on veut avant de choisir : le double de la liste (au plus 40), pour en garder les MEILLEURES et non les premières venues
+ * (30 novembre, Juliana : « il doit sortir les meilleures offres, pas seulement piquer ici et là »). Avec moins de candidats, la recherche web part compléter.
+ */
+export const wantedCandidates = (quota: number) => Math.max(quota, Math.min(quota * 2, 40));
+
+/**
+ * Offres déjà reçues qui correspondent aux critères, meilleures d'abord. Aucune IA. `aside` : offres au bon intitulé mais d'un autre domaine que celui de la personne
+ * (un « Chef de projet » du BTP pour un profil data), mises de côté.
+ */
+async function pool(supabase: SupabaseClient, userId: string, profile: Profile, crit: SavedCriteria, skip: Set<string>): Promise<{ list: Pooled[]; aside: number }> {
   const learning = await computeLearning(supabase, userId);
   const { data } = await supabase.from("recommendations").select(await recoCols(supabase)).eq("user_id", userId).in("status", ["new", "analyzed"]).eq("senior", false)
     .order("quick_score", { ascending: false }).limit(800);
   const oldest = Date.now() - (dayWindow(crit.publishedWithin) + 1) * 864e5;
   const exclude = (crit.exclude ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
+  const ctx = roleContext(profile, crit.roles);
   const out: Pooled[] = [];
+  let aside = 0;
   for (const row of (data ?? []) as unknown as RecoRow[]) {
     if (skip.has(row.id)) continue;
     const t = whenMs(recoWhen(row)); // date de publication sur le site quand on la connaît, sinon date d'arrivée ; sans date : on garde
@@ -114,13 +128,16 @@ async function pool(supabase: SupabaseClient, userId: string, profile: Profile, 
     if (crit.remoteOnly && !/t[ée]l[ée]travail|remote|distanciel|hybride/.test(blob)) continue;
     if (crit.maxYears != null && r.years != null && r.years > crit.maxYears) continue;
     if (!fitCheck(profile, { title: row.title ?? "", text: `${row.snippet ?? ""} ${row.location ?? ""}` }, { roles: crit.roles, contracts: crit.contracts }).ok) continue;
-    // Les postes du jour, et eux seuls : hier « Data Analyst », aujourd'hui « Data BI ». Le TITRE doit dire un de ces postes (30 novembre : une offre qui citait
-    // 3 compétences du profil passait quel que soit son titre, donc un profil Data remplissait une liste « Chef de projet » d'offres Data, et la recherche web ne partait même pas)
-    if (!titleSaysDayRole(row.title ?? "", crit.roles)) continue;
-    // Le poste demandé d'abord (« Consultant BI » avant « Data Analyst » quand on cherche du BI), puis la compatibilité avec le profil
-    out.push({ id: row.id, score: roleAffinity(row.title ?? "", crit.roles) * 80 + r.score });
+    // Les postes du jour, et eux seuls : hier « Data Analyst », aujourd'hui « Data BI ». Le TITRE doit dire un de ces postes ou un équivalent de sa famille (« Chargé de projet »
+    // pour « Chef de projet ») : 30 novembre, une offre qui citait 3 compétences du profil passait quel que soit son titre, donc un profil Data remplissait une liste « Chef de projet »
+    // d'offres Data. Un poste sans domaine (« Chef de projet ») exige en plus une preuve que l'offre est du domaine de la personne.
+    const fit = roleFit(ctx, row.title ?? "", row.snippet ?? "", r.matched);
+    if (fit.aside) { aside++; continue; }
+    if (fit.score == null) continue;
+    // Le poste demandé d'abord (exact avant équivalent), puis le domaine, la compatibilité avec le profil et la fraîcheur
+    out.push({ id: row.id, score: rankOffer(fit, r.score, Number.isFinite(t) ? (Date.now() - t) / 864e5 : null) });
   }
-  return out.sort((a, b) => b.score - a.score);
+  return { list: out.sort((a, b) => b.score - a.score), aside };
 }
 
 /**
@@ -147,7 +164,9 @@ export async function buildDay(supabase: SupabaseClient, user: { id: string; ema
   }
 
   const skip = new Set(day.ids);
-  let picked = await pool(supabase, user.id, profile, crit, skip);
+  const first = await pool(supabase, user.id, profile, crit, skip);
+  let picked = first.list;
+  let aside = first.aside;
   const web: DayResult["web"] = { searched: false };
   // Ce que la recherche web a lu et écarté, pour dire pourquoi la liste est incomplète
   let read = 0;
@@ -155,8 +174,8 @@ export async function buildDay(supabase: SupabaseClient, user: { id: string; ema
   let dropped: Dropped = { exclude: 0, remote: 0, years: 0, contract: 0, old: 0 };
   let stats: StoreStats | null = null;
 
-  // Pas assez d'offres en réserve : recherche sur le web avec les mêmes critères
-  if (picked.length < quota && hasSource() && !opts.noWeb) {
+  // Pas assez de candidates en réserve pour bien choisir (le double de la liste) : recherche sur le web avec les mêmes critères
+  if (picked.length < wantedCandidates(quota) && hasSource() && !opts.noWeb) {
     try {
       await spendAi(supabase, { email: user.email ?? null }, AI_COST.search);
       web.searched = true;
@@ -165,7 +184,8 @@ export async function buildDay(supabase: SupabaseClient, user: { id: string; ema
       const st = { read: 0, far: 0, low: 0, asked: 0, senior: 0, known: 0, fresh: 0 };
       await storeSearchOffers(supabase, user.id, profile, learning, found.offers, toSearchCriteria(crit), st);
       read = found.read; dropped = found.dropped; variants = found.variants; stats = st;
-      picked = await pool(supabase, user.id, profile, crit, skip);
+      const again = await pool(supabase, user.id, profile, crit, skip);
+      picked = again.list; aside = again.aside;
     } catch (e) {
       web.error = e instanceof Error ? e.message : "Recherche web impossible pour le moment.";
     }
@@ -188,9 +208,9 @@ export async function buildDay(supabase: SupabaseClient, user: { id: string; ema
   if (take.length < quota) {
     const lack = take.length ? `Je n'ai trouvé que ${take.length} offre${take.length > 1 ? "s" : ""} sur ${quota} qui correspondent` : "Aucune nouvelle offre ne correspond";
     message = `${lack} à « ${crit.roles.join(", ")} » ${dayLabel(crit.publishedWithin)}.`
-      + explainDay({ sourcesOn: hasSource(), web, period: crit.publishedWithin, maxYears: crit.maxYears, read, dropped, stats, variants });
+      + explainDay({ sourcesOn: hasSource(), web, period: crit.publishedWithin, maxYears: crit.maxYears, read, dropped, stats, variants, aside });
   }
-  return { ids, added: take.length, left: await undecided(), quota, web, message };
+  return { ids, added: take.length, left: await undecided(), quota, web, message, aside };
 }
 
 /** Tâche du matin : la liste du jour est prête quand la personne ouvre l'app (seulement si elle a validé des critères dans Recherche). */
