@@ -168,7 +168,8 @@ export function withColumns(extracted: unknown, cols: Parameters<typeof ficheOf>
 /* ---------- La ligne de Suivi qui reprend la fiche ---------- */
 
 type Cols = { title?: string | null; company?: string | null; location?: string | null; contract?: string | null };
-const PLACEHOLDER: Record<string, string[]> = { title: ["poste ?"], company: ["entreprise ?"], location: [], contract: [] };
+// « annonce à analyser » = UNTITLED de lib/offer-keep.ts (recopié ici : ce fichier est lu aussi par l'écran, sans les outils de lecture de sites ; un test vérifie l'égalité)
+const PLACEHOLDER: Record<string, string[]> = { title: ["poste ?", "annonce à analyser"], company: ["entreprise ?"], location: [], contract: [] };
 
 /**
  * Ce qu'il faut changer sur une ligne de Suivi quand la fiche change. Un champ de la ligne est remplacé seulement s'il reprenait la fiche

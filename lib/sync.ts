@@ -1,12 +1,9 @@
 import { hasPostedColumn } from "./posted-db";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import * as cheerio from "cheerio";
 import { fetchMeta, gmailEmail, listJobEmails } from "./gmail";
 import { gmailAccessToken } from "./gmail-token";
 import { isOwnMail, matchApplication, nextStatus } from "./email-match";
-import { analyzeOffer, classifyEmails, extractAlertOffers, extractOffer, generateCv } from "./ai";
-import { quickScore } from "./quick-score";
-import { fitCheck } from "./fit";
+import { analyzeOffer, classifyEmails, extractOffer, generateCv } from "./ai";
 import { criteriaRoles, ensureFit } from "./fit-stock";
 import { archiveOld } from "./reco-age-db";
 import { computeLearning } from "./learning";
@@ -17,48 +14,21 @@ import type { Learning } from "./learning";
 import { HttpError } from "./supabase/server";
 import { timeLeft } from "./budget";
 import { fetchAll } from "./paged";
-import { readOffer, detectSource, normalizeJobUrl, httpUrlOrNull } from "./fetch-offer";
+import { readOffer } from "./fetch-offer";
 import { recoText } from "./reco-text";
 import { markRecoGone } from "./offer-ops";
 import { planStore, type StoreStats } from "./search-store";
-import { dedupeKey } from "./dedupe-key";
 import { applyEmail } from "./email-apply";
 import { must } from "./db-must";
 
-/* ---------- Corps complet d'un email (pour les alertes) ---------- */
-
-type Part = { mimeType?: string; body?: { data?: string }; parts?: Part[] };
-function findPart(p: Part, mime: string): string | null {
-  if (p.mimeType === mime && p.body?.data) return Buffer.from(p.body.data, "base64url").toString("utf8");
-  for (const c of p.parts ?? []) {
-    const r = findPart(c, mime);
-    if (r) return r;
-  }
-  return null;
-}
-async function fetchBody(token: string, id: string) {
-  const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers: { Authorization: `Bearer ${token}` } });
-  if (!r.ok) return "";
-  const j = (await r.json()) as { payload: Part };
-  const html = findPart(j.payload, "text/html");
-  if (html) {
-    const $ = cheerio.load(html);
-    $("style, script").remove();
-    $("a").each((_, a) => {
-      const href = $(a).attr("href");
-      if (href?.startsWith("http")) $(a).append(` [${href}] `);
-    });
-    return $("body").text().replace(/\s{2,}/g, " ").trim();
-  }
-  return findPart(j.payload, "text/plain") ?? "";
-}
-
-/* ---------- 1. Gmail : statuts + alertes ---------- */
+/* ---------- 1. Gmail : statuts des candidatures ----------
+ * La synchro NE LIT PLUS les offres des alertes emploi (décision de Juliana, 2 décembre : cette lecture passera dans l'onglet Recherche).
+ * Elle range les e-mails de recruteurs et fait avancer les candidatures ; un e-mail d'alerte est seulement rangé (sans IA, sans offre extraite). */
 
 export async function syncGmail(supabase: SupabaseClient, userId: string) {
   const { data: acc } = await supabase.from("gmail_accounts").select("*").eq("user_id", userId).maybeSingle();
   if (!acc) return { skipped: "gmail non connecté" };
-  const [profile, learning] = await Promise.all([getProfileById(supabase, userId), computeLearning(supabase, userId)]);
+  const profile = await getProfileById(supabase, userId);
   const token = await gmailAccessToken(supabase, userId, acc.refresh_token);
   // L'accès fonctionne (de nouveau) : l'avertissement « Reconnecter Gmail » n'a plus lieu d'être
   if (profile.preferences?.gmail_issue) await patchPreferences(supabase, userId, { gmail_issue: undefined }).catch(() => {});
@@ -74,7 +44,7 @@ export async function syncGmail(supabase: SupabaseClient, userId: string) {
   const own = (acc.email || (await gmailEmail(token).catch(() => null)) || "").toLowerCase();
   const metas = fetched.filter((m) => !isOwnMail(m, own));
   const mine = fetched.filter((m) => isOwnMail(m, own));
-  let partial = false, stopped: "ia" | undefined, read = 0, failed = 0;
+  let partial = false, stopped: "ia" | undefined, read = 0;
   if (mine.length) {
     const { error } = await supabase.from("emails").upsert(
       mine.map((m) => ({ user_id: userId, gmail_id: m.id, thread_id: m.threadId, from_addr: m.from, subject: m.subject, snippet: m.snippet, received_at: m.date, category: "autre", application_id: null })),
@@ -109,8 +79,7 @@ export async function syncGmail(supabase: SupabaseClient, userId: string) {
     .filter((c) => c.is_job_related)
     .sort((a, b) => (byId.get(a.id)?.date ?? "").localeCompare(byId.get(b.id)?.date ?? ""));
 
-  let stored = 0, updated = 0, recommended = 0;
-  let aiOff = stopped === "ia";
+  let stored = 0, updated = 0;
   for (const c of ordered) {
     const m = byId.get(c.id);
     if (!m) continue;
@@ -125,36 +94,10 @@ export async function syncGmail(supabase: SupabaseClient, userId: string) {
       return r.ok;
     };
 
-    // Alerte emploi → offres recommandées. L'email n'est rangé qu'une fois ses offres lues : sinon, une lecture ratée la perdrait pour de bon.
+    // Alerte emploi : aucune offre n'en est tirée ici (cette lecture passera dans l'onglet Recherche). L'e-mail est seulement rangé, sans appel d'IA,
+    // pour ne pas être relu ni reclassé à chaque synchro ; il reste lisible dans la table `emails` (catégorie « alerte_offres »).
     if (c.category === "alerte_offres") {
-      if (aiOff || timeLeft() < 30_000) { partial = true; continue; }
-      let offers: Awaited<ReturnType<typeof extractAlertOffers>> = [];
-      try {
-        const body = await fetchBody(token, m.id);
-        offers = body ? await extractAlertOffers(m.from, m.subject, body) : [];
-      } catch (e) {
-        if (aiBusy(e) || (e instanceof HttpError && e.status === 504)) { partial = true; if (aiBusy(e)) { aiOff = true; stopped = "ia"; } continue; }
-        failed++; // email illisible : rangé quand même pour ne pas être relu à chaque synchro
-        await store();
-        continue;
-      }
       await store();
-      const rows = offers.map((o) => {
-        const q = quickScore(profile, o.title, `${o.snippet} ${o.location}`, learning, o.company);
-        const url = httpUrlOrNull(o.url) ? normalizeJobUrl(o.url) : "";
-        // Une alerte contient de tout (stages, alternances, métiers voisins) : ce qui n'est pas pour toi est rangé dans « Masquées », pas dans À trier
-        const fit = fitCheck(profile, { title: o.title, text: `${o.snippet} ${o.location}` }, { roles: criteriaRoles(profile) });
-        return {
-          status: fit.ok ? "new" : "filtered", reject_reason: fit.ok ? null : fit.reason,
-          user_id: userId, origin: "email", source: detectSource(url) === "Site entreprise" ? senderName(m.from) : detectSource(url),
-          dedupe_key: dedupeKey(url, o.title, o.company), title: o.title, company: o.company, location: o.location,
-          url: url || null, snippet: (o.snippet ?? "").slice(0, 280), quick_score: q.score, matched: q.matched, senior: q.senior, email_id: m.id, received_at: m.date,
-        };
-      });
-      if (rows.length) {
-        const { data } = await supabase.from("recommendations").upsert(rows, { onConflict: "user_id,dedupe_key", ignoreDuplicates: true }).select("id, status");
-        recommended += (data ?? []).filter((d) => d.status === "new").length;
-      }
       continue;
     }
 
@@ -166,15 +109,11 @@ export async function syncGmail(supabase: SupabaseClient, userId: string) {
   }
 
   if (!partial) await supabase.from("gmail_accounts").update({ last_sync_at: new Date().toISOString() }).eq("user_id", userId);
-  return { scanned: read, stored, updated, recommended, ...(failed ? { failed } : {}), ...(partial ? { partial: true } : {}), ...(stopped ? { stopped } : {}) };
+  return { scanned: read, stored, updated, ...(partial ? { partial: true } : {}), ...(stopped ? { stopped } : {}) };
 }
 
 /** Quota atteint ou IA saturée : inutile d'insister auprès de l'IA pour la suite. */
 const aiBusy = (e: unknown) => e instanceof HttpError && (e.status === 429 || e.status === 503);
-
-function senderName(from: string) {
-  return from.replace(/<.*>/, "").replace(/"/g, "").trim() || "Email";
-}
 
 /* ---------- 2. Recherches sauvegardées → recommandations ---------- */
 

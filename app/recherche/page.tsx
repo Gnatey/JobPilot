@@ -397,7 +397,7 @@ export default function Recherche() {
 
       {sources && !auto && (
         <p className="mb-8 max-w-[65ch] rounded-xl bg-surface p-4 text-sm" role="note">
-          <strong>Pas de recherche automatique ici.</strong> Les offres arrivent autrement : tes alertes emploi lues dans Gmail (rangées dans <Link href="/recommandees" className="link">Recommandées</Link>) et le copier-coller ci-dessous.
+          <strong>Pas de recherche automatique ici.</strong> Les offres arrivent autrement : le favori « Envoyer à JobPilot » (elles se rangent dans <Link href="/recommandees" className="link">Recommandées</Link>) et le copier-coller ci-dessous.
           Pour brancher une source automatique, voir <Link href="/parametres#sources" className="link">Réglages, Sources d'offres</Link>.
         </p>
       )}

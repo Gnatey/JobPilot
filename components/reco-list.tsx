@@ -210,7 +210,7 @@ export function RecoList({ recos, rest = NO_REST, rules, decided, reasons }: { r
       {!list.length ? (
         <Empty icon={<Sparkles />}>
           {tab === "todo"
-            ? q || source || minScore ? "Aucune offre ne correspond à ces filtres." : <>Rien à trier. <Link href="/parametres#gmail" className="link font-semibold text-ink">Connecte Gmail</Link> pour lire tes alertes emploi, ou <Link href="/recherche" className="link font-semibold text-ink">sauvegarde une recherche</Link> : elle tournera chaque matin.</>
+            ? q || source || minScore ? "Aucune offre ne correspond à ces filtres." : <>Rien à trier. <Link href="/recherche" className="link font-semibold text-ink">Sauvegarde une recherche</Link> : elle tournera chaque matin.</>
             : tab === "accepted" ? "Aucune offre acceptée pour l'instant." : tab === "hidden" ? "Aucune offre masquée : tout ce qui arrive correspond à ce que tu as demandé." : "Aucune offre écartée."}
         </Empty>
       ) : (

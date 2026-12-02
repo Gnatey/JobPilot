@@ -10,6 +10,7 @@ import { readLineText, rememberLineText } from "@/lib/offer-keep-db";
 import { mergeReread } from "@/lib/offer-fiche";
 import type { OfferAnalysis } from "@/lib/types";
 import { must } from "@/lib/db-must";
+import { fillLineFromOffer } from "@/lib/line-fill-db";
 
 export const maxDuration = 60;
 
@@ -122,6 +123,8 @@ async function link(supabase: Sb, body: Body, offerId: string, score: number | n
   }
   if (body.app_id) {
     must(await supabase.from("applications").update({ offer_id: offerId, score, cv_variant: variant ?? null }).eq("id", body.app_id));
+    // Poste, entreprise, lieu et contrat lus par l'IA : sans cela la ligne garde « Annonce à analyser » / « Entreprise ? » avec son pourcentage (l'analyse est déjà enregistrée : échec sans gravité)
+    await fillLineFromOffer(supabase, body.app_id, offerId).catch(() => []);
     must(await supabase.from("offers").update({ decision: "accepted" }).eq("id", offerId));
     must(await supabase.from("documents").update({ application_id: body.app_id }).eq("offer_id", offerId).is("application_id", null));
     // Le texte est maintenant dans l'offre (`raw_text`) : celui gardé sur la ligne n'a plus d'utilité (table absente : sans effet)

@@ -70,13 +70,13 @@ export default async function Parametres({ searchParams }: { searchParams: Promi
         ) : (
           <>
             <p className="max-w-[62ch]">
-              {t("L'app lit (sans en écrire ni en envoyer à d'autres) les emails liés à ta recherche : alertes LinkedIn, Indeed, APEC, WTTJ, accusés de réception, refus, invitations à des entretiens. Elle met ton suivi à jour et range les offres des alertes dans Recommandées.")}
+              {t("L'app lit (sans en écrire ni en envoyer à d'autres) les emails liés à ta recherche : accusés de réception, refus, invitations à des entretiens. Elle met ton suivi à jour.")}
             </p>
             <div className="mt-4"><GmailControls connected={false} /></div>
           </>
         )}
         <p className="mt-4 max-w-[62ch] text-sm text-muted">
-          {t("Chaque matin vers 7 h, l'app lit Gmail, relance tes recherches sauvegardées (si une source d'offres est branchée), calcule le score des meilleures offres et les range dans Recommandées. Elle n'envoie aucune candidature sans toi.")}
+          {t("Chaque matin vers 7 h, l'app lit tes réponses de recruteurs dans Gmail pour mettre ton suivi à jour, relance tes recherches sauvegardées (si une source d'offres est branchée), calcule le score des meilleures offres et les range dans Recommandées. Elle n'envoie aucune candidature sans toi.")}
         </p>
       </Section>
 

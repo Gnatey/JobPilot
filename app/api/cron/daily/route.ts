@@ -6,6 +6,7 @@ import { prepareDayAuto } from "@/lib/day";
 import { HttpError } from "@/lib/supabase/server";
 import { Deadline, withDeadline } from "@/lib/budget";
 import { mergeDuplicateApplications } from "@/lib/offer-ops";
+import { healLines } from "@/lib/line-fill-db";
 
 export const maxDuration = 300;
 
@@ -15,7 +16,7 @@ const RECAP_MS = 15_000;     // réservé à l'envoi du récap, quoi qu'il arriv
 
 /**
  * Tâche quotidienne (Vercel Cron, voir vercel.json) : pour chaque utilisateur,
- * lit Gmail, relance les recherches sauvegardées, prépare les meilleures offres et, si l'utilisateur l'a activé, lui envoie son récap par email.
+ * lit les réponses de recruteurs dans Gmail (suivi des candidatures : plus aucune offre n'est tirée des alertes), relance les recherches sauvegardées, prépare les meilleures offres et, si l'utilisateur l'a activé, lui envoie son récap par email.
  * Équitable : les comptes les moins récemment traités passent d'abord, chacun a sa part de temps, et l'IA n'est plus sollicitée dès qu'elle est saturée.
  * Un compte dont le passage est trop long est interrompu proprement (ce qui est lu est gardé) ; il est marqué comme traité dès le début pour ne pas bloquer les autres le lendemain.
  * Utilise la clé service_role : uniquement côté serveur, protégée par CRON_SECRET.
@@ -50,6 +51,7 @@ export async function GET(req: NextRequest) {
     try {
       // Chaque étape est indépendante : un échec (ex. Gmail expiré) n'empêche ni la recherche ni le récap
       await step(() => mergeDuplicateApplications(admin, user_id)); // lignes en double dans Suivi (même offre)
+      await step(() => healLines(admin, user_id)); // lignes analysées restées « Annonce à analyser » / « Entreprise ? »
       await step(() => refitStock(admin, user_id)); // le profil a pu changer depuis hier : le tri « adapté à mon profil » se remet à jour
       const gmail = aiDown ? { skipped: "IA indisponible" } : await step(() => withDeadline(sync.slice(sync.left() * 0.55), () => syncGmail(admin, user_id)));
       if (typeof gmail === "object" && "stopped" in gmail && gmail.stopped === "ia") aiDown = true;

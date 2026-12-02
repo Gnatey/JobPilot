@@ -138,7 +138,7 @@ async function Today() {
   const setup = [
     !profile.experiences.length && { href: "/mon-cv", text: "Dépose ton CV : sans lui, pas de diagnostic ni de CV sur mesure pour les offres." },
     !ai.configured && isAdminEmail(user.email) && { href: "/admin#installation", text: "Ajoute la clé IA gratuite : sans elle, aucune analyse ni aucun CV." },
-    !gmailRes.data && { href: "/parametres#gmail", text: "Connecte Gmail : alertes emploi et réponses se rangent toutes seules." },
+    !gmailRes.data && { href: "/parametres#gmail", text: "Connecte Gmail : les réponses de recruteurs se rangent toutes seules dans ton suivi." },
     !searchesRes.count && { href: "/recherche", text: "Sauvegarde une recherche : les nouvelles offres arrivent chaque matin." },
     profile.todo.length > 0 && { href: "/profil", text: `Complète ton profil (${plural(profile.todo.length, "point", "points")}) pour des CV plus solides.` },
   ].filter(Boolean) as { href: string; text: string }[];

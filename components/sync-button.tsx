@@ -7,7 +7,7 @@ import { refreshBadges } from "@/components/nav";
 import { isExpiredMessage } from "@/lib/gmail-errors";
 
 type Result = {
-  gmail?: { scanned?: number; updated?: number; recommended?: number; skipped?: string; partial?: boolean; stopped?: string };
+  gmail?: { scanned?: number; updated?: number; skipped?: string; partial?: boolean; stopped?: string };
   searches?: { added: number };
   prep?: { prepared: number; stopped?: string };
   partial?: boolean;
@@ -16,7 +16,7 @@ type Result = {
 
 const MAX_PASSES = 3;
 
-/** Lit Gmail, relance les recherches sauvegardées et analyse les meilleures offres. Si le temps manque, reprend tout seul là où ça s'est arrêté. */
+/** Lit les réponses de recruteurs dans Gmail (suivi), relance les recherches sauvegardées et analyse les meilleures offres. Si le temps manque, reprend tout seul là où ça s'est arrêté. */
 export function SyncButton({ label = "Tout synchroniser", primary = false }: { label?: string; primary?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [pass, setPass] = useState(1);
@@ -39,7 +39,7 @@ export function SyncButton({ label = "Tout synchroniser", primary = false }: { l
       }
       skipped = skipped || Boolean(r.gmail?.skipped);
       scanned += r.gmail?.scanned ?? 0; updated += r.gmail?.updated ?? 0;
-      recos += (r.gmail?.recommended ?? 0) + (r.searches?.added ?? 0);
+      recos += r.searches?.added ?? 0;
       prepared += r.prep?.prepared ?? 0;
       const ia = r.gmail?.stopped === "ia" || r.prep?.stopped === "ia" || r.prep?.stopped === "quota"; // inutile de reprendre si l'IA ne répond plus
       if (!r.partial || ia) break;

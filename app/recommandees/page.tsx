@@ -58,7 +58,7 @@ export default async function Recommandees() {
 
   return (
     <>
-      <PageTitle title="Recommandées" sub="Les offres trouvées dans tes alertes emploi et tes recherches, triées par compatibilité. Chaque choix affine les suivantes.">
+      <PageTitle title="Recommandées" sub="Les offres trouvées par tes recherches et celles que tu envoies, triées par compatibilité. Chaque choix affine les suivantes.">
         <SyncButton label="Chercher maintenant" />
       </PageTitle>
       <RecoList recos={recos} rest={rest} rules={rules} decided={learning.decided} reasons={learning.reasons} />

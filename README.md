@@ -34,7 +34,7 @@ Ta plateforme de recherche d'emploi : elle trouve les offres, les score par rapp
 - **Annulation partout** : chaque tri ou changement de statut affiche un bouton « Annuler » pendant quelques secondes ; sur une offre, « Retirer du suivi » et « Annuler l'envoi » reviennent en arrière.
 
 **Chaque matin vers 7 h**, l'app :
-1. lit Gmail : accusés de réception, refus, invitations et alertes emploi ;
+1. lit Gmail : accusés de réception, refus et invitations (les alertes emploi ne sont plus lues par cette tâche : leur lecture passera dans l'onglet Recherche) ;
 2. met les statuts du suivi à jour ;
 3. relance tes recherches sauvegardées et range les nouvelles offres dans Recommandées (stages, alternances et métiers éloignés vont dans Masquées) ;
 4. prépare ta liste du jour si tu as validé des critères dans Recherche (sans IA) ;
@@ -152,7 +152,7 @@ Pour mettre à jour plus tard : modifie les fichiers directement sur GitHub (sur
 JobPilot récupère les offres de quatre façons, de la plus simple à la plus automatique. Aucune ne demande de carte bancaire.
 
 1. **Le favori « Envoyer à JobPilot »** (Réglages ou page « Analyser une offre ») : tu glisses un bouton dans ta barre de favoris. Sur n'importe quel site d'offres, un clic envoie ce que tu regardes à JobPilot. Une annonce est analysée tout de suite ; une page de résultats est triée, chaque offre est notée et rangée dans Recommandées. Marche même sur LinkedIn et Indeed, puisque c'est ton navigateur qui lit la page. Pour une page de résultats, le favori lit ensuite les annonces **une à une avec ta propre session** (12 au maximum, une toutes les 2 à 3 secondes, uniquement sur le site où tu te trouves), recalcule les scores sur le texte complet, puis fait le diagnostic complet des 3 meilleures. **Jamais sur LinkedIn**, pour ne pas risquer ton compte. Ton favori ne répond qu'à l'onglet JobPilot qu'il a ouvert. Après une mise à jour de JobPilot, supprime l'ancien favori et glisse le nouveau.
-2. **Les alertes emploi dans Gmail** (étape 5) : crée des alertes sur LinkedIn, Indeed, APEC, WTTJ… JobPilot les lit, note chaque offre et les range dans Recommandées.
+2. **Les alertes emploi dans Gmail** : plus lues par la synchro depuis le 2 décembre 2026 ; leur lecture passera dans l'onglet Recherche.
 3. **Copier-coller** : un lien ou le texte d'une annonce dans « Analyser une offre ».
 4. **Adzuna et Jooble (facultatif, automatique chaque matin)** :
    - Adzuna : crée un compte sur [developer.adzuna.com](https://developer.adzuna.com), la clé arrive tout de suite. Mets `ADZUNA_APP_ID` et `ADZUNA_APP_KEY` dans Vercel.
