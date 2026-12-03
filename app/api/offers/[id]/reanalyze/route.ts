@@ -2,7 +2,7 @@ import { requireUser, HttpError } from "@/lib/supabase/server";
 import { handle } from "@/lib/http";
 import { getProfile } from "@/lib/profile";
 import { extractOffer, analyzeOffer } from "@/lib/ai";
-import { readOfferWithReader, goneMessage } from "@/lib/fetch-offer";
+import { readOfferWithReader, goneMessage, unreadableMessage } from "@/lib/fetch-offer";
 import { spendAi, AI_COST } from "@/lib/quota";
 import { mergeReread, withColumns } from "@/lib/offer-fiche";
 import { readPastedText } from "@/lib/offer-text";
@@ -17,6 +17,9 @@ export const maxDuration = 60;
  * - `text` : la personne a collé l'annonce ENTIÈRE (« Coller l'annonce », lib/offer-text.ts) : elle remplace le texte gardé, est relue par l'IA, puis analysée ;
  *   ce que la personne a rempli à la main dans la fiche est conservé (`mergeReread`). Le texte est rangé AVANT d'appeler l'IA : s'il échoue (IA saturée,
  *   limite du jour), il reste sur l'offre et « Refaire l'analyse » le relira.
+ * - `source: "link"` : la personne vient de changer le lien de l'offre (par exemple pour celui du site officiel, lib/offer-link.ts) : la page à CE lien est lue
+ *   (lecteur de secours compris), son texte remplace le texte gardé, puis la fiche est relue et l'analyse refaite ; si la page n'est pas lisible, rien n'est
+ *   dépensé et le message dit de coller le texte. Ce que la personne a rempli à la main dans la fiche est conservé.
  * - sinon (par défaut) : l'annonce gardée est relue, puis analysée ; ce que la personne a rempli à la main dans la fiche est conservé (`mergeReread`).
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -25,7 +28,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const { supabase, user } = await requireUser();
     const body = (await req.json().catch(() => ({}))) as { source?: unknown; text?: unknown };
     const fromFiche = body.source === "fiche";
-    const hasText = body.text !== undefined && !fromFiche;
+    const fromLink = body.source === "link";
+    const hasText = body.text !== undefined && !fromFiche && !fromLink;
     const pasted = hasText ? readPastedText(body.text) : null;
     if (pasted && !pasted.ok) throw new HttpError(400, pasted.error);
     const { data: offer } = await supabase.from("offers").select("*").eq("id", id).maybeSingle();
@@ -45,7 +49,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     let text = pasted?.ok ? pasted.text : String(offer.raw_text ?? "").trim();
     // Texte collé : rangé tout de suite sur l'offre, avant de dépenser de l'IA (il n'est jamais perdu si l'analyse échoue)
     if (pasted?.ok) must(await supabase.from("offers").update({ raw_text: text }).eq("id", id), "Le texte de l'annonce");
-    if (!pasted && text.length < 300 && offer.url) {
+    if (fromLink) {
+      if (!offer.url) throw new HttpError(422, "Cette offre n'a pas de lien : enregistre-en un d'abord.");
+      const read = await readOfferWithReader(offer.url);
+      if (read.gone) throw new HttpError(410, goneMessage(false, read.why));
+      if (!read.text || read.text.trim().length < 150) throw new HttpError(422, unreadableMessage(offer.url));
+      text = read.text.trim();
+    } else if (!pasted && text.length < 300 && offer.url) {
       const read = await readOfferWithReader(offer.url);
       if (read.gone) throw new HttpError(410, goneMessage(false, read.why));
       text = read.text ?? text;

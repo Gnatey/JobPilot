@@ -8,11 +8,13 @@ import { useFeedback } from "@/components/ui/feedback";
 
 const BUSY: Record<string, string> = {
   save: "Enregistrement…",
+  link: "Enregistrement du lien…",
+  readlink: "Lecture de la page à ce lien, puis nouvelle analyse… (30 s environ)",
   analyse: "Nouvelle analyse d'après ta fiche… (20 s environ)",
   reread: "Relecture de l'annonce entière, puis nouvelle analyse… (30 s environ)",
 };
 const SHORT: FicheKey[] = ["title", "company", "location", "contract", "remote", "seniority", "salary", "domain"];
-type Reply = { error?: string; score?: number; before?: number | null; changed?: string[] };
+type Reply = { error?: string; score?: number; before?: number | null; changed?: string[]; url?: string; lines?: number };
 
 /**
  * « Coller l'annonce » (17 novembre 2026, paquet 24 ; Juliana : « mieux vaut modifier l'affichage "Modifier la fiche" pour mettre à la place l'affichage où on
@@ -21,8 +23,11 @@ type Reply = { error?: string; score?: number; before?: number | null; changed?:
  * La correction champ par champ (lib/offer-fiche.ts) reste en dessous, repliée : « Enregistrer la fiche » ne touche pas à l'IA, « Enregistrer et refaire
  * l'analyse » repart de la fiche corrigée sans relire l'annonce. Ce qui est écrit à la main n'est jamais écrasé par une relecture.
  * `?fiche=1` dans l'adresse ouvre la fenêtre sur la correction à la main (lien du message « poste non renseigné »).
+ * Le lien de l'annonce se remplace ici (3 décembre 2026 ; Juliana : « je veux mettre le lien du site officiel mais impossible ») : « Enregistrer le lien »
+ * (route `link`, sans IA) change l'adresse de l'offre et de ses lignes ; « Lire l'annonce à ce lien » (reanalyze, `source: "link"`) lit alors cette page,
+ * remplit la fiche et refait l'analyse (lib/offer-link.ts).
  */
-export function OfferFiche({ offerId, initial, rawText = "", className = "btn btn-sm btn-ghost text-muted hover:text-ink" }: { offerId: string; initial: Fiche; rawText?: string; className?: string }) {
+export function OfferFiche({ offerId, initial, rawText = "", url = null, className = "btn btn-sm btn-ghost text-muted hover:text-ink" }: { offerId: string; initial: Fiche; rawText?: string; url?: string | null; className?: string }) {
   const router = useRouter();
   const params = useSearchParams();
   const { toast } = useFeedback();
@@ -30,13 +35,15 @@ export function OfferFiche({ offerId, initial, rawText = "", className = "btn bt
   const [manual, setManual] = useState(false);
   const [text, setText] = useState(rawText);
   const [f, setF] = useState<Record<string, string>>(() => toForm(initial));
-  const [busy, setBusy] = useState<"save" | "analyse" | "reread" | null>(null);
+  const [link, setLink] = useState(url ?? "");
+  const [busy, setBusy] = useState<"save" | "link" | "readlink" | "analyse" | "reread" | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const asked = useRef(false);
   const base = useMemo(() => toForm(initial), [initial]);
   const dirty = Object.keys(base).some((k) => (f[k] ?? "") !== base[k]); // corrections à la main pas encore enregistrées
   const n = text.trim().length;
   const hint = textHint(n);
+  const linkDirty = link.trim() !== (url ?? "");
 
   // Ouverture par l'adresse (une seule fois), sur la correction à la main, puis l'adresse est nettoyée
   useEffect(() => {
@@ -57,6 +64,7 @@ export function OfferFiche({ offerId, initial, rawText = "", className = "btn bt
   function show() {
     setF(toForm(initial)); // la fiche enregistrée, pas un brouillon abandonné
     setText(rawText);
+    setLink(url ?? "");
     setManual(false);
     setErr(null);
     setOpen(true);
@@ -79,6 +87,32 @@ export function OfferFiche({ offerId, initial, rawText = "", className = "btn bt
     if (r.error) return setErr(saved ? `${saved} ${r.error}` : r.error);
     setOpen(false);
     toast(r.before != null && r.before !== r.score ? `${done} : ${r.before} % → ${r.score} %` : `${done} : ${r.score} %`, { tone: "info", ms: 7000 });
+  }
+
+  /** Enregistre le lien tel que la personne l'a collé ; le serveur le nettoie (suivi retiré, « https:// » ajouté) et on affiche l'adresse retenue. */
+  async function saveLink(): Promise<boolean> {
+    setErr(null);
+    setBusy("link");
+    const r = await call(`/api/offers/${offerId}/link`, { method: "POST", body: { url: link } });
+    setBusy(null);
+    if (r.error) { setErr(r.error); return false; }
+    if (r.url) setLink(r.url);
+    router.refresh();
+    return true;
+  }
+
+  async function submitLink() {
+    if (await saveLink()) toast("Lien enregistré. Le bouton « Annonce » de l'offre ouvre maintenant cette page.", { tone: "info", ms: 6000 });
+  }
+
+  // Lire la page à ce lien : le lien est enregistré d'abord s'il a changé, puis la page est lue, la fiche remplie et l'analyse refaite
+  async function readLink() {
+    if (linkDirty && !(await saveLink())) return;
+    setErr(null);
+    setBusy("readlink");
+    const r = await call(`/api/offers/${offerId}/reanalyze`, { method: "POST", body: { source: "link" } });
+    setBusy(null);
+    finish(r, "Annonce lue à ce lien, analyse refaite", "Lien enregistré.");
   }
 
   // Corrections à la main : enregistrer seul, ou enregistrer puis refaire l'analyse d'après la fiche
@@ -136,7 +170,33 @@ export function OfferFiche({ offerId, initial, rawText = "", className = "btn bt
             </div>
             <p className="mt-2 text-sm text-muted">
               Colle le texte entier de l'annonce, depuis le haut de la page jusqu'à la fin. L'analyse le relit, remplit toute la fiche, puis refait le score et les écarts.
+              Tu peux aussi remplacer le lien de l'annonce.
             </p>
+
+            <div className="mt-4">
+              <label className="block">
+                <span className="label">Lien de l'annonce</span>
+                <input
+                  type="url"
+                  inputMode="url"
+                  className="field mt-1"
+                  value={link}
+                  onChange={(e) => setLink(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (linkDirty && !busy) submitLink(); } }}
+                  placeholder="https://www.entreprise.fr/emploi/…"
+                  maxLength={2000}
+                  disabled={!!busy}
+                  aria-describedby="lien-aide"
+                />
+              </label>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <button type="button" className="btn btn-sm" onClick={submitLink} disabled={!!busy || !linkDirty || !link.trim()}>Enregistrer le lien</button>
+                <button type="button" className="btn btn-sm btn-ghost" onClick={readLink} disabled={!!busy || !link.trim()} title="Lit la page à ce lien, remplit la fiche et refait l'analyse. Compte pour une analyse dans ton quota du jour">Lire l'annonce à ce lien</button>
+              </div>
+              <p id="lien-aide" className="mt-1 text-xs text-muted">
+                Colle par exemple l'adresse de la page officielle de l'entreprise. Elle remplace l'ancienne sur l'offre, dans Offres & CV et dans Suivi. Rien n'est lu tant que tu ne cliques pas sur « Lire l'annonce à ce lien ».
+              </p>
+            </div>
 
             <label className="mt-4 block">
               <span className="label">Texte de l'annonce</span>
