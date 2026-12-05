@@ -1,6 +1,6 @@
 // CV généré : tout texte se modifie à l'écran, un texte vidé disparaît, les projets « Toujours sur mes CV » sont remis, les doublons et tirets invisibles disparaissent.
 import { readFileSync } from "node:fs";
-import { cleanCvText, joinDates, pinProjects, setBullet, setCert, setEdu, setExp, setProject, setSkill, setTail } from "../lib/cv-edit";
+import { cleanCvText, joinDates, pinProjects, removeExperience, setBullet, setCert, setEdu, setExp, setProject, setSkill, setTail } from "../lib/cv-edit";
 import { dedupeCert, enforceFacts } from "../lib/cv-facts";
 import { educationEntries, tailLines } from "../lib/cv-format";
 import type { CvDoc, Profile } from "../lib/types";
@@ -146,6 +146,21 @@ const profile = {
   ok("puces : le nombre de puces fait partie de la clé (sinon « Entrée » en fin de puce laisse l'ancien texte à l'écran)", /key=\{`\$\{i\}-\$\{j\}-\$\{b\}-\$\{cv\.experiences\[i\]\.bullets\.length\}`\}/.test(src));
   const noUpdTail = /<Tail cv=\{cv\}(?![^>]*upd=)/.test(src);
   ok("les lignes finales (langues, certifications, intérêts) se modifient dans chaque modèle", !noUpdTail);
+}
+
+// ---------- Retirer une expérience entière de CE CV ----------
+{
+  const c = cv({ experiences: [
+    { company: "A", role: "Poste A", location: "", dates: "2024", bullets: ["a1"] },
+    { company: "B", role: "Poste B", location: "", dates: "2023", bullets: ["b1"] },
+    { company: "C", role: "Poste C", location: "", dates: "2022", bullets: ["c1"] },
+  ] });
+  removeExperience(c, 1);
+  ok("removeExperience : retire l'expérience demandée et garde l'ordre des autres", c.experiences.map((e) => e.company).join() === "A,C");
+  removeExperience(c, 7); removeExperience(c, -1);
+  ok("removeExperience : un numéro hors liste ne fait rien", c.experiences.length === 2);
+  removeExperience(c, 0); removeExperience(c, 0);
+  ok("removeExperience : on peut tout retirer sans erreur", c.experiences.length === 0);
 }
 
 // ---------- Génération : l'ordre des étapes ----------

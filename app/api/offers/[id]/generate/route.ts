@@ -2,6 +2,7 @@ import { requireUser, HttpError } from "@/lib/supabase/server";
 import { handle } from "@/lib/http";
 import { getProfile } from "@/lib/profile";
 import { generateCv, generateLetter, generatePrep } from "@/lib/ai";
+import { hasPhoto } from "@/lib/photo-db";
 import type { CvDoc, OfferExtract } from "@/lib/types";
 import { letterTemplateFor } from "@/lib/letter";
 import { spendAi, AI_COST } from "@/lib/quota";
@@ -93,7 +94,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     await spendAi(supabase, user, body.kind === "cv" ? AI_COST.cv : AI_COST.document);
     const content =
       body.kind === "cv"
-        ? await generateCv(profile, extract, offer.analysis, variant)
+        ? await generateCv(profile, extract, offer.analysis, variant, { template, photo: await hasPhoto(supabase) })
         : body.kind === "lettre"
           ? await generateLetter(profile, extract, offer.analysis, { headline })
           : await generatePrep(profile, extract, offer.analysis);

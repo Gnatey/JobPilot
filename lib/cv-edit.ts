@@ -27,6 +27,11 @@ export function setBullet(cv: CvDoc, i: number, j: number, text: string): void {
 }
 
 /** Nom ou description d'un projet. Un projet dont le nom ET la description sont vidés disparaît. */
+/** Retire une expérience entière de CE CV (le profil n'est pas touché). Un numéro hors liste ne fait rien. */
+export function removeExperience(cv: CvDoc, i: number): void {
+  if (i >= 0 && i < cv.experiences.length) cv.experiences.splice(i, 1);
+}
+
 export function setProject(cv: CvDoc, i: number, k: "name" | "description", text: string): void {
   const p = cv.projects[i];
   if (!p) return;

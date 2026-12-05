@@ -13,6 +13,15 @@ export async function loadPhoto(supabase: SupabaseClient): Promise<PhotoState> {
   return { photo: readPhotoData((data as { data?: unknown } | null)?.data), missing: false };
 }
 
+/**
+ * La personne a-t-elle une photo ? EXISTENCE seulement (un booléen) : l'image n'est pas lue. Sert au budget de page d'un CV généré
+ * (`lib/cv-budget.ts` : la photo prend ~11 mm de plus en tête). Jamais d'erreur : sans table ou en cas de panne, « non ».
+ */
+export async function hasPhoto(supabase: SupabaseClient): Promise<boolean> {
+  const { data, error } = await supabase.from("profile_photos").select("user_id").maybeSingle();
+  return !error && !!data;
+}
+
 /** Range (ou remplace) la photo. Table ajoutée par une mise à jour : on lit l'erreur au lieu d'utiliser `must` (voir CLAUDE.md, « Écritures en base »). */
 export async function savePhoto(supabase: SupabaseClient, userId: string, value: unknown): Promise<{ ok: true }> {
   const data = readPhotoData(value);

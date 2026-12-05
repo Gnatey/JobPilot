@@ -191,7 +191,7 @@ export async function autoPrepare(supabase: SupabaseClient, userId: string, spen
       const { error: linkError } = await supabase.from("recommendations").update({ status: "analyzed", offer_id: offer.id }).eq("id", r.id);
       if (linkError) { failures++; continue; } // offre rangée mais pas rattachée : pas de CV de plus à payer, on le dit en fin de passage
       if (process.env.AUTO_GENERATE_CV === "true" && analysis.score >= 70) {
-        const cv = await generateCv(profile, extracted, analysis, analysis.recommended_variant);
+        const cv = await generateCv(profile, extracted, analysis, analysis.recommended_variant, { template: analysis.recommended_template });
         await supabase.from("documents").insert({
           user_id: userId, offer_id: offer.id, kind: "cv", variant: analysis.recommended_variant, template: analysis.recommended_template, content: cv,
         });

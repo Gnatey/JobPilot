@@ -1,0 +1,122 @@
+{
+ "_comment": "CV de 5 expériences reconstruit pour le banc de mesure du 5 décembre 2026 (modèle Classique, avec photo). Hauteurs réelles mesurées à 86 % dans Chrome (banc Linux, police de même métrique que Georgia) : voir tests/cv-budget.test.ts.",
+ "cv": {
+  "headline": "Chef de Projets IT",
+  "summary": "Chef de projets IT et transformation digitale, forte de 3 ans et demi d'expérience en pilotage de projets agiles (Scrum, Kanban), recueil des besoins et coordination transverse d'équipes. Expérience en gestion de la qualité des données, rédaction de spécifications et recette fonctionnelle dans les secteurs financier et de l'immobilier. Disponible immédiatement.",
+  "experiences": [
+   {
+    "company": "Nata Immobilier",
+    "role": "Chargée de projets digitaux – Business Analysis",
+    "location": "Abidjan (à distance)",
+    "dates": "oct. 2026 - aujourd'hui",
+    "bullets": [
+     "Pilotage de projets digitaux dans l'immobilier : rédaction des cahiers des charges, planning prévisionnel, suivi des livrables et des priorités, animation des réunions hebdomadaires.",
+     "Recueil et formalisation des besoins métier ; rédaction des spécifications fonctionnelles et des règles de gestion.",
+     "Coordination des parties prenantes (équipes métier, prestataires, direction) sur l'évolution des outils de gestion immobilière.",
+     "Recette fonctionnelle : rédaction des cahiers de recette, exécution des tests, remontée et suivi des anomalies jusqu'à correction."
+    ]
+   },
+   {
+    "company": "SIPIM",
+    "role": "Chargée de Data Management – Reporting",
+    "location": "Abidjan, Côte d'Ivoire",
+    "dates": "janv. 2026 - sept. 2026",
+    "bullets": [
+     "Conception de 4 tableaux de bord Power BI : suivi du portefeuille immobilier, performance commerciale, reporting CODIR et pilotage des incidents.",
+     "Structuration, consolidation et mise à jour des données immobilières et clients.",
+     "Contrôles de cohérence, détection et correction des anomalies, suivi des données incomplètes.",
+     "Assistance utilisateurs : suivi des dysfonctionnements remontés jusqu'à leur résolution dans Jira."
+    ]
+   },
+   {
+    "company": "SNCF",
+    "role": "Chargée de projet numérique – SIRH",
+    "location": "Saint-Denis",
+    "dates": "sept. 2024 - sept. 2025",
+    "bullets": [
+     "Pilotage de projets de transformation numérique du pôle SIRH en Agile Scrum : gestion et priorisation du backlog, animation des rituels agiles.",
+     "Recueil des besoins métiers et rédaction des spécifications fonctionnelles et cahiers des charges.",
+     "Rédaction des cahiers de recette et conduite des tests UAT ; migration de la recette d'Excel vers Squash.",
+     "Support de niveau 3 côté MOE : plus de 200 tickets traités, anomalies qualifiées et remontées aux développeurs, escalades suivies dans ServiceNow."
+    ]
+   },
+   {
+    "company": "Bpifrance",
+    "role": "Chargée de pilotage opérationnel – Reporting",
+    "location": "Paris",
+    "dates": "mars 2024 - juin 2024",
+    "bullets": [
+     "Fiabilisation des bases de suivi opérationnel sous Excel : import, contrôle de cohérence et mise à jour.",
+     "Production du reporting de pilotage opérationnel transmis à la direction.",
+     "Conception de tableaux de bord et supports visuels de suivi pour les responsables."
+    ]
+   },
+   {
+    "company": "ORANO",
+    "role": "Chargée de projet digital – Data & Power BI",
+    "location": "Châtillon",
+    "dates": "sept. 2022 - sept. 2023",
+    "bullets": [
+     "Conception de 5+ tableaux de bord Power BI (DAX, Power Query) pour le CODIR et les BU DS et NPS, sur plus de 100 000 lignes de données.",
+     "Administration du CRM Microsoft Dynamics 365 et intégration comme source principale de Power BI via une connexion SQL.",
+     "Pilotage de projets d'intégration de nouvelles sources de données, du recueil du besoin à la mise en service.",
+     "Coordination des équipes techniques en Kanban pour le développement des outils de visualisation."
+    ]
+   }
+  ],
+  "education": [
+   {
+    "degree": "Master Data Management (Bac+5)",
+    "school": "Paris School of Business",
+    "dates": "2023-2025"
+   },
+   {
+    "degree": "Bachelor E-commerce & Marketing Numérique (Bac+3)",
+    "school": "Paris School of Business et UPEC",
+    "dates": "2022-2023"
+   },
+   {
+    "degree": "DUT Statistiques & Informatique Décisionnelle (Bac+2)",
+    "school": "Université Sorbonne Paris Nord",
+    "dates": "2020-2022"
+   }
+  ],
+  "skills": [
+   {
+    "label": "Gestion de projet & Agile",
+    "items": "Agile Scrum, Kanban, Jira, Confluence, Planification des jalons, Rituels agiles"
+   },
+   {
+    "label": "AMOA & Business Analysis",
+    "items": "Recueil des besoins, Cahiers des charges, Spécifications fonctionnelles, Matrice de traçabilité"
+   },
+   {
+    "label": "Recette & Tests",
+    "items": "Tests UAT, Cahiers de recette, Squash, Suivi des anomalies, Support niveau 3"
+   },
+   {
+    "label": "Données & Outils",
+    "items": "SQL, PostgreSQL, Power BI, Excel avancé, ServiceNow"
+   }
+  ],
+  "projects": [
+   {
+    "name": "JobPilot",
+    "description": "Conception et pilotage de bout en bout d'une application web de suivi de candidatures avec base PostgreSQL sur Supabase et déploiement sur Vercel.",
+    "link": "https://jobpilot-ashy.vercel.app"
+   },
+   {
+    "name": "Cahier de recette JobPilot",
+    "description": "Outil de recette dédié à JobPilot : 14 parcours de tests, collecte et suivi des retours de testeurs.",
+    "link": "https://jobpilot-recette.vercel.app"
+   }
+  ],
+  "certifications": [
+   "DataCamp : Introduction to Python (avril 2025)",
+   "DataCamp : Intermediate Python (avril 2025)",
+   "OpenClassrooms : Python pour l'analyse de données (cours complété)"
+  ],
+  "languages": "Français (langue maternelle), Anglais (B2)",
+  "ats_keywords_used": []
+ }
+}

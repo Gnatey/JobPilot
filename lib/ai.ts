@@ -10,6 +10,7 @@ import { guardLetter } from "./letter-guard";
 import { enforceFacts, offerWords } from "./cv-facts";
 import { roleChoicesPrompt } from "./cv-roles";
 import { alignHeadline } from "./cv-title";
+import { budgetNote, fitToPage } from "./cv-budget";
 import { refusedLine } from "./offer-gaps";
 import { dropVagueOfferGaps } from "./analysis-gaps";
 import { forPrompt } from "./offer-fiche";
@@ -142,7 +143,8 @@ Règles absolues :
 
 /* ---------- 3. CV sur mesure ---------- */
 
-export async function generateCv(profile: Profile, offer: OfferExtract, analysis: OfferAnalysis | null, variant: string): Promise<CvDoc> {
+/** `layout` : le modèle choisi et la présence d'une photo, pour estimer la place (`lib/cv-budget.ts`) ; sans eux, le modèle par défaut (Compact ATS), sans photo. */
+export async function generateCv(profile: Profile, offer: OfferExtract, analysis: OfferAnalysis | null, variant: string, layout: { template?: string; photo?: boolean } = {}): Promise<CvDoc> {
   const target = profile.targets.find((t) => t.id === variant);
   // Intitulés à précision variable (lib/cv-roles.ts) : vide tant qu'aucune expérience n'a de base fixe et de liste de précisions
   const roleBlock = roleChoicesPrompt(profile);
@@ -195,7 +197,11 @@ Règles propres au profil : ${profile.rules.join(" / ")}`,
   const claims = summaryNotes(checkSummary(checked.summary, profile));
   if (claims.length) checked.notes_for_candidate = [...(checked.notes_for_candidate ?? []), ...claims];
   // Liens : repris du profil (jamais écrits par l'IA), choisis selon l'offre
-  return attachLinks(cleanCvText(checked), profile,[offer.title, ...(offer.keywords ?? []), ...(analysis?.matched_keywords ?? []), ...(analysis?.missing_keywords ?? [])].join(" "));
+  const linked = attachLinks(cleanCvText(checked), profile,[offer.title, ...(offer.keywords ?? []), ...(analysis?.matched_keywords ?? []), ...(analysis?.missing_keywords ?? [])].join(" "));
+  // Budget de page : le CV doit tenir sur UNE page même à la taille minimale de FitPage ; sinon on retire de quoi tenir (lib/cv-budget.ts) et on le dit
+  const fitted = fitToPage(linked, offerWords(offer), { template: layout.template ?? "compact", photo: layout.photo, pinned: (profile.projects ?? []).filter((p) => p.pin && p.name?.trim()).map((p) => p.name) });
+  const note = budgetNote(fitted.report);
+  return note ? { ...fitted.cv, notes_for_candidate: [...(fitted.cv.notes_for_candidate ?? []), note] } : fitted.cv;
 }
 
 /* ---------- 4. Lettre / message de motivation ---------- */

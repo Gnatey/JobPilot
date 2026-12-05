@@ -7,6 +7,7 @@ import { CV_TEMPLATES } from "./cv-templates";
 import { FitPage, MIN_ZOOM, type Fit } from "./fit-page";
 import { TemplatePicker } from "./template-picker";
 import { PhotoToggle } from "./photo-toggle";
+import { CvExperiences } from "./cv-experiences";
 import { LetterPicker } from "./letter-picker";
 import { LetterSheet } from "./letter-templates";
 import { MarkSentButton } from "@/components/app-actions";
@@ -14,6 +15,7 @@ import { useFeedback } from "@/components/ui/feedback";
 import { TEMPLATES, type CvDoc, type LetterDoc, type PrepDoc, type Profile } from "@/lib/types";
 import { docFileName } from "@/lib/cv-format";
 import { photoForCv, setShowPhoto } from "@/lib/photo";
+import { removeExperience } from "@/lib/cv-edit";
 import { LETTER_TEMPLATES, isLetterTemplate, letterDoc, letterParts, letterTemplateFor, type LetterParts } from "@/lib/letter";
 import { pickApplication } from "@/lib/app-pick";
 
@@ -89,6 +91,14 @@ export function DocumentView({ doc, identity, reusedFrom, recommended, sibling =
       return next;
     });
     setDirty(true);
+  }
+
+  /** Retire une expérience de CE CV (le profil n'est pas touché) ; « Annuler » la remet à sa place. */
+  function removeExp(i: number) {
+    const gone = (content as CvDoc).experiences[i];
+    if (!gone) return;
+    updCv((cv) => removeExperience(cv, i));
+    toast(`« ${gone.company} » retirée de ce CV. Elle reste dans ton profil.`, { action: { label: "Annuler", run: () => updCv((cv) => { cv.experiences.splice(Math.min(i, cv.experiences.length), 0, gone); }) } });
   }
 
   const lp: LetterParts | null = doc.kind === "lettre" ? letterParts(content as LetterDoc, letterCtx) : null;
@@ -211,6 +221,7 @@ export function DocumentView({ doc, identity, reusedFrom, recommended, sibling =
             ? <p className="mt-3 flex items-start gap-2 rounded-xl border border-marigold/60 bg-marigold/10 p-3 text-sm" role="status"><TriangleAlert size={18} className="mt-0.5 shrink-0" /> Ce CV est trop long pour une page, même avec le texte réduit à {Math.round(MIN_ZOOM * 100)} %. Raccourcis une expérience ou un projet, ou choisis le modèle Compact ATS.</p>
             : <p className="mt-3 text-sm text-muted" role="status"><CircleCheck size={14} className="mr-1.5 inline align-[-2px] text-good" />Tient sur 1 page{fit.zoom < 1 ? ` (texte ajusté à ${Math.round(fit.zoom * 100)} %)` : ""}. Clique sur un texte du CV pour le modifier ; « Télécharger en PDF » ouvre l'impression, choisis « Enregistrer au format PDF ».</p>
         )}
+        {doc.kind === "cv" && <CvExperiences cv={content as CvDoc} open={fit.over} onRemove={removeExp} />}
         {notes.length > 0 && (
           <div className="mt-3 rounded-xl bg-surface p-3 text-sm">
             <p className="font-semibold">À vérifier avant d'envoyer</p>
