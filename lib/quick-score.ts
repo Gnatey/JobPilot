@@ -7,20 +7,44 @@ const SHORT = new Set(["bi", "ia", "ai", "ml", "ux", "ui", "rh", "hr"]);
 export const words = (s: string) =>
   s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").split(/[^a-z0-9+#]+/).filter((w) => w.length > 2 || SHORT.has(w));
 
-/** Années d'expérience demandées par l'offre (null si non précisé). */
-export function requiredYears(text: string): number | null {
-  const t = text.toLowerCase();
-  if (/d[ée]butant(e)?s? accept|jeune dipl[ôo]m|sans exp[ée]rience|0 ?(à|-) ?2 ans/.test(t)) return 0;
-  const m =
-    t.match(/(\d{1,2})\s*(?:\+|ans? et plus|ans? minimum|ans? min)/) ??
-    t.match(/minimum\s*(?:de\s*)?(\d{1,2})\s*ans?/) ??
-    t.match(/(\d{1,2})\s*(?:à|-)\s*\d{1,2}\s*ans?\s*(?:d['’ ]exp|minimum|en|sur|dans)/) ??
-    t.match(/(\d{1,2})\s*ans?\s*(?:d['’ ]exp[ée]rience|d['’ ]exp|of experience|years)/) ??
-    t.match(/exp[ée]rience\s*(?:de|d['’ ]au moins|minimum)\s*(\d{1,2})\s*ans?/) ??
-    t.match(/(\d{1,2})\s*an\(s\)/);
-  if (m) return Number(m[1]);
-  if (/(^|[^a-z])(senior|lead|head of|directeur|directrice|expert)(?![a-zà-ÿ])/.test(t)) return 5;
-  if (/(^|[^a-z])confirm[ée]e?s?(?![a-zà-ÿ])/.test(t)) return 3;
+/**
+ * Années d'expérience demandées par l'offre (null si non précisé).
+ * Trois pièges mesurés le 5 décembre 2026 (une offre écartée à tort n'apparaît nulle part, Recherche la compte seulement « trop exigeante ») :
+ * « équipe de 10+ personnes » et « 2+ projets » donnaient 10 et 2 ans (le « + » seul suffisait) ; « rattaché au Directeur des SI », « vous êtes expert(e) SQL »,
+ * « accompagné par un lead » donnaient 5 ans (un mot de séniorité n'importe où dans l'annonce) ; « Fort de 25 ans d'expérience, notre cabinet… » donnait 25 ans (l'âge de l'entreprise).
+ * Maintenant : un nombre doit être collé à « ans » ou « years » ; « senior », « lead », « expert », « directeur », « head of » ne comptent que dans le TITRE
+ * (ou dans « profil senior », « poste expert », « niveau confirmé » du texte) ; un nombre précédé de « fort de », « depuis », « grâce à » ou au-dessus de 15 est l'âge de l'entreprise.
+ */
+const ABOUT_COMPANY = /(?:fort(?:e|s|es)?\s+d(?:e|['’]une?)|depuis|gr[âa]ce\s+[àa])\s+(?:plus\s+de\s+|pr[èe]s\s+de\s+)?$/;
+const MAX_ASKED = 15;
+const NUMERIC: RegExp[] = [
+  /(\d{1,2})\s*(?:\+\s*(?:ans?|ann[ée]es?|years?|d['’ ]exp)|ans?\s+et\s+plus|ans?\s+(?:minimum|mini|min)\b)/g,
+  /minimum\s*(?:de\s*)?(\d{1,2})\s*ans?/g,
+  /(\d{1,2})\s*(?:à|-)\s*\d{1,2}\s*ans?\s*(?:d['’ ]exp|minimum|en|sur|dans)/g,
+  /(\d{1,2})\s*ans?\s*(?:d['’ ]exp[ée]rience|d['’ ]exp|of experience|years)/g,
+  /exp[ée]rience\s*(?:de|d['’ ]au moins|minimum)\s*(\d{1,2})\s*ans?/g,
+  /(\d{1,2})\s*an\(s\)/g,
+];
+const SENIOR_WORD = /(^|[^a-z])(s[ée]nior|lead|head of|directeur|directrice|expert)(?![a-zà-ÿ])/;
+const SENIOR_PHRASE = /(?:profil|poste|niveau)\s+(?:s[ée]nior|expert)(?![a-zà-ÿ])/;
+const CONFIRMED_WORD = /(^|[^a-z])confirm[ée]e?s?(?![a-zà-ÿ])/;
+const CONFIRMED_PHRASE = /(?:profil|niveau|exp[ée]rience|consultante?|analyste|ing[ée]nieure?)\s+confirm[ée]e?s?(?![a-zà-ÿ])/;
+
+/** `title` : l'intitulé du poste, séparé du texte (les mots de séniorité ne se cherchent que là). */
+export function requiredYears(text: string, title = ""): number | null {
+  const head = title.toLowerCase();
+  const t = `${head} ${text.toLowerCase()}`;
+  if (/d[ée]butant(e)?s? accept|jeune dipl[ôo]m|sans exp[ée]rience|(?<!\d)0\s*(?:à|-)\s*2\s*ans/.test(t)) return 0;
+  for (const re of NUMERIC) {
+    for (const m of t.matchAll(re)) {
+      const n = Number(m[1]);
+      if (n > MAX_ASKED) continue;
+      if (ABOUT_COMPANY.test(t.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0))) continue;
+      return n;
+    }
+  }
+  if (SENIOR_WORD.test(head) || SENIOR_PHRASE.test(t)) return 5;
+  if (CONFIRMED_WORD.test(head) || CONFIRMED_PHRASE.test(t)) return 3;
   return null;
 }
 
@@ -76,7 +100,7 @@ export function quickScore(profile: Profile, title: string, text: string, learni
 
   // Sans limite choisie (« 5 ans et plus », ou questionnaire pas encore rempli), aucune offre n'est jugée trop exigeante
   const maxYears = profile.preferences.max_years;
-  const years = requiredYears(blob);
+  const years = requiredYears(text, title);
   const senior = maxYears != null && years != null && years > maxYears;
   if (senior) {
     score -= 25;

@@ -40,7 +40,7 @@ export function filterOffersWithReport(list: JobOffer[], c: SearchCriteria): { k
     const blob = `${o.title} ${o.description}`.toLowerCase();
     if (exclude.some((w) => blob.includes(w))) return drop("exclude");
     if (c.remoteOnly && !/t[ée]l[ée]travail|remote|distanciel|hybride/.test(blob)) return drop("remote");
-    const years = o.years ?? requiredYears(blob);
+    const years = o.years ?? requiredYears(o.description, o.title);
     if (c.maxYears != null && years != null && years > c.maxYears) return drop("years");
     // Alternance et stage n'apparaissent que si la personne les a demandés
     const kinds = detectContracts(`${o.title} ${o.contract}`, o.description);
