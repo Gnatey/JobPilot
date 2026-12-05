@@ -7,6 +7,8 @@ import { joinDates, setBullet, setCert, setEdu, setExp, setProject, setSkill, se
 type Id = Profile["identity"];
 type Upd = (fn: (cv: CvDoc) => void) => void;
 type Tag = "span" | "p" | "h1" | "h2" | "li" | "div";
+/** Ce que reçoit chaque modèle. `photo` : adresse de la photo À AFFICHER sur ce CV (null : pas de photo ; voir lib/photo.ts). */
+type Props = { cv: CvDoc; id: Id; upd: Upd; photo?: string | null };
 
 /** Repère d'un champ vide : visible à l'écran pour qu'on puisse le remplir, absent du PDF. */
 export const EMPTY = "[&:empty]:before:text-gray-400 [&:empty]:before:content-['Écris_ici…'] print:[&:empty]:before:content-none";
@@ -34,6 +36,13 @@ const xf = (upd: Upd, i: number, k: "role" | "company" | "location" | "dates") =
 const ef = (upd: Upd, i: number, k: "degree" | "school" | "dates") => (s: string) => upd((c) => setEdu(c, i, k, s));
 const pf = (upd: Upd, i: number, k: "name" | "description") => (s: string) => upd((c) => setProject(c, i, k, s));
 const sf = (upd: Upd, i: number, k: "label" | "items") => (s: string) => upd((c) => setSkill(c, i, k, s));
+
+/** Photo d'identité (cadre 3:4, 24 × 32 mm). Image décorative : texte alternatif vide, jamais citée dans le texte du CV, ignorée par un logiciel de tri. */
+export function Photo({ src, className = "" }: { src?: string | null; className?: string }) {
+  if (!src) return null;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" className={`h-[32mm] w-[24mm] shrink-0 rounded-[1mm] object-cover ${className}`} />;
+}
 
 /** Lieu d'un poste, précédé de son séparateur ; absent (ou vidé) : rien. */
 const Loc = ({ x, i, upd, sep = ", " }: { x: CvDoc["experiences"][number]; i: number; upd: Upd; sep?: string }) =>
@@ -87,17 +96,21 @@ function Bullets({ cv, upd, i, className }: { cv: CvDoc; upd: Upd; i: number; cl
 }
 
 /* ---------- Classique : banque, finance, public, grands groupes ---------- */
-export function Classique({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
+export function Classique({ cv, id, upd, photo }: Props) {
   const H = ({ children }: { children: React.ReactNode }) => (
     <h2 className="mt-4 border-b border-black pb-0.5 font-[Georgia,serif] text-[11.5pt] font-bold">{children}</h2>
   );
   return (
     <div className="font-[Georgia,'Times_New_Roman',serif] text-[10pt] leading-[1.38] text-black">
-      <div className="text-center">
+      <div className="flex items-center gap-4">
+        {photo && <span aria-hidden className="w-[24mm] shrink-0" />}
+        <div className="min-w-0 flex-1 text-center">
         <h1 className="text-[20pt] font-bold tracking-wide">{id.name}</h1>
         <E as="p" v={cv.headline} on={(s) => upd((c) => { c.headline = s; })} className="mt-0.5 text-[12pt]" />
         <Items items={contactItems(id)} className="mt-1.5 justify-center text-[9pt]" />
         <Items items={linkItems(id, 4, cv.links)} className="mt-0.5 justify-center text-[9pt]" />
+        </div>
+        <Photo src={photo} />
       </div>
       <E as="p" v={cv.summary} on={(s) => upd((c) => { c.summary = s; })} className="mt-3.5" />
       <H>Expérience professionnelle</H>
@@ -122,17 +135,20 @@ export function Classique({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
 }
 
 /* ---------- Moderne : startups, tech, marketing ---------- */
-export function Moderne({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
+export function Moderne({ cv, id, upd, photo }: Props) {
   const H = ({ children }: { children: React.ReactNode }) => (
     <h2 className="mt-5 flex items-center gap-2 text-[11pt] font-bold text-[#1b2340]"><span className="h-3 w-1 rounded bg-[#f2b705]" />{children}</h2>
   );
   return (
     <div className="font-sans text-[9.6pt] leading-[1.45] text-[#1b2340]">
-      <div className="border-b-2 border-[#1b2340] pb-3">
+      <div className="flex items-start justify-between gap-4 border-b-2 border-[#1b2340] pb-3">
+        <div className="min-w-0">
         <h1 className="font-display text-[24pt] font-extrabold leading-none tracking-tight">{id.name}</h1>
         <E as="p" v={cv.headline} on={(s) => upd((c) => { c.headline = s; })} className="mt-1.5 text-[12.5pt] font-semibold text-[#3a4570]" />
         <Items items={contactItems(id)} className="mt-2 text-[8.8pt] text-[#4a5270]" />
         <Items items={linkItems(id, 4, cv.links)} className="mt-0.5 text-[8.8pt] text-[#4a5270]" />
+        </div>
+        <Photo src={photo} />
       </div>
       <E as="p" v={cv.summary} on={(s) => upd((c) => { c.summary = s; })} className="mt-3.5" />
       <H>Compétences</H>
@@ -161,7 +177,7 @@ export function Moderne({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
 }
 
 /* ---------- ESN / Conseil : format dossier de compétences ---------- */
-export function Esn({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
+export function Esn({ cv, id, upd, photo }: Props) {
   const H = ({ children }: { children: React.ReactNode }) => (
     <h2 className="mt-4 bg-[#1b2340] px-2 py-0.5 text-[10.5pt] font-bold text-white print:bg-[#1b2340]">{children}</h2>
   );
@@ -172,7 +188,8 @@ export function Esn({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
           <h1 className="text-[18pt] font-bold">{id.name}</h1>
           <E as="p" v={cv.headline} on={(s) => upd((c) => { c.headline = s; })} className="text-[12pt] font-semibold" />
         </div>
-        <div className="text-right text-[8.6pt]">{contactItems(id).map((c, k) => <p key={k}><A it={c} /></p>)}</div>
+        <div className="ml-auto text-right text-[8.6pt]">{contactItems(id).map((c, k) => <p key={k}><A it={c} /></p>)}</div>
+        <Photo src={photo} />
       </div>
       <E as="p" v={cv.summary} on={(s) => upd((c) => { c.summary = s; })} className="mt-2" />
       <H>Compétences clés</H>
@@ -205,13 +222,18 @@ export function Esn({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
 }
 
 /* ---------- Compact : priorité ATS ---------- */
-export function Compact({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
+export function Compact({ cv, id, upd, photo }: Props) {
   const H = ({ children }: { children: React.ReactNode }) => <h2 className="mt-3 text-[10.5pt] font-bold underline underline-offset-2">{children}</h2>;
   return (
     <div className="font-[Arial,Helvetica,sans-serif] text-[9.6pt] leading-[1.35] text-black">
-      <h1 className="text-[16pt] font-bold">{id.name}</h1>
-      <E as="p" v={cv.headline} on={(s) => upd((c) => { c.headline = s; })} className="text-[11pt] font-bold" />
-      <Inline items={[...contactItems(id), ...linkItems(id, 4, cv.links)]} sep=" | " />
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-[16pt] font-bold">{id.name}</h1>
+          <E as="p" v={cv.headline} on={(s) => upd((c) => { c.headline = s; })} className="text-[11pt] font-bold" />
+          <Inline items={[...contactItems(id), ...linkItems(id, 4, cv.links)]} sep=" | " />
+        </div>
+        <Photo src={photo} />
+      </div>
       <H>Profil</H>
       <E as="p" v={cv.summary} on={(s) => upd((c) => { c.summary = s; })} />
       <H>Compétences</H>
@@ -232,7 +254,7 @@ export function Compact({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
 }
 
 /* ---------- Deux colonnes : PME, industrie, commerce ---------- */
-export function Colonnes({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
+export function Colonnes({ cv, id, upd, photo }: Props) {
   const Side = ({ title, children }: { title: string; children: React.ReactNode }) => (
     <div className="mt-3.5 first:mt-0">
       <h2 className="text-[8.6pt] font-bold uppercase tracking-[0.1em] text-[#1f3a5f]">{title}</h2>
@@ -250,6 +272,7 @@ export function Colonnes({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
       </div>
       <div className="grid grid-cols-[52mm_1fr] gap-x-5">
         <aside className="self-start rounded-md bg-[#eef2f8] p-3 text-[8.8pt]">
+          <Photo src={photo} className="mx-auto" />
           <Side title="Contact">{contactItems(id).map((c, k) => <p key={k}><A it={c} wrap /></p>)}</Side>
           {linkItems(id, 4, cv.links).length > 0 && <Side title="Liens">{linkItems(id, 4, cv.links).map((l, k) => <p key={k}><A it={l} wrap /></p>)}</Side>}
           <Side title="Compétences">
@@ -284,7 +307,7 @@ export function Colonnes({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
 }
 
 /* ---------- Chronologique : dates en marge, parcours long ou reconversion ---------- */
-export function Timeline({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
+export function Timeline({ cv, id, upd, photo }: Props) {
   const Row = ({ left, children }: { left: React.ReactNode; children: React.ReactNode }) => (
     <div className="mt-2 grid break-inside-avoid grid-cols-[25mm_1fr] gap-x-3">
       <div className="whitespace-pre-line pt-0.5 text-right text-[8.6pt] leading-tight text-[#5b6680]">{left}</div>
@@ -299,7 +322,7 @@ export function Timeline({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
   return (
     <div className="font-sans text-[9.5pt] leading-[1.42] text-[#1d2433]">
       <div className="grid grid-cols-[25mm_1fr] gap-x-3">
-        <span />
+        <div className="pt-0.5"><Photo src={photo} className="ml-auto" /></div>
         <div className="pl-3.5">
           <h1 className="font-display text-[23pt] font-extrabold leading-none text-[#1f3a5f]">{id.name}</h1>
           <E as="p" v={cv.headline} on={(s) => upd((c) => { c.headline = s; })} className="mt-1 text-[12pt] font-semibold text-[#4a5a78]" />
@@ -326,17 +349,21 @@ export function Timeline({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
 }
 
 /* ---------- Élégant : serif, filets dorés, luxe, communication, culture ---------- */
-export function Elegant({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
+export function Elegant({ cv, id, upd, photo }: Props) {
   const H = ({ children }: { children: React.ReactNode }) => (
     <div className="mt-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#b49a5c]" /><h2 className="text-[9.6pt] font-bold uppercase tracking-[0.2em] text-[#5d4a1c]">{children}</h2><span className="h-px flex-1 bg-[#b49a5c]" /></div>
   );
   return (
     <div className="font-[Georgia,'Times_New_Roman',serif] text-[10pt] leading-[1.42] text-[#22201a]">
-      <div className="text-center">
+      <div className="flex items-center gap-4">
+        {photo && <span aria-hidden className="w-[24mm] shrink-0" />}
+        <div className="min-w-0 flex-1 text-center">
         <h1 className="text-[24pt] font-normal tracking-[0.06em] [font-variant:small-caps]">{id.name}</h1>
         <E as="p" v={cv.headline} on={(s) => upd((c) => { c.headline = s; })} className="mt-0.5 text-[12pt] italic text-[#5d4a1c]" />
         <Items items={contactItems(id)} className="mt-2 justify-center text-[8.8pt] text-[#4b4638]" />
         <Items items={linkItems(id, 4, cv.links)} className="mt-0.5 justify-center text-[8.8pt] text-[#4b4638]" />
+        </div>
+        <Photo src={photo} />
       </div>
       <E as="p" v={cv.summary} on={(s) => upd((c) => { c.summary = s; })} className="mt-3 text-center italic" />
       <H>Expérience</H>
@@ -359,18 +386,21 @@ export function Elegant({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
 }
 
 /* ---------- Bandeau : en-tête coloré, compétences en pastilles (marketing, e-commerce, design) ---------- */
-export function Bandeau({ cv, id, upd }: { cv: CvDoc; id: Id; upd: Upd }) {
+export function Bandeau({ cv, id, upd, photo }: Props) {
   const H = ({ children }: { children: React.ReactNode }) => (
     <h2 className="mt-4 border-b-2 border-[#1f3a5f] pb-0.5 text-[10.8pt] font-bold text-[#1f3a5f]">{children}</h2>
   );
   return (
     <div className="font-sans text-[9.6pt] leading-[1.42] text-[#1b2330]">
       <div className="flex items-end justify-between gap-4 rounded-lg bg-[#1f3a5f] px-5 py-4 text-white">
-        <div>
-          <h1 className="font-display text-[22pt] font-extrabold leading-none">{id.name}</h1>
-          <E as="p" v={cv.headline} on={(s) => upd((c) => { c.headline = s; })} className="mt-1.5 text-[12pt] text-[#cfe0ff]" />
+        <div className="flex min-w-0 items-center gap-4">
+          <Photo src={photo} className="ring-2 ring-white/60" />
+          <div className="min-w-0">
+            <h1 className="font-display text-[22pt] font-extrabold leading-none">{id.name}</h1>
+            <E as="p" v={cv.headline} on={(s) => upd((c) => { c.headline = s; })} className="mt-1.5 text-[12pt] text-[#cfe0ff]" />
+          </div>
         </div>
-        <div className="text-right text-[8.6pt] leading-snug text-[#dbe6fb]">{contactItems(id).map((c, k) => <p key={k}><A it={c} /></p>)}</div>
+        <div className="shrink-0 text-right text-[8.6pt] leading-snug text-[#dbe6fb]">{contactItems(id).map((c, k) => <p key={k}><A it={c} /></p>)}</div>
       </div>
       <Items items={linkItems(id, 4, cv.links)} className="mt-2 text-[8.6pt] text-[#4a5270]" />
       <E as="p" v={cv.summary} on={(s) => upd((c) => { c.summary = s; })} className="mt-2.5" />

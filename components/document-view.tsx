@@ -6,12 +6,14 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { CV_TEMPLATES } from "./cv-templates";
 import { FitPage, MIN_ZOOM, type Fit } from "./fit-page";
 import { TemplatePicker } from "./template-picker";
+import { PhotoToggle } from "./photo-toggle";
 import { LetterPicker } from "./letter-picker";
 import { LetterSheet } from "./letter-templates";
 import { MarkSentButton } from "@/components/app-actions";
 import { useFeedback } from "@/components/ui/feedback";
 import { TEMPLATES, type CvDoc, type LetterDoc, type PrepDoc, type Profile } from "@/lib/types";
 import { docFileName } from "@/lib/cv-format";
+import { photoForCv, setShowPhoto } from "@/lib/photo";
 import { LETTER_TEMPLATES, isLetterTemplate, letterDoc, letterParts, letterTemplateFor, type LetterParts } from "@/lib/letter";
 import { pickApplication } from "@/lib/app-pick";
 
@@ -33,7 +35,8 @@ const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u
 /** Le CV de la même offre (s'il existe) : la lettre en reprend le modèle et le titre pour que les deux documents forment un ensemble. */
 export type Sibling = { template: string | null; headline: string | null } | null;
 
-export function DocumentView({ doc, identity, reusedFrom, recommended, sibling = null }: { doc: Doc; identity: Profile["identity"]; reusedFrom: string | null; recommended?: string | null; sibling?: Sibling }) {
+/** `photo` : la photo du profil (null : aucune, ou ce n'est pas un CV). Elle n'est affichée que si la case « Photo » de CE CV est cochée (`CvDoc.show_photo`). */
+export function DocumentView({ doc, identity, reusedFrom, recommended, sibling = null, photo = null }: { doc: Doc; identity: Profile["identity"]; reusedFrom: string | null; recommended?: string | null; sibling?: Sibling; photo?: string | null }) {
   const sb = useMemo(() => supabaseBrowser(), []);
   const { toast } = useFeedback();
   const letterCtx = { company: doc.offers?.company, date: doc.created_at, name: identity.name, headline: sibling?.headline };
@@ -97,6 +100,7 @@ export function DocumentView({ doc, identity, reusedFrom, recommended, sibling =
   const title = KIND_TITLE[doc.kind] ?? doc.kind;
   const notes = (content as { notes_for_candidate?: string[] }).notes_for_candidate ?? [];
   const Tpl = CV_TEMPLATES[template as keyof typeof CV_TEMPLATES] ?? CV_TEMPLATES.compact;
+  const shownPhoto = doc.kind === "cv" ? photoForCv(content as CvDoc, photo) : null;
 
   // Couverture des mots-clés de l'offre, recalculée à chaque modification
   const coverage = useMemo(() => {
@@ -221,10 +225,12 @@ export function DocumentView({ doc, identity, reusedFrom, recommended, sibling =
         )}
       </div>
 
-      <div id="sheet" className="print-sheet mx-auto max-w-[210mm] rounded-sm bg-white p-[10mm] text-black shadow-[0_2px_24px_-8px_rgba(27,35,64,.35)] md:p-[13mm]">
+      <div className="min-[1380px]:flex min-[1380px]:items-start min-[1380px]:justify-center min-[1380px]:gap-6">
+      {doc.kind === "cv" && <PhotoToggle photo={photo} on={(content as CvDoc).show_photo === true} onChange={(on) => updCv((cv) => setShowPhoto(cv, on))} />}
+      <div id="sheet" className="print-sheet mx-auto max-w-[210mm] rounded-sm bg-white p-[10mm] text-black shadow-[0_2px_24px_-8px_rgba(27,35,64,.35)] min-[1380px]:mx-0 min-[1380px]:w-[210mm] min-[1380px]:shrink-0 md:p-[13mm]">
         {doc.kind === "cv" && (
-          <FitPage watch={`${template}|${JSON.stringify(content)}|${JSON.stringify(identity)}`} onFit={setFit}>
-            <Tpl cv={content as CvDoc} id={identity} upd={updCv} />
+          <FitPage watch={`${template}|${shownPhoto ? 1 : 0}|${JSON.stringify(content)}|${JSON.stringify(identity)}`} onFit={setFit}>
+            <Tpl cv={content as CvDoc} id={identity} upd={updCv} photo={shownPhoto} />
           </FitPage>
         )}
         {doc.kind === "lettre" && lp && (
@@ -239,6 +245,7 @@ export function DocumentView({ doc, identity, reusedFrom, recommended, sibling =
             <p className="mt-3 whitespace-pre-wrap">{(content as { body: string }).body}</p>
           </div>
         )}
+      </div>
       </div>
     </>
   );

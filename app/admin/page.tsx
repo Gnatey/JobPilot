@@ -20,7 +20,7 @@ type Check = { id: string; label: string; state: "ok" | "todo" | "optional"; hin
 /** Réservée aux adresses de OWNER_EMAILS : tout autre visiteur reçoit une page introuvable. */
 export default async function Admin() {
   const { supabase, user } = await requireAdminPage();
-  const [interviewCol, diagTable, usageTable, cronCol, rateTable, textTable, postedCol, entriesTable, kindCol] = await Promise.all([
+  const [interviewCol, diagTable, usageTable, cronCol, rateTable, textTable, postedCol, entriesTable, kindCol, photoTable] = await Promise.all([
     supabase.from("applications").select("interview_at").limit(1),
     supabase.from("diagnostics").select("id").limit(1),
     supabase.from("ai_usage").select("n").limit(1),
@@ -30,6 +30,7 @@ export default async function Admin() {
     supabase.from("recommendations").select("posted_at").limit(1), // date de publication des annonces (mise à jour 7)
     supabase.from("application_entries").select("id").limit(1), // éléments datés du dossier d'offre (mise à jour 8)
     supabase.from("applications").select("interview_kind").limit(1), // type d'entretien : contact ou entretien (mise à jour 8)
+    supabase.from("profile_photos").select("user_id").limit(1), // photo du profil maître (mise à jour 9)
   ]);
 
   let overview: AdminOverview | null = null;
@@ -45,7 +46,7 @@ export default async function Admin() {
 
   const has = (...n: string[]) => n.every((k) => Boolean(process.env[k]));
   const ai = modelInfo();
-  const dbOk = !interviewCol.error && !diagTable.error && !usageTable.error && !cronCol.error && !rateTable.error && !textTable.error && !postedCol.error && !entriesTable.error && !kindCol.error;
+  const dbOk = !interviewCol.error && !diagTable.error && !usageTable.error && !cronCol.error && !rateTable.error && !textTable.error && !postedCol.error && !entriesTable.error && !kindCol.error && !photoTable.error;
   const sources = activeSources();
   const checks: Check[] = [
     { id: "ai", label: `IA (${[...new Set([...ai.chains.main, ...ai.chains.fast].map((p) => p.name))].join(", ") || "aucune clé"})`, state: ai.configured ? "ok" : "todo", hint: "Ajoute GEMINI_API_KEY dans Vercel (clé gratuite sur aistudio.google.com), puis redéploie. GROQ_API_KEY et MISTRAL_API_KEY (gratuites aussi) répartissent la charge." },

@@ -10,6 +10,7 @@ import { SkillSuggestions } from "@/components/skill-suggestions";
 import { ProfileAudit } from "@/components/profile-audit";
 import { TodoAnswer } from "@/components/todo-answer";
 import { ProfileLinks } from "@/components/profile-links";
+import { PhotoFrame } from "@/components/photo-frame";
 import { addSkills, dismissSkills } from "@/lib/skills";
 import type { Education, Experience, Profile, Project } from "@/lib/types";
 
@@ -107,6 +108,7 @@ export default function ProfilPage() {
 
         <Section title="Identité">
           <div className="grid gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2"><PhotoFrame /></div>
             {(["name", "email", "phone", "city", "mobility", "availability"] as const).map((k) => (
               <label key={k}>
                 <span className="label">{{ name: "Nom", email: "Email", phone: "Téléphone", city: "Ville", mobility: "Mobilité", availability: "Disponibilité" }[k]}</span>

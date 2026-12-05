@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/profile";
 import { DocumentView } from "@/components/document-view";
+import { loadPhoto } from "@/lib/photo-db";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Document" };
@@ -27,5 +28,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
     const { data: cv } = await supabase.from("documents").select("template, content").eq("offer_id", doc.offer_id).eq("kind", "cv").order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (cv) sibling = { template: cv.template ?? null, headline: (cv.content as { headline?: string } | null)?.headline ?? null };
   }
-  return <DocumentView doc={doc} identity={profile.identity} reusedFrom={reusedFrom} recommended={rec} sibling={sibling} />;
+  // La photo du profil (table à part) : lue seulement pour un CV, jamais envoyée à une IA ; sans table ou sans photo, la case l'explique
+  const photo = doc.kind === "cv" ? (await loadPhoto(supabase)).photo : null;
+  return <DocumentView doc={doc} identity={profile.identity} reusedFrom={reusedFrom} recommended={rec} sibling={sibling} photo={photo} />;
 }

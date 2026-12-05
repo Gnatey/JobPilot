@@ -16,6 +16,8 @@ export const LIMITS = {
   testSources: { max: 10, windowSec: 3600 },
   /** « Vérifier les annonces » : chaque appel lit jusqu'à 6 pages de sites d'emploi (84 lignes = 14 appels). */
   checkAds: { max: 60, windowSec: 3600 },
+  /** Photo du profil : chaque envoi range jusqu'à 150 Ko dans la base. */
+  photo: { max: 20, windowSec: 3600 },
 } as const;
 
 export type Bucket = keyof typeof LIMITS;

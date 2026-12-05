@@ -343,3 +343,16 @@ create index if not exists application_entries_app_idx on application_entries (a
 alter table application_entries enable row level security;
 drop policy if exists "own rows" on application_entries;
 create policy "own rows" on application_entries for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- ===== Photo du profil maître (mise à jour 9) =====
+-- Une photo d'identité par personne, rangée À PART du profil (le profil est lu partout et recopié dans les consignes des IA : la photo n'y va jamais).
+-- Elle n'apparaît sur un CV que si la personne l'y ajoute (case à droite du CV). Image JPEG déjà réduite par le navigateur (300 x 400), en base 64.
+-- Additif et rejouable. Tant que ce bloc n'est pas lancé, tout fonctionne comme avant ; seul l'enregistrement d'une photo demande de mettre la base à jour.
+create table if not exists profile_photos (
+  user_id uuid primary key references auth.users on delete cascade default auth.uid(),
+  data text not null check (length(data) <= 150000),
+  updated_at timestamptz not null default now()
+);
+alter table profile_photos enable row level security;
+drop policy if exists "own rows" on profile_photos;
+create policy "own rows" on profile_photos for all using (user_id = auth.uid()) with check (user_id = auth.uid());

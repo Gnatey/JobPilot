@@ -30,6 +30,7 @@ export default function Confidentialite() {
         <ul className="list-disc space-y-1 pl-5">
           <li>Ton adresse email et ton mot de passe (stocké chiffré par Supabase, jamais lisible).</li>
           <li>Ton profil : ce que tu saisis ou ce que contiennent les CV que tu déposes (parcours, compétences, coordonnées).</li>
+          <li>Ta photo, si tu en ajoutes une à ton profil (facultatif) : elle reste dans ton compte, n'est jamais envoyée à une IA et n'apparaît sur un CV que si tu l'y ajoutes, CV par CV.</li>
           <li>Les offres que tu analyses, tes candidatures, les documents générés (CV, lettres) et tes réglages.</li>
           <li>Si tu connectes Gmail : l'expéditeur, l'objet et un extrait des emails liés à ta recherche d'emploi, pour classer les réponses et lire les alertes. Gmail est connecté en lecture seule ; la permission d'envoi n'est demandée que si tu actives le récap du matin, et il part vers ta propre adresse.</li>
           <li>Un compteur d'actions d'IA par jour (pour partager équitablement la ressource gratuite).</li>

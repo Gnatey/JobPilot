@@ -313,3 +313,11 @@ Une ronde met à jour la colonne « Dernière vérif. » quand elle revérifie u
 | 268 | « Contrôler mes CV » sur un CV enregistré dont l'intitulé est adapté et fidèle | « À relire » : « intitulé adapté à l'offre « X », ton profil dit « Y » », jamais « À corriger » | Auto (logique) | 5 déc. |
 | 269 | Une expérience SANS `role_base` : l'IA écrit un autre intitulé | Comme avant : l'intitulé du profil est remis | Auto (logique) | 5 déc. |
 | 270 | Profil sans aucune `role_base` : générer un CV | Le prompt du CV est exactement celui d'avant (aucun bloc « intitulés adaptés ») | Auto (logique) | 5 déc. |
+| 271 | Administration › Installation : remplacer le contenu de « JobPilot_Diag » par « Copier le script » puis « Run » (mise à jour 9) | « Base de données à jour » repasse au vert ; rejouable sans erreur | À toi | 5 déc. |
+| 272 | Profil › Identité : « Ajouter une photo » (une photo de téléphone, une photo large, un PNG transparent) | Le cadre montre un portrait 3:4, visage visible ; la photo reste après rechargement ; « Retirer » la supprime ; avant la mise à jour 9, le message dit de mettre la base à jour | À toi | 5 déc. |
+| 273 | Un CV généré : la case « Photo » à droite de la feuille (écran de 1380 px ou plus) ou au-dessus (écran plus étroit) | Éteinte d'office ; cochée, la photo apparaît dans le modèle et le texte du CV ne bouge pas ; décochée, elle disparaît ; le choix reste après rechargement ; la case n'est pas dans le PDF | À toi | 5 déc. |
+| 274 | Changer de modèle avec la photo cochée (les 8) | La photo suit le modèle, le CV reste sur 1 page, « Tient sur 1 page » ou le texte ajusté s'affiche | Rendu des 8 modèles : banc (Chrome, PDF) ; écran : À toi | 5 déc. |
+| 275 | Un CV sans photo au profil : la case Photo | Elle renvoie vers Profil › Identité au lieu de s'allumer | Auto (source) | 5 déc. |
+| 276 | La photo n'est dans aucune consigne d'IA ni dans le profil ; un CV généré n'a jamais `show_photo` | Aucun fichier d'IA ne la nomme ; le type du profil n'a pas de champ photo | Auto (source) | 5 déc. |
+| 277 | Export des données (Réglages) avec une photo | Le fichier contient `profile_photos` ; sans la mise à jour 9, la table est comptée vide sans échec | Auto (logique) | 5 déc. |
+| 278 | Supprimer le compte | La photo part avec (suppression en cascade) | À toi | 5 déc. |

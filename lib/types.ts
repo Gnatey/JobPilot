@@ -234,6 +234,8 @@ export type CvDoc = {
   certifications: string[];
   languages: string;
   extras?: string;
+  /** Photo sur CE CV (case à droite du CV). Absent = pas de photo : un CV généré n'en a jamais tant qu'on ne l'ajoute pas. La photo elle-même est dans `profile_photos`, jamais dans le CV. */
+  show_photo?: boolean;
   ats_keywords_used: string[];
   notes_for_candidate: string[];
 };
