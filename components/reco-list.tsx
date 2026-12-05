@@ -6,10 +6,12 @@ import { useRouter } from "next/navigation";
 import { ScorePill, isClose } from "./ui/score";
 import { Empty } from "./ui/page-title";
 import { ReasonChips } from "./reason-chips";
+import { BulkDialog } from "./bulk-dialog";
+import { checkedLabel, setMany, toggleId } from "@/lib/selection";
 import { bulkDecision, useRecoDecision } from "./reco-actions";
 import { useFeedback } from "./ui/feedback";
 import { refreshBadges } from "./nav";
-import { rejectLabel, rejectLabelInline } from "@/lib/types";
+import { BULK_REASON, rejectLabel, rejectLabelInline } from "@/lib/types";
 import { PRE_FILTERS } from "@/lib/quick-score";
 import { fmtDate } from "@/lib/format";
 import { WHEN_HELP, recoWhen, whenLabel } from "@/lib/posted";
@@ -49,6 +51,9 @@ export function RecoList({ recos, rest = NO_REST, rules, decided, reasons }: { r
   const [items, setItems] = useState(recos);
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [diag, setDiag] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set()); // offres cochées (tri en lot)
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const router = useRouter();
 
   const patch = useCallback((id: string, p: Partial<Reco>) => setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...p } : x))), []);
@@ -62,6 +67,11 @@ export function RecoList({ recos, rest = NO_REST, rules, decided, reasons }: { r
   const base = inTab.filter((r) => (!source || r.source === source) && matchesText(r) && (tab !== "todo" || !fitOnly || !r.senior));
   const shown = base.filter((r) => tab !== "todo" || r.score >= minScore);
   const list = tab === "todo" ? sortRecos(shown, sort) : shown.sort((a, b) => (b.received_at ?? "").localeCompare(a.received_at ?? ""));
+  /** Cases à cocher : À trier, Écartées et Masquées (une offre acceptée vit dans Offres & CV, qui a sa propre suppression en masse). */
+  const selectable = tab !== "accepted";
+  /** Seules les offres cochées ET affichées comptent : une offre cochée puis masquée par un filtre n'est jamais touchée. */
+  const chosen = selectable ? list.filter((r) => picked.has(r.id)) : [];
+  const indent = (r: Reco) => (r.ai || isClose(r.score) ? (selectable ? "md:pl-[8.4rem]" : "md:pl-[6.5rem]") : selectable ? "md:pl-[1.9rem]" : "");
   /** Offres à trier affichées dont on peut vérifier le lien (jamais analysées, avec une adresse) : « Vérifier les annonces ». */
   const checkList = tab === "todo" ? checkCandidates(list) : [];
   const hiddenSenior = inTab.filter((r) => r.senior).length;
@@ -127,6 +137,51 @@ export function RecoList({ recos, rest = NO_REST, rules, decided, reasons }: { r
     });
   }
 
+  /** Les identifiants traités par un tri en lot : l'écran ne change que ceux-là, même si une requête a échoué au milieu. */
+  const applyDone = (done: string[], p: (x: Reco) => Partial<Reco>) => {
+    const set = new Set(done);
+    setItems((xs) => xs.map((x) => (set.has(x.id) ? { ...x, ...p(x) } : x)));
+    setPicked((s) => { const next = new Set(s); for (const id of done) next.delete(id); return next; });
+  };
+  const backTo = (x: Reco): Partial<Reco> => ({ status: x.offer_id ? "analyzed" : "new", reject_reason: null });
+
+  /** « Écarter la sélection » : toutes les offres cochées passent dans Écartées, avec la raison choisie (sinon la raison neutre « en lot »). Annulable. */
+  async function rejectChosen(reason?: string) {
+    const ids = chosen.map((r) => r.id);
+    if (!ids.length) return;
+    const why = reason ?? BULK_REASON;
+    setBulkBusy(true);
+    const res = await bulkDecision(ids, "reject", why);
+    setBulkBusy(false);
+    setBulkOpen(false);
+    if (res.done.length) { applyDone(res.done, () => ({ status: "rejected", reject_reason: why })); refreshBadges(); }
+    if (!res.ok) return toast(`${res.done.length ? `${res.done.length} offre${res.done.length > 1 ? "s" : ""} écartée${res.done.length > 1 ? "s" : ""}, pas les autres : ` : ""}${res.error}`, { tone: "err" });
+    const n = res.done.length;
+    toast(`${n} offre${n > 1 ? "s" : ""} écartée${n > 1 ? "s" : ""}${reason ? ` (${rejectLabelInline(reason)})` : ""}`, {
+      action: { label: "Annuler", run: async () => {
+        const u = await bulkDecision(res.done, "restore");
+        if (u.done.length) { setItems((xs) => xs.map((x) => (u.done.includes(x.id) ? { ...x, ...backTo(x) } : x))); refreshBadges(); }
+        if (!u.ok) toast(u.error, { tone: "err" });
+      } },
+    });
+  }
+
+  /** « Remettre à trier » (Écartées) et « Garder dans ma liste » (Masquées), pour toute la sélection. */
+  async function moveChosen(decision: "restore" | "keep") {
+    const ids = chosen.map((r) => r.id);
+    if (!ids.length) return;
+    setBulkBusy(true);
+    const res = await bulkDecision(ids, decision);
+    setBulkBusy(false);
+    if (res.done.length) {
+      applyDone(res.done, decision === "keep" ? () => ({ status: "new", reject_reason: "garde" }) : backTo);
+      refreshBadges();
+    }
+    const n = res.done.length;
+    if (!res.ok) return toast(`${n ? `${n} offre${n > 1 ? "s" : ""} déplacée${n > 1 ? "s" : ""}, pas les autres : ` : ""}${res.error}`, { tone: "err" });
+    toast(decision === "keep" ? `${n} offre${n > 1 ? "s remises" : " remise"} dans ta liste à trier.` : `${n} offre${n > 1 ? "s remises" : " remise"} à trier.`, { tone: "info" });
+  }
+
   return (
     <>
       <div className="mb-5 flex flex-wrap items-center gap-3">
@@ -134,7 +189,7 @@ export function RecoList({ recos, rest = NO_REST, rules, decided, reasons }: { r
           {TABS.map((x) => {
             const n = items.filter((r) => x.match(r.status) && (x.id !== "todo" || !fitOnly || !r.senior)).length + older(x.id); // même chiffre que le menu et Tri rapide : sans les offres masquées, anciennes comprises
             return (
-              <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setTab(x.id)}
+              <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => { setTab(x.id); setPicked(new Set()); }}
                 className={`rounded-full px-1 py-1.5 text-sm transition-colors sm:px-4 ${tab === x.id ? "bg-ink font-semibold text-paper" : "text-muted hover:text-ink"}`}>
                 {x.label} <span className={`block sm:ml-0.5 sm:inline ${tab === x.id ? "opacity-70" : ""}`}>{n}</span>
               </button>
@@ -207,6 +262,13 @@ export function RecoList({ recos, rest = NO_REST, rules, decided, reasons }: { r
           <span>Ces offres ne correspondent pas à ce que tu as demandé (stages et alternances si tu n'as pas coché ces contrats, métiers éloignés de tes postes visés), ou sont restées plus de 3 semaines sans décision. Rien n'est supprimé : « Garder dans ma liste » les remet à trier, et elles ne sont plus jamais rangées.</span>
         </p>
       )}
+      {selectable && list.length > 0 && (
+        <p className="mb-3 text-sm text-muted" role="status" aria-live="polite">
+          {list.length} offre{list.length > 1 ? "s" : ""} affichée{list.length > 1 ? "s" : ""}.{" "}
+          {chosen.length < list.length && <button type="button" className="link hit font-semibold" onClick={() => setPicked((s) => setMany(s, list.map((r) => r.id), true))}>Tout cocher ({list.length})</button>}
+          {chosen.length > 0 && <>{chosen.length < list.length ? " · " : ""}<button type="button" className="link hit font-semibold" onClick={() => setPicked((s) => setMany(s, list.map((r) => r.id), false))}>Tout décocher</button></>}
+        </p>
+      )}
       {!list.length ? (
         <Empty icon={<Sparkles />}>
           {tab === "todo"
@@ -218,6 +280,12 @@ export function RecoList({ recos, rest = NO_REST, rules, decided, reasons }: { r
           {list.map((r) => (
             <li key={r.id} className="px-4 py-4 2xl:rounded-2xl 2xl:border 2xl:border-line 2xl:bg-surface">
               <div className="flex items-start gap-3.5">
+                {selectable && (
+                  <input
+                    type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-marigold)]" checked={picked.has(r.id)}
+                    onChange={() => setPicked((s) => toggleId(s, r.id))} aria-label={`Cocher : ${r.title ?? "offre"}`}
+                  />
+                )}
                 {(r.ai || isClose(r.score)) && (
                   <div className="w-[5.6rem] shrink-0 pt-0.5 text-center">
                     <ScorePill value={r.score} estimate={!r.ai} />
@@ -242,7 +310,7 @@ export function RecoList({ recos, rest = NO_REST, rules, decided, reasons }: { r
                 </div>
               </div>
 
-              <div className={`mt-3 flex flex-wrap gap-2 ${r.ai || isClose(r.score) ? "md:pl-[6.5rem]" : ""}`}>
+              <div className={`mt-3 flex flex-wrap gap-2 ${indent(r)}`}>
                 {tab === "todo" && (
                   <>
                     <button className="btn btn-sm border-ink" disabled={busy === r.id} onClick={() => act(r, "accept")}><Check size={16} className="text-good" /> Je candidate</button>
@@ -263,7 +331,7 @@ export function RecoList({ recos, rest = NO_REST, rules, decided, reasons }: { r
               </div>
 
               {rejecting === r.id && (
-                <div className={`rise mt-3 ${r.ai || isClose(r.score) ? "md:pl-[6.5rem]" : ""}`}>
+                <div className={`rise mt-3 ${indent(r)}`}>
                   <p className="mb-1.5 text-sm text-muted">Pourquoi ? L'app s'en sert pour mieux trier les prochaines.</p>
                   <ReasonChips disabled={busy === r.id} onPick={(reason) => act(r, "reject", reason)} />
                 </div>
@@ -272,6 +340,29 @@ export function RecoList({ recos, rest = NO_REST, rules, decided, reasons }: { r
           ))}
         </ul>
       )}
+
+      {chosen.length > 0 && (
+        <div
+          className="no-print sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface p-3 shadow-lift md:bottom-4"
+          role="region" aria-label="Offres cochées"
+        >
+          <p className="min-w-0 flex-1 basis-32 text-sm font-semibold">{checkedLabel(chosen.length)}</p>
+          {tab === "todo" && <button type="button" className="btn btn-primary btn-sm" disabled={bulkBusy} onClick={() => setBulkOpen(true)}><X size={15} aria-hidden /> Écarter la sélection</button>}
+          {tab === "rejected" && <button type="button" className="btn btn-sm" disabled={bulkBusy} onClick={() => void moveChosen("restore")}><Undo2 size={15} aria-hidden /> Remettre à trier</button>}
+          {tab === "hidden" && <button type="button" className="btn btn-sm" disabled={bulkBusy} onClick={() => void moveChosen("keep")}><RotateCcw size={15} aria-hidden /> Garder dans ma liste</button>}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicked(new Set())} aria-label="Tout décocher" disabled={bulkBusy}><X size={15} aria-hidden /> Décocher</button>
+        </div>
+      )}
+      <BulkDialog
+        open={bulkOpen && chosen.length > 0}
+        title={`Écarter ${chosen.length} offre${chosen.length > 1 ? "s" : ""} ?`}
+        confirmLabel="Écarter sans préciser"
+        busy={bulkBusy}
+        onConfirm={(reason) => void rejectChosen(reason)}
+        onClose={() => setBulkOpen(false)}
+      >
+        Elles passent dans l'onglet Écartées : rien n'est supprimé, tu pourras les remettre à trier, et « Annuler » reste proposé juste après. Sans raison, elles ne servent pas à apprendre tes goûts.
+      </BulkDialog>
 
       <details className="mt-8 rounded-2xl border border-line p-4">
         <summary className="cursor-pointer font-semibold">Ce que l'app a appris de tes choix ({decided} offre{decided > 1 ? "s" : ""} triée{decided > 1 ? "s" : ""})</summary>

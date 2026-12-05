@@ -275,7 +275,9 @@ export const REJECT_REASONS = [
   { id: "autre", label: "Autre" },
 ] as const;
 /** Raisons qui ne disent rien de tes goûts (annonce retirée, déjà vue, tri en lot) : l'app n'en tire aucune règle. */
-export const NEUTRAL_REASONS: readonly string[] = ["score_bas", "expiree", "doublon", "ancienne", "fit_stage", "fit_alternance", "fit_metier", "garde"];
+/** Raison d'une sélection écartée en lot sans que la personne en ait choisi une (Recommandées › « Écarter la sélection ») : neutre, elle ne dit rien des goûts. */
+export const BULK_REASON = "en_lot";
+export const NEUTRAL_REASONS: readonly string[] = ["score_bas", "expiree", "doublon", "ancienne", "fit_stage", "fit_alternance", "fit_metier", "garde", BULK_REASON];
 
 /**
  * « Autre » peut s'accompagner d'un pourquoi libre, facultatif (ex. « offre entièrement en anglais »).
@@ -300,7 +302,7 @@ export function cleanReason(r?: string | null): string | null {
 export const rejectLabel = (id?: string | null) => {
   const note = reasonNote(id);
   if (note) return `Autre : ${note}`;
-  return id === "score_bas" ? "Score trop bas" : id === "fit_stage" ? "Stage" : id === "fit_alternance" ? "Alternance" : id === "fit_metier" ? "Métier éloigné" : REJECT_REASONS.find((r) => r.id === id)?.label ?? id ?? "";
+  return id === "score_bas" ? "Score trop bas" : id === BULK_REASON ? "Écartée en lot" : id === "fit_stage" ? "Stage" : id === "fit_alternance" ? "Alternance" : id === "fit_metier" ? "Métier éloigné" : REJECT_REASONS.find((r) => r.id === id)?.label ?? id ?? "";
 };
 /** Pour l'insérer dans une phrase : « trop senior », mais le pourquoi libre garde sa casse. */
 export const rejectLabelInline = (id?: string | null) => (reasonNote(id) ? rejectLabel(id) : rejectLabel(id).toLowerCase());
