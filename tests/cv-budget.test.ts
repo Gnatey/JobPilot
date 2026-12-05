@@ -47,7 +47,7 @@ const OFFER = "chef de projet it pilotage sirh power bi reporting agile";
   ok("estimation : erreur moyenne sous 1,5 %", rms < 0.015, `${(rms * 100).toFixed(2)} %`);
 
   // Modèles : même CV, hauteurs mesurées à 86 % avec photo
-  const byTemplate: Record<string, number> = { classique: 300.0, moderne: 307.3, esn: 355.0, compact: 270.6, timeline: 325.9, elegant: 298.3, bandeau: 308.3, colonnes: 298.4 };
+  const byTemplate: Record<string, number> = { classique: 300.0, moderne: 307.3, esn: 333.8, compact: 270.6, timeline: 325.9, elegant: 298.3, bandeau: 308.3, colonnes: 298.4 };
   const worstT = Math.max(...Object.entries(byTemplate).map(([t, mm]) => Math.abs(estimateHeightMm(base, { template: t, photo: true }) / mm - 1)));
   ok("estimation : les 8 modèles sont à moins de 3 % de la hauteur mesurée", worstT < 0.03, `pire écart ${(worstT * 100).toFixed(1)} %`);
   ok("estimation : tous les modèles ont un facteur", Object.keys(TEMPLATE_FACTOR).length === 8 && Object.keys(byTemplate).every((t) => t in TEMPLATE_FACTOR));

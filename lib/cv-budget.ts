@@ -28,9 +28,9 @@ export const FIT_SAFE_RATIO = 0.95;
 export const ESTIMATE_MARGIN = 0.97;
 export const PAGE_BUDGET_MM = PRINT_HEIGHT_MM * FIT_SAFE_RATIO * ESTIMATE_MARGIN;
 
-/** Hauteur d'un modèle par rapport au modèle Classique, pour le MÊME CV (mesure du banc : CV de 5 expériences, 5 décembre 2026). Un modèle inconnu vaut 1. */
+/** Hauteur d'un modèle par rapport au modèle Classique, pour le MÊME CV (mesure du banc : CV de 5 expériences, 5 décembre 2026 ; ESN remesuré le 6 décembre après le retrait de l'étiquette « Réalisations » : 1,183 avant). Un modèle inconnu vaut 1. */
 export const TEMPLATE_FACTOR: Record<string, number> = {
-  compact: 0.902, classique: 1, moderne: 1.024, esn: 1.183, timeline: 1.086, elegant: 0.994, bandeau: 1.028, colonnes: 0.995,
+  compact: 0.902, classique: 1, moderne: 1.024, esn: 1.114, timeline: 1.086, elegant: 0.994, bandeau: 1.028, colonnes: 0.995,
 };
 
 const Z = FIT_MIN_ZOOM;

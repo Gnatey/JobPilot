@@ -207,8 +207,7 @@ export function Esn({ cv, id, upd, photo }: Props) {
         <div key={i} className="mt-2 break-inside-avoid border-l-2 border-gray-300 pl-3">
           <p className="font-bold"><F v={x.company} on={xf(upd, i, "company")} /> : <F v={x.role} on={xf(upd, i, "role")} /></p>
           <p className="text-[8.8pt] text-gray-700"><F v={x.dates} on={xf(upd, i, "dates")} /><Loc x={x} i={i} upd={upd} /></p>
-          <p className="mt-1 font-semibold">Réalisations</p>
-          <Bullets cv={cv} upd={upd} i={i} className="list-disc pl-5" />
+          <Bullets cv={cv} upd={upd} i={i} className="mt-1 list-disc pl-5" />
         </div>
       ))}
       {cv.projects.length > 0 && <><H>Projets</H>{cv.projects.map((p, i) => <p key={i} className="mt-0.5"><strong><F v={p.name} on={pf(upd, i, "name")} /> :</strong> <F v={p.description} on={pf(upd, i, "description")} /><ProjLink link={p.link} /></p>)}</>}
