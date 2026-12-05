@@ -37,11 +37,11 @@ const ef = (upd: Upd, i: number, k: "degree" | "school" | "dates") => (s: string
 const pf = (upd: Upd, i: number, k: "name" | "description") => (s: string) => upd((c) => setProject(c, i, k, s));
 const sf = (upd: Upd, i: number, k: "label" | "items") => (s: string) => upd((c) => setSkill(c, i, k, s));
 
-/** Photo d'identité (cadre 3:4, 24 × 32 mm). Image décorative : texte alternatif vide, jamais citée dans le texte du CV, ignorée par un logiciel de tri. */
+/** Photo d'identité (cadre 3:4, 30 × 40 mm), à GAUCHE de l'en-tête. Image décorative : texte alternatif vide, jamais citée dans le texte du CV, ignorée par un logiciel de tri. */
 export function Photo({ src, className = "" }: { src?: string | null; className?: string }) {
   if (!src) return null;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt="" className={`h-[32mm] w-[24mm] shrink-0 rounded-[1mm] object-cover ${className}`} />;
+  return <img src={src} alt="" className={`h-[40mm] w-[30mm] shrink-0 rounded-[1mm] object-cover ${className}`} />;
 }
 
 /** Lieu d'un poste, précédé de son séparateur ; absent (ou vidé) : rien. */
@@ -102,15 +102,14 @@ export function Classique({ cv, id, upd, photo }: Props) {
   );
   return (
     <div className="font-[Georgia,'Times_New_Roman',serif] text-[10pt] leading-[1.38] text-black">
-      <div className="flex items-center gap-4">
-        {photo && <span aria-hidden className="w-[24mm] shrink-0" />}
+      <div className="flex items-center gap-5">
+        <Photo src={photo} />
         <div className="min-w-0 flex-1 text-center">
         <h1 className="text-[20pt] font-bold tracking-wide">{id.name}</h1>
         <E as="p" v={cv.headline} on={(s) => upd((c) => { c.headline = s; })} className="mt-0.5 text-[12pt]" />
         <Items items={contactItems(id)} className="mt-1.5 justify-center text-[9pt]" />
         <Items items={linkItems(id, 4, cv.links)} className="mt-0.5 justify-center text-[9pt]" />
         </div>
-        <Photo src={photo} />
       </div>
       <E as="p" v={cv.summary} on={(s) => upd((c) => { c.summary = s; })} className="mt-3.5" />
       <H>Expérience professionnelle</H>
@@ -141,14 +140,14 @@ export function Moderne({ cv, id, upd, photo }: Props) {
   );
   return (
     <div className="font-sans text-[9.6pt] leading-[1.45] text-[#1b2340]">
-      <div className="flex items-start justify-between gap-4 border-b-2 border-[#1b2340] pb-3">
+      <div className={`flex gap-5 border-b-2 border-[#1b2340] pb-3 ${photo ? "items-center" : "items-start"}`}>
+        <Photo src={photo} />
         <div className="min-w-0">
         <h1 className="font-display text-[24pt] font-extrabold leading-none tracking-tight">{id.name}</h1>
         <E as="p" v={cv.headline} on={(s) => upd((c) => { c.headline = s; })} className="mt-1.5 text-[12.5pt] font-semibold text-[#3a4570]" />
         <Items items={contactItems(id)} className="mt-2 text-[8.8pt] text-[#4a5270]" />
         <Items items={linkItems(id, 4, cv.links)} className="mt-0.5 text-[8.8pt] text-[#4a5270]" />
         </div>
-        <Photo src={photo} />
       </div>
       <E as="p" v={cv.summary} on={(s) => upd((c) => { c.summary = s; })} className="mt-3.5" />
       <H>Compétences</H>
@@ -183,13 +182,13 @@ export function Esn({ cv, id, upd, photo }: Props) {
   );
   return (
     <div className="font-sans text-[9.6pt] leading-[1.42] text-black">
-      <div className="flex items-end justify-between gap-4 border-b border-black pb-2">
+      <div className={`flex justify-between gap-4 border-b border-black pb-2 ${photo ? "items-center" : "items-end"}`}>
+        <Photo src={photo} />
         <div>
           <h1 className="text-[18pt] font-bold">{id.name}</h1>
           <E as="p" v={cv.headline} on={(s) => upd((c) => { c.headline = s; })} className="text-[12pt] font-semibold" />
         </div>
         <div className="ml-auto text-right text-[8.6pt]">{contactItems(id).map((c, k) => <p key={k}><A it={c} /></p>)}</div>
-        <Photo src={photo} />
       </div>
       <E as="p" v={cv.summary} on={(s) => upd((c) => { c.summary = s; })} className="mt-2" />
       <H>Compétences clés</H>
@@ -226,13 +225,13 @@ export function Compact({ cv, id, upd, photo }: Props) {
   const H = ({ children }: { children: React.ReactNode }) => <h2 className="mt-3 text-[10.5pt] font-bold underline underline-offset-2">{children}</h2>;
   return (
     <div className="font-[Arial,Helvetica,sans-serif] text-[9.6pt] leading-[1.35] text-black">
-      <div className="flex items-start justify-between gap-4">
+      <div className={`flex gap-5 ${photo ? "items-center" : "items-start"}`}>
+        <Photo src={photo} />
         <div className="min-w-0">
           <h1 className="text-[16pt] font-bold">{id.name}</h1>
           <E as="p" v={cv.headline} on={(s) => upd((c) => { c.headline = s; })} className="text-[11pt] font-bold" />
           <Inline items={[...contactItems(id), ...linkItems(id, 4, cv.links)]} sep=" | " />
         </div>
-        <Photo src={photo} />
       </div>
       <H>Profil</H>
       <E as="p" v={cv.summary} on={(s) => upd((c) => { c.summary = s; })} />
@@ -321,9 +320,9 @@ export function Timeline({ cv, id, upd, photo }: Props) {
   const dates = (v: string, on: (s: string) => void) => <F v={splitDates(v)} on={(s) => on(joinDates(s))} />;
   return (
     <div className="font-sans text-[9.5pt] leading-[1.42] text-[#1d2433]">
-      <div className="grid grid-cols-[25mm_1fr] gap-x-3">
-        <div className="pt-0.5"><Photo src={photo} className="ml-auto" /></div>
-        <div className="pl-3.5">
+      <div className={photo ? "flex items-center gap-4" : "grid grid-cols-[25mm_1fr] gap-x-3"}>
+        {photo ? <Photo src={photo} /> : <div />}
+        <div className={photo ? "min-w-0" : "pl-3.5"}>
           <h1 className="font-display text-[23pt] font-extrabold leading-none text-[#1f3a5f]">{id.name}</h1>
           <E as="p" v={cv.headline} on={(s) => upd((c) => { c.headline = s; })} className="mt-1 text-[12pt] font-semibold text-[#4a5a78]" />
           <Items items={contactItems(id)} className="mt-2 text-[8.8pt] text-[#4a5270]" />
@@ -355,15 +354,14 @@ export function Elegant({ cv, id, upd, photo }: Props) {
   );
   return (
     <div className="font-[Georgia,'Times_New_Roman',serif] text-[10pt] leading-[1.42] text-[#22201a]">
-      <div className="flex items-center gap-4">
-        {photo && <span aria-hidden className="w-[24mm] shrink-0" />}
+      <div className="flex items-center gap-5">
+        <Photo src={photo} />
         <div className="min-w-0 flex-1 text-center">
         <h1 className="text-[24pt] font-normal tracking-[0.06em] [font-variant:small-caps]">{id.name}</h1>
         <E as="p" v={cv.headline} on={(s) => upd((c) => { c.headline = s; })} className="mt-0.5 text-[12pt] italic text-[#5d4a1c]" />
         <Items items={contactItems(id)} className="mt-2 justify-center text-[8.8pt] text-[#4b4638]" />
         <Items items={linkItems(id, 4, cv.links)} className="mt-0.5 justify-center text-[8.8pt] text-[#4b4638]" />
         </div>
-        <Photo src={photo} />
       </div>
       <E as="p" v={cv.summary} on={(s) => upd((c) => { c.summary = s; })} className="mt-3 text-center italic" />
       <H>Expérience</H>

@@ -77,7 +77,7 @@ export function PhotoFrame() {
       if (!r.ok) throw new Error(j.error ?? "Ta photo n'a pas pu être enregistrée.");
       known = data;
       setPhoto(data);
-      toast("Photo enregistrée. Elle n'est sur aucun CV tant que tu ne l'y ajoutes pas.");
+      toast("Photo enregistrée.");
     } catch (e) {
       toast(e instanceof Error ? e.message : "Ta photo n'a pas pu être enregistrée.", { tone: "err" });
     } finally {
@@ -93,7 +93,7 @@ export function PhotoFrame() {
       if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "Ta photo n'a pas pu être retirée.");
       known = null;
       setPhoto(null);
-      toast("Photo retirée. Les CV qui l'affichaient n'en ont plus.");
+      toast("Photo retirée.");
     } catch (e) {
       toast(e instanceof Error ? e.message : "Ta photo n'a pas pu être retirée.", { tone: "err" });
     } finally {
@@ -101,28 +101,37 @@ export function PhotoFrame() {
     }
   }
 
+  /** Un clic sur le cadre ajoute ou change la photo. Base pas à jour : on le dit tout de suite, sans faire choisir un fichier pour rien. */
+  function pick() {
+    if (busy || loading) return;
+    if (missing) {
+      toast("Pour enregistrer une photo, la base doit d'abord être mise à jour (Administration › Installation).", { tone: "err" });
+      return;
+    }
+    input.current?.click();
+  }
+
   return (
-    <div className="flex items-start gap-4 rounded-xl border border-line p-3" aria-busy={busy || loading}>
-      <div className="grid h-32 w-24 shrink-0 place-items-center overflow-hidden rounded-md border border-dashed border-line bg-paper text-muted">
-        {photo
-          // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={photo} alt="Ta photo, telle qu'elle apparaîtra sur un CV" className="h-full w-full object-cover" />
-          : loading ? <Loader2 size={20} className="animate-spin" aria-label="Chargement" /> : <UserRound size={34} aria-hidden />}
-      </div>
-      <div className="min-w-0">
-        <p className="font-semibold">Photo <span className="font-normal text-muted">(facultative)</span></p>
-        <p className="mt-1 text-sm text-muted">
-          Elle reste dans ton compte, n'est jamais envoyée à une IA et n'apparaît sur un CV que si tu l'y ajoutes (case « Photo » à côté du CV, éteinte par défaut).
-          Elle est recadrée en portrait 3:4, plutôt vers le haut : choisis une photo où ton visage est bien visible.
-        </p>
-        {missing && <p className="mt-2 text-sm text-bad" role="alert">Pour enregistrer une photo, la base doit d'abord être mise à jour (Administration › Installation).</p>}
-        <div className="mt-3 flex flex-wrap gap-2">
-          <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-label="Choisir une photo" onChange={(e) => choose(e.target.files?.[0])} />
-          <button type="button" className="btn btn-sm" disabled={busy || loading} onClick={() => input.current?.click()}>
-            {busy ? <Loader2 size={15} className="animate-spin" /> : <Camera size={15} />} {photo ? "Changer la photo" : "Ajouter une photo"}
+    <div aria-busy={busy || loading}>
+      <p className="font-semibold">Photo</p>
+      <div className="relative mt-2 h-32 w-24">
+        <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" tabIndex={-1} aria-hidden onChange={(e) => choose(e.target.files?.[0])} />
+        <button type="button" onClick={pick} disabled={busy || loading} aria-label={photo ? "Changer la photo" : "Ajouter une photo"}
+          className={`relative grid h-full w-full place-items-center overflow-hidden rounded-md border bg-paper text-muted transition-colors hover:border-ink ${photo ? "border-line" : "border-dashed border-line"}`}>
+          {photo
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={photo} alt="" className="h-full w-full object-cover" />
+            : loading ? <Loader2 size={20} className="animate-spin" aria-hidden /> : <UserRound size={34} aria-hidden />}
+          {busy
+            ? <span aria-hidden className="absolute inset-0 grid place-items-center bg-surface/70 text-ink"><Loader2 size={22} className="animate-spin" /></span>
+            : !loading && <span aria-hidden className="absolute bottom-1.5 right-1.5 grid h-7 w-7 place-items-center rounded-full border border-line bg-surface text-ink shadow-sm"><Camera size={14} /></span>}
+        </button>
+        {photo && !busy && (
+          <button type="button" onClick={remove} aria-label="Retirer la photo"
+            className="hit absolute -right-2 -top-2 grid h-7 w-7 place-items-center rounded-full border border-line bg-surface text-muted shadow-sm transition-colors hover:text-bad">
+            <Trash2 size={14} aria-hidden />
           </button>
-          {photo && <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={remove}><Trash2 size={15} /> Retirer</button>}
-        </div>
+        )}
       </div>
     </div>
   );

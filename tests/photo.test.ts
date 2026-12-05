@@ -74,6 +74,14 @@ const tpl = read("components/cv-templates.tsx");
 const names = ["Classique", "Moderne", "Esn", "Compact", "Colonnes", "Timeline", "Elegant", "Bandeau"];
 ok("modèles : les 8 reçoivent la photo en propriété", names.every((n) => new RegExp(`export function ${n}\\(\\{ cv, id, upd, photo \\}: Props\\)`).test(tpl)));
 ok("modèles : chacun place la photo (un emplacement par modèle)", (tpl.match(/<Photo src=\{photo\}/g) ?? []).length === names.length, `${(tpl.match(/<Photo src=\{photo\}/g) ?? []).length} emplacements`);
+const body = (n: string) => { const a = tpl.indexOf(`export function ${n}(`); const b = tpl.indexOf("\nexport function ", a + 10); return tpl.slice(a, b < 0 ? undefined : b); };
+const photoAt = (n: string) => body(n).indexOf("<Photo src={photo}");
+ok("modèles : la photo fait 30 × 40 mm (cadre 3:4), plus aucun espace réservé de 24 mm", /export function Photo\([^)]*\)[^]*?h-\[40mm\] w-\[30mm\]/.test(tpl) && !/24mm|32mm/.test(tpl));
+ok("modèles : en-tête en ligne (Classique, Moderne, ESN, Compact, Chronologique, Élégant, Bandeau) : la photo vient AVANT le nom, donc à gauche",
+  ["Classique", "Moderne", "Esn", "Compact", "Timeline", "Elegant", "Bandeau"].every((n) => photoAt(n) > 0 && photoAt(n) < body(n).indexOf("{id.name}")));
+ok("modèles : Colonnes garde la photo en haut de la colonne de gauche (avant le contenu de droite)", photoAt("Colonnes") > body("Colonnes").indexOf("<aside") && photoAt("Colonnes") < body("Colonnes").indexOf("<H>Profil</H>"));
+ok("modèles : le texte de l'en-tête reste centré dans la place qui reste (Classique, Élégant) et ne s'écrase pas contre la photo (`gap` dans l'en-tête)", ["Classique", "Elegant"].every((n) => /flex items-center gap-5[^]*?<Photo src=\{photo\} \/>[^]*?min-w-0 flex-1 text-center/.test(body(n))));
+ok("modèles : sans photo, les en-têtes gardent leur alignement d'avant (Moderne et Compact en haut, ESN en bas, Chronologique en grille de marge)", /photo \? "items-center" : "items-start"/.test(body("Moderne")) && /photo \? "items-center" : "items-start"/.test(body("Compact")) && /photo \? "items-center" : "items-end"/.test(body("Esn")) && /photo \? "flex items-center gap-4" : "grid grid-cols-\[25mm_1fr\] gap-x-3"/.test(body("Timeline")));
 ok("modèles : la photo est décorative (texte alternatif vide, jamais le nom) et ne s'affiche que si elle existe", /export function Photo\([^)]*\)[^]*?if \(!src\) return null;[^]*?alt=""/.test(tpl));
 ok("modèles : la photo n'est jamais lue ailleurs que dans les props (aucun accès au profil ni à la base dans les modèles)", !/profile_photos|supabase|fetch\(/.test(tpl));
 
@@ -83,8 +91,9 @@ ok("écran : la case Photo est montrée pour un CV seulement et allume / éteint
 ok("écran : la feuille reçoit la photo choisie (null si case éteinte)", /<Tpl cv=\{content as CvDoc\} id=\{identity\} upd=\{updCv\} photo=\{shownPhoto\}/.test(view));
 ok("écran : la mesure de la page refait son calcul quand la photo apparaît ou disparaît", /watch=\{`\$\{template\}\|\$\{shownPhoto \? 1 : 0\}\|/.test(view));
 ok("écran : à droite de la feuille à partir de 1380 px (menu de 240 px compris), au-dessus sinon, jamais à l'impression", /min-\[1380px\]:order-last/.test(toggle) && /no-print/.test(toggle) && /min-\[1380px\]:w-\[210mm\]/.test(view));
-ok("écran : la case est un vrai interrupteur lisible par un lecteur d'écran", /role="switch"/.test(toggle) && /aria-checked=\{on\}/.test(toggle) && /aria-labelledby/.test(toggle));
-ok("écran : sans photo au profil, la case renvoie vers Profil au lieu de s'allumer", /Aucune photo dans ton profil/.test(toggle) && /href="\/profil"/.test(toggle));
+ok("écran : la case est un vrai interrupteur lisible par un lecteur d'écran (son nom est un aria-label, pas un texte affiché)", /role="switch"/.test(toggle) && /aria-checked=\{on\}/.test(toggle) && /aria-label="Photo sur ce CV"/.test(toggle));
+ok("écran : la case n'a aucun texte à lire : un titre, la vignette et l'interrupteur (ni phrase d'aide, ni libellé sous l'interrupteur)", !/<p[ >]/.test(toggle) && !/<span>[^<{]{6,}<\/span>/.test(toggle) && !/Facultative|Canada|ATS|Photo sur ce CV<|Pas de photo sur ce CV/.test(toggle.replace(/aria-label="[^"]*"/g, "")));
+ok("écran : sans photo au profil, la case montre un cadre vide qui renvoie vers Profil au lieu de s'allumer", /<Link href="\/profil" aria-label="Ajouter une photo dans ton profil"/.test(toggle) && !/Aucune photo dans ton profil\. /.test(toggle));
 ok("page du CV : la photo n'est lue que pour un CV", /doc\.kind === "cv" \? \(await loadPhoto\(supabase\)\)\.photo : null/.test(page));
 
 /* ---------- Route : connexion, limite, rien d'IA ---------- */
@@ -123,5 +132,10 @@ ok("export : la photo fait partie des données téléchargeables, triée par use
 ok("profil : le cadre photo est dans la section Identité", /<div className="sm:col-span-2"><PhotoFrame \/><\/div>/.test(read("app/profil/page.tsx")));
 const frame = read("components/photo-frame.tsx");
 ok("cadre photo : l'image est réduite en JPEG 300 × 400 dans le navigateur avant l'envoi, et le fichier d'origine n'est jamais envoyé", /canvas\.toDataURL\("image\/jpeg"/.test(frame) && /cropBox\(w, h\)/.test(frame) && /JSON\.stringify\(\{ photo: data \}\)/.test(frame) && !/FormData|body: file/.test(frame));
+
+ok("cadre photo (Profil) : un clic sur le cadre ajoute ou change la photo (le cadre est le bouton), sans bouton « Ajouter une photo » à côté", /<button type="button" onClick=\{pick\}/.test(frame) && /input\.current\?\.click\(\)/.test(frame) && !/btn btn-sm/.test(frame) && /aria-label=\{photo \? "Changer la photo" : "Ajouter une photo"\}/.test(frame));
+ok("cadre photo (Profil) : plus aucun texte explicatif (ni « facultative », ni description, ni message permanent) ; seul le titre « Photo » reste", !/facultative|Elle reste dans ton compte|recadrée en portrait|role="alert"/.test(frame) && (frame.match(/<p[ >]/g) ?? []).length === 1 && /<p className="font-semibold">Photo<\/p>/.test(frame));
+ok("cadre photo (Profil) : retirer = une petite icône dans le coin du cadre (nom lu par les lecteurs d'écran)", /aria-label="Retirer la photo"/.test(frame) && /<Trash2 size=\{14\} aria-hidden \/>/.test(frame));
+ok("cadre photo (Profil) : base pas à jour → le message est une notification au clic, avant de faire choisir un fichier", /if \(missing\) \{\s*toast\("Pour enregistrer une photo, la base doit d'abord être mise à jour[^"]*", \{ tone: "err" \}\);\s*return;/.test(frame));
 
 done();

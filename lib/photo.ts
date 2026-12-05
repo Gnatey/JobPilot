@@ -9,7 +9,7 @@
  */
 import type { CvDoc } from "./types";
 
-/** Cadre 3:4 (comme une photo d'identité), en pixels : 300 × 400 donne plus de 300 points par pouce à 24 × 32 mm. */
+/** Cadre 3:4 (comme une photo d'identité), en pixels : 300 × 400 donne environ 250 points par pouce à 30 × 40 mm (taille sur le CV). */
 export const PHOTO_W = 300;
 export const PHOTO_H = 400;
 /** Taille maximale de la photo rangée (adresse `data:` en base 64). Une photo de 300 × 400 en JPEG pèse environ 60 000 signes ; le reste est une marge. */
