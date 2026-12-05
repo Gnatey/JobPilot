@@ -12,6 +12,12 @@ import type { Experience, Profile } from "./types";
  * Sur un CV, l'intitulé s'écrit « base – précision » ; l'IA choisit la précision dans la liste selon l'offre, la base ne change jamais.
  * Sans `role_base` ni précision, l'expérience garde son intitulé unique, mot pour mot (comportement d'avant).
  *
+ * **Intitulé ADAPTÉ à l'offre (5 décembre 2026, Juliana : « réécris role_base et role_precisions… afin qu'ils correspondent à l'offre mais ne diffèrent pas des missions »)** :
+ * pour une expérience qui a un `role_base`, l'IA peut aussi écrire un intitulé HORS liste, base comprise, à condition que `groundedRole` l'accepte : chaque mot est appuyé
+ * par ce que le profil dit de CE poste (ses intitulés autorisés, son secteur, ses réalisations et leurs étiquettes), aucun mot de niveau (senior, responsable, chef,
+ * manager, directeur, lead, expert…) que ses intitulés autorisés n'ont pas déjà, 10 mots et 90 signes au plus. Sinon l'intitulé du profil est remis et signalé, comme avant.
+ * C'est le CODE qui tient « ne diffère pas des missions » (un pourcentage de précision n'a aucun sens pour une IA).
+ *
  * Logique pure, sans IA ni réseau (`tests/cv-roles.test.ts`). `enforceFacts` (lib/cv-facts.ts) s'en sert pour remettre tout titre qui n'est pas autorisé.
  */
 
@@ -22,6 +28,7 @@ const MAX_PRECISIONS = 12;
 const MAX_LEN = 90;
 
 type RoleFields = Pick<Experience, "role" | "role_base" | "role_precisions" | "role_officiel">;
+type GroundFields = RoleFields & Partial<Pick<Experience, "sector" | "type" | "achievements">>;
 
 const clean = (s: unknown): string => (typeof s === "string" ? s.trim().replace(/\s+/g, " ") : "");
 
@@ -94,17 +101,65 @@ export function bestRole(p: RoleFields, offerStems: ReadonlySet<string>): string
 }
 
 /**
- * Le bloc de consigne ajouté au prompt du CV : pour chaque expérience qui a un choix, la liste des intitulés permis.
- * Vide quand aucune expérience n'en a (le prompt reste alors exactement celui d'avant).
+ * Le bloc de consigne ajouté au prompt du CV : pour chaque expérience qui a une `role_base`, ses intitulés autorisés et la liberté d'adapter l'intitulé à l'offre
+ * (à condition de rester fidèle aux missions : `groundedRole` le vérifie ensuite). Vide quand aucune expérience n'a de base (le prompt reste alors exactement celui d'avant).
  */
 export function roleChoicesPrompt(profile: Pick<Profile, "experiences">): string {
   const lines = (profile.experiences ?? [])
-    .filter((p) => p?.company?.trim() && hasRoleChoice(p))
+    .filter((p) => p?.company?.trim() && baseOf(p))
     .map((p) => {
       const choices = roleChoices(p);
       const period = [p.start, p.end].filter(Boolean).join(" - ");
-      return `- ${p.company.trim()}${period ? ` (${period})` : ""} : ${choices.map((c) => `« ${c} »`).join(" / ")} ; par défaut ${`« ${choices[0]} »`}`;
+      const listed = choices.length > 1 ? ` ; intitulés listés : ${choices.map((c) => `« ${c} »`).join(" / ")}` : "";
+      return `- ${p.company.trim()}${period ? ` (${period})` : ""} : par défaut « ${choices[0]} » ; base « ${baseOf(p)} »${listed}`;
     });
   if (!lines.length) return "";
-  return `TITRES À PRÉCISION VARIABLE, exception à la règle « intitulés de poste mot pour mot » (ces expériences seulement) : pour chacune, écris le champ role avec l'UN des intitulés listés, mot pour mot, jamais un autre. La base (avant le tiret) ne change JAMAIS : ne la remplace pas par un autre titre (Cheffe de projet, Product Owner, Data Analyst…). Choisis la précision qui sert le mieux l'offre ET que les puces gardées pour ce poste montrent vraiment : une précision qui annoncerait ce que les puces ne disent pas est interdite. Dans le doute, prends l'intitulé par défaut.\n${lines.join("\n")}`;
+  return `INTITULÉS ADAPTÉS À L'OFFRE, exception à la règle « intitulés de poste mot pour mot » (ces expériences seulement) : pour chacune, écris le champ role avec l'intitulé qui reprend le mieux le vocabulaire de l'offre, base comprise. Conditions : (1) chaque mot de l'intitulé est appuyé par les réalisations de CE poste dans le profil (l'outil, le domaine ou le métier y est écrit) ; (2) les puces que tu gardes pour ce poste montrent ce que l'intitulé annonce, il ne diffère jamais des missions ; (3) tu ne montes jamais d'un niveau (senior, confirmé, expert, lead, responsable, chef, manager, directeur) sauf si un intitulé du poste, listé ci-dessous, le dit déjà ; (4) 10 mots et 90 signes au plus, pas de liste de mots-clés. Les intitulés listés sont toujours permis tels quels et servent de point de départ. Un intitulé qui ne respecte pas ces conditions sera remis à celui du profil. Dans le doute, prends l'intitulé par défaut.\n${lines.join("\n")}`;
+}
+
+/* ---------- Intitulé adapté à l'offre : accepté seulement s'il reste fidèle aux missions du poste ---------- */
+
+/** Petits mots qui ne portent aucun sens (articles, liaisons) : jamais vérifiés. */
+const SHORT_STOP = new Set(["de", "du", "des", "la", "le", "les", "un", "une", "et", "en", "au", "aux", "ou", "par", "sur", "pour", "of", "the", "and", "for", "to", "in", "a", "l", "d"]);
+/** Mots de NIVEAU : monter d'un cran sur un CV est le piège d'un intitulé « adapté ». Permis seulement si un intitulé autorisé du poste le dit déjà. */
+const LEVEL = /^(senior|confirme|confirmee|expert|experte|lead|principal|principale|responsable|directeur|directrice|director|head|manager|chef|cheffe)s?$/;
+const MAX_WORDS = 10;
+const wordsOf = (s: string) => normText(s).split(" ").filter(Boolean);
+
+/** Les intitulés que la personne a AUTORISÉS pour ce poste : le défaut, la base, « base – précision ». L'intitulé officiel n'en fait pas partie (c'est une mémoire, pas un choix de CV). */
+const authorizedTitles = (p: RoleFields): string[] => [clean(p.role), baseOf(p), ...precisionsOf(p)].filter(Boolean);
+
+/** Ce que le profil dit de CE poste : ses intitulés autorisés, son secteur, son type de contrat, ses réalisations et leurs étiquettes. */
+function evidenceOf(p: GroundFields): string {
+  const ach = Array.isArray(p.achievements) ? p.achievements : [];
+  return [...authorizedTitles(p), clean(p.sector), clean(p.type), ...ach.flatMap((a) => [clean(a?.text), ...(Array.isArray(a?.tags) ? a.tags.map(clean) : [])])].filter(Boolean).join(" ");
+}
+
+/**
+ * L'intitulé adapté `written`, mis au séparateur du profil, s'il reste fidèle aux missions de ce poste ; sinon null.
+ * Réservé aux expériences qui ont un `role_base` (la personne a ouvert ce choix) : sans base, l'intitulé reste mot pour mot.
+ *  - chaque mot de 4 lettres ou plus doit avoir ses 4 premières lettres dans ce que le profil dit du poste (« recette » pour « recettes ») ;
+ *  - chaque sigle de 2 ou 3 lettres (BI, SI, RH, ERP, SQL, SAP…) doit être écrit tel quel dans ce que le profil dit du poste ;
+ *  - aucun mot de niveau que les intitulés autorisés du poste n'ont déjà (« Assistante cheffe » au contrat ne donne pas droit à « Cheffe de projet » : l'intitulé officiel ne compte pas) ;
+ *  - 10 mots et 90 signes au plus (pas de bourrage de mots-clés).
+ */
+export function groundedRole(p: GroundFields, written: string): string | null {
+  if (!baseOf(p)) return null;
+  const title = clean(written).replace(/\s[-–—]\s/g, ROLE_SEP);
+  if (!title || title.length > MAX_LEN) return null;
+  const evidence = evidenceOf(p);
+  const stems = stemsOf(evidence);
+  const known = new Set(wordsOf(evidence));
+  const levelOk = new Set(wordsOf(authorizedTitles(p).join(" ")).filter((w) => LEVEL.test(w)).map((w) => w.slice(0, 4)));
+  let counted = 0;
+  for (const w of wordsOf(title)) {
+    if (w.length < 2 || SHORT_STOP.has(w)) continue;
+    if (LEVEL.test(w) && !levelOk.has(w.slice(0, 4))) return null;
+    if (w.length >= 4) {
+      if (stemsOf(w).size === 0) continue; // mot vide (dans, pour, avec…)
+      if (!stems.has(w.slice(0, 4))) return null;
+    } else if (!known.has(w)) return null;
+    counted++;
+  }
+  return counted > 0 && counted <= MAX_WORDS ? title : null;
 }

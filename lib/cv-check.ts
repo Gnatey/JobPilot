@@ -52,6 +52,7 @@ export function checkCv(content: unknown, profile: Profile, offerTitle?: string 
   const claims = checkSummary(cv.summary, profile);
   if (claims.school.length) read(`Résumé : ${claims.school.map(q).join(", ")} ne figure${claims.school.length > 1 ? "nt" : ""} dans aucune de tes expériences (formation, projet ou compétences seulement)`);
   if (claims.absent.length) read(`Résumé : ${claims.absent.map(q).join(", ")} ne figure${claims.absent.length > 1 ? "nt" : ""} pas dans ton profil`);
+  for (const a of facts.adaptedRoles) read(`${a.company} : intitulé adapté à l'offre ${q(a.role)}${a.profile ? `, ton profil dit ${q(a.profile)}` : ""}`);
   for (const c of guard.cut) read(`${c.company} : ${q(c.removed)}, un effet ou un but que ton profil ne dit pas`);
   for (const f of guard.flagged) read(`${f.company} : ${q(f.effect)}, un effet ou un but que ton profil ne dit pas`);
   for (const n of guard.numbers) {

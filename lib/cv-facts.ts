@@ -1,6 +1,6 @@
 import { parsePeriod, recentFirst } from "./cv-format";
 import { sameCompany, stemsOf } from "./cv-guard";
-import { bestRole, matchRole, roleChoices } from "./cv-roles";
+import { bestRole, groundedRole, matchRole, roleChoices } from "./cv-roles";
 import { dedupeEducation, normText } from "./profile-fix";
 import type { CvDoc, Education, Experience, OfferExtract, Profile } from "./types";
 
@@ -178,6 +178,8 @@ export type FactsReport = {
   /** Formations écrites par l'IA mais absentes du profil (retirées). */
   inventedEducation: string[];
   roles: { company: string; from: string; to: string }[];
+  /** Intitulés ADAPTÉS à l'offre et acceptés (fidèles aux missions du poste, lib/cv-roles.ts › groundedRole) : ni faute ni correction, mais à relire. `profile` = l'intitulé par défaut du profil. */
+  adaptedRoles: { company: string; role: string; profile: string }[];
   dates: { company: string; from: string; to: string }[];
   /** Certifications absentes du profil (retirées). */
   inventedCerts: string[];
@@ -192,7 +194,7 @@ export type FactsReport = {
 
 /** `offerHint` : les mots de l'offre (`offerWords`), pour juger quelles expériences s'en rapprochent ; sans elle (Contrôle d'un CV enregistré), le CV lui-même sert de repère. */
 export function enforceFacts(cv: CvDoc, profile: Profile, offerHint = ""): { cv: CvDoc; report: FactsReport } {
-  const report: FactsReport = { restored: [], inventedEducation: [], roles: [], dates: [], inventedCerts: [], unknownCompanies: [], missingExperiences: [], droppedExperiences: [], languages: false };
+  const report: FactsReport = { restored: [], inventedEducation: [], roles: [], adaptedRoles: [], dates: [], inventedCerts: [], unknownCompanies: [], missingExperiences: [], droppedExperiences: [], languages: false };
   const notes: string[] = [];
 
   /* Formations : TOUTES celles du profil, avec leurs dates. Un trou entre deux diplômes se voit tout de suite sur un CV. */
@@ -226,8 +228,14 @@ export function enforceFacts(cv: CvDoc, profile: Profile, offerHint = ""): { cv:
     used.add(best);
     // L'intitulé est celui du profil, sauf une précision que la personne a autorisée (lib/cv-roles.ts) : « base – précision » de sa liste, écrite comme le profil l'écrit
     const allowed = matchRole(best, e.role);
-    const role = allowed ?? (best.role?.trim() ? best.role.trim() : e.role);
-    if (normText(role) !== normText(e.role)) report.roles.push({ company: best.company, from: e.role, to: role });
+    // Sinon, un intitulé ADAPTÉ à l'offre reste permis s'il est fidèle aux missions de ce poste (expériences qui ont une base seulement) ; il est gardé et signalé à la personne
+    const adapted = allowed ? null : groundedRole(best, e.role);
+    const role = allowed ?? adapted ?? (best.role?.trim() ? best.role.trim() : e.role);
+    if (adapted) {
+      const fallback = best.role?.trim() ?? "";
+      report.adaptedRoles.push({ company: best.company, role: adapted, profile: fallback });
+      notes.push(`« ${best.company} » : intitulé adapté à l'offre, « ${adapted} »${fallback ? ` (ton profil dit « ${fallback} »)` : ""}. Chaque mot est appuyé par tes missions de ce poste ; vérifie qu'il te convient.`);
+    } else if (normText(role) !== normText(e.role)) report.roles.push({ company: best.company, from: e.role, to: role });
     const period = periodOf(best);
     const keepDates = samePeriod(e.dates, period) || !parsePeriod(period);
     if (!keepDates) report.dates.push({ company: best.company, from: e.dates, to: period });

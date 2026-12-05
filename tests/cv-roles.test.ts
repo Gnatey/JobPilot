@@ -1,7 +1,7 @@
 // Intitulés de poste à précision variable (30 novembre) : une base fixe, une liste de précisions autorisées, l'IA choisit dans la liste.
 // Tout titre hors liste est remis tel que le profil l'écrit ; une expérience sans base garde son intitulé unique (comportement d'avant).
 import { readFileSync } from "node:fs";
-import { bestRole, hasRoleChoice, matchRole, precisionsOf, roleChoices, roleChoicesPrompt } from "../lib/cv-roles";
+import { bestRole, groundedRole, hasRoleChoice, matchRole, precisionsOf, roleChoices, roleChoicesPrompt } from "../lib/cv-roles";
 import { stemsOf } from "../lib/cv-guard";
 import { enforceFacts, offerWords } from "../lib/cv-facts";
 import { checkCv } from "../lib/cv-check";
@@ -119,13 +119,76 @@ ok("sans mot en commun avec l'offre, l'intitulé du profil", bestRole(orano, ste
 {
   const p = roleChoicesPrompt(profile);
   ok("la consigne liste, par poste, les intitulés permis et le défaut", p.includes("SNCF") && p.includes("« Chargée de projet numérique – AMOA & recette »") && p.includes("ORANO") && p.includes("Bpifrance") && p.includes("par défaut « Chargée de projet numérique – SIRH »"));
-  ok("elle dit que la base ne change jamais et cite les titres interdits", p.includes("JAMAIS") && p.includes("Product Owner") && p.includes("Data Analyst"));
+  ok("elle autorise d'adapter l'intitulé, base comprise, à condition de rester fidèle aux missions du poste", p.includes("base comprise") && p.includes("appuyé par les réalisations de CE poste") && p.includes("ne diffère jamais des missions"));
+  ok("elle interdit de monter d'un niveau et dit que le reste est remis au profil", p.includes("ne montes jamais d'un niveau") && p.includes("senior") && p.includes("chef") && p.includes("sera remis à celui du profil"));
+  ok("elle donne la base de chaque poste", p.includes("base « Chargée de projet numérique »") && p.includes("base « Chargée de pilotage opérationnel »"));
+  ok("une base sans précision suffit à ouvrir le bloc (l'intitulé du poste y figure, sans liste)", (() => { const t = roleChoicesPrompt({ experiences: [{ id: "z", company: "Zeta", role: "Analyste – BI", role_base: "Analyste", start: "2020", end: "2021", achievements: [] }] } as unknown as Profile); return t.includes("Zeta") && t.includes("par défaut « Analyste – BI »") && !t.includes("; intitulés listés :"); })());
   ok("l'expérience sans précision n'y figure pas (son intitulé reste mot pour mot)", !p.includes("Axens"));
   ok("l'intitulé officiel n'y figure pas", !p.includes("Assistante cheffe"));
   ok("aucune expérience à précision : aucun bloc ajouté au prompt", roleChoicesPrompt({ experiences: [axens] } as unknown as Profile) === "");
   ok("l'intitulé officiel ne part pas vers l'IA (forAi)", !JSON.stringify(forAi(profile)).includes("Assistante cheffe") && JSON.stringify(forAi(profile)).includes("role_precisions"));
   const src = readFileSync("lib/ai.ts", "utf8");
   ok("generateCv ajoute la consigne au prompt du CV", /const roleBlock = roleChoicesPrompt\(profile\)/.test(src) && /\$\{roleBlock \?/.test(src));
+}
+
+// ---------- Intitulé ADAPTÉ à l'offre (5 décembre) : base comprise, mais fidèle aux missions du poste ----------
+{
+  // Un poste dont les missions disent : recette, AMOA, SIRH, Power BI, Jira, backlog, tableaux de bord
+  const nata: Experience = {
+    id: "n", company: "Nata Immobilier", sector: "Immobilier", type: "CDI", role: "Chargée de projets digitaux – Business Analysis", role_base: "Chargée de projets digitaux",
+    role_precisions: ["Business Analysis", "AMOA & recette"], location: "Abidjan", start: "oct. 2026", end: "aujourd'hui",
+    achievements: [{ text: "Rédiger les cahiers des charges et la recette de l'application de suivi des contrats", tags: ["AMOA", "recette"] }, { text: "Suivre le backlog dans Jira et animer les points avec les équipes", tags: ["Jira", "Scrum"] }, { text: "Construire des tableaux de bord Power BI pour la direction", tags: ["Power BI", "BI"] }],
+  };
+  const adaptable = { ...profile, experiences: [nata, axens, sncf] } as unknown as Profile;
+
+  ok("un intitulé fidèle aux missions est accepté, même hors liste, base changée (« Business Analyst » ne l'est pas : mot absent, voir plus bas)", groundedRole(nata, "Chargée de projets Power BI et recette") === "Chargée de projets Power BI et recette");
+  ok("la base peut être reformulée avec des mots du poste : « Chargée de recette et de tableaux de bord »", groundedRole(nata, "Chargée de recette et de tableaux de bord") === "Chargée de recette et de tableaux de bord");
+  ok("un tiret court devient le séparateur du profil", groundedRole(nata, "Chargée de projets digitaux - Jira & Scrum") === "Chargée de projets digitaux – Jira & Scrum");
+  ok("un intitulé du profil est évidemment accepté aussi", groundedRole(nata, "Chargée de projets digitaux – Business Analysis") !== null);
+
+  // Ce qui ne doit JAMAIS passer
+  ok("un mot de niveau absent des intitulés du poste est refusé : « Cheffe de projets digitaux »", groundedRole(nata, "Cheffe de projets digitaux") === null);
+  ok("« Responsable », « Senior », « Lead », « Manager », « Directrice », « Expert » refusés", ["Responsable de projets digitaux", "Chargée de projets digitaux senior", "Lead Power BI", "Project Manager", "Directrice des projets digitaux", "Experte Power BI"].every((t) => groundedRole(nata, t) === null));
+  ok("l'intitulé OFFICIEL ne donne aucun droit de monter : « Assistante cheffe » au contrat n'autorise pas « Cheffe de projet »", groundedRole(sncf, "Cheffe de projet numérique") === null && matchRole(sncf, "Assistante cheffe de projet numérique") !== null);
+  ok("un outil que le poste ne cite pas est refusé (Salesforce, Qlik, SAP)", ["Chargée de projets Salesforce", "Chargée de projets digitaux – Qlik", "Chargée de projets SAP"].every((t) => groundedRole(nata, t) === null));
+  ok("limite assumée : la comparaison est lexicale, « Tableau » passe parce que les missions disent « tableaux de bord »", groundedRole(nata, "Chargée de projets Tableau") !== null);
+  ok("un métier que les missions ne montrent pas est refusé (Product Owner, Data Engineer, Comptable)", ["Product Owner", "Data Engineer", "Comptable"].every((t) => groundedRole(nata, t) === null));
+  ok("un sigle doit être écrit tel quel dans le profil : « BI » oui (étiquette), « ERP », « RH », « SQL » non", groundedRole(nata, "Chargée de projets BI") !== null && ["Chargée de projets ERP", "Chargée de projets RH", "Chargée de projets SQL"].every((t) => groundedRole(nata, t) === null));
+  ok("bourrage de mots-clés refusé (plus de 10 mots)", groundedRole(nata, "Chargée de projets digitaux Jira Scrum Power BI recette AMOA backlog contrats") === null);
+  ok("plus de 90 signes refusé", groundedRole(nata, "Chargée de projets digitaux " + "recette ".repeat(12)) === null);
+  ok("vide, ou fait de petits mots seulement : refusé", groundedRole(nata, "") === null && groundedRole(nata, "de la et") === null);
+  ok("sans base (comportement d'avant), jamais d'adaptation : l'intitulé reste mot pour mot", groundedRole(axens, "Data Coordinator SAP") === null && groundedRole(axens, "Data Coordinator") === null);
+  ok("des valeurs étranges dans le JSON ne font pas planter", groundedRole({ role: "x", role_base: "Analyste", achievements: [null, { text: 5, tags: "x" }] } as unknown as Experience, "Analyste") === "Analyste");
+
+  // enforceFacts : accepté, gardé, signalé (une note, pas une correction)
+  {
+    const r = enforceFacts(base({ experiences: [{ ...row(nata, "Chargée de projets Power BI et recette"), dates: "oct. 2026 - aujourd'hui" }] }), adaptable);
+    ok("intitulé adapté et fidèle : gardé tel quel, aucune correction signalée", roleOf(r.cv, "Nata Immobilier") === "Chargée de projets Power BI et recette" && r.report.roles.length === 0);
+    ok("il est rapporté (à relire) avec l'intitulé du profil", r.report.adaptedRoles.length === 1 && r.report.adaptedRoles[0].role === "Chargée de projets Power BI et recette" && r.report.adaptedRoles[0].profile === "Chargée de projets digitaux – Business Analysis");
+    ok("la note dit les deux intitulés et de vérifier", r.cv.notes_for_candidate.some((n) => n.includes("intitulé adapté à l'offre") && n.includes("Chargée de projets Power BI et recette") && n.includes("ton profil dit « Chargée de projets digitaux – Business Analysis »")));
+    const again = enforceFacts(r.cv, adaptable);
+    ok("deuxième passage : même intitulé, pas de note en double", roleOf(again.cv, "Nata Immobilier") === "Chargée de projets Power BI et recette" && again.cv.notes_for_candidate.filter((n) => n.includes("intitulé adapté")).length === 1);
+  }
+  {
+    const r = enforceFacts(base({ experiences: [{ ...row(nata, "Cheffe de projets digitaux"), dates: "oct. 2026 - aujourd'hui" }] }), adaptable);
+    ok("intitulé qui monte d'un niveau : l'intitulé du profil revient et c'est signalé comme avant", roleOf(r.cv, "Nata Immobilier") === "Chargée de projets digitaux – Business Analysis" && r.report.roles.length === 1 && r.report.adaptedRoles.length === 0);
+  }
+  {
+    const r = enforceFacts(base({ experiences: [{ ...row(nata, "Chargée de projets digitaux – AMOA & recette"), dates: "oct. 2026 - aujourd'hui" }] }), adaptable);
+    ok("un intitulé de la liste n'est jamais présenté comme « adapté » : pas de note", r.report.adaptedRoles.length === 0 && r.cv.notes_for_candidate.length === 0);
+  }
+  {
+    const r = enforceFacts(base({ experiences: [row(axens, "Data Coordinator SAP")] }), adaptable);
+    ok("sans base, l'intitulé est remis comme avant", roleOf(r.cv, "Axens") === "Data Coordinator" && r.report.roles.length === 1);
+  }
+
+  // « Contrôler mes CV » : un intitulé adapté et fidèle va dans « À relire », jamais dans « À corriger »
+  {
+    const issues = checkCv(base({ headline: "Chargé de projet", experiences: [{ ...row(nata, "Chargée de projets Power BI et recette"), dates: "oct. 2026 - aujourd'hui" }] }), adaptable);
+    ok("le Contrôle range l'intitulé adapté dans « À relire » avec celui du profil", issues.some((i) => i.level === "read" && i.text.includes("intitulé adapté") && i.text.includes("Chargée de projets Power BI et recette")) && issues.every((i) => !i.text.includes("poste écrit")));
+    const bad = checkCv(base({ headline: "Chargé de projet", experiences: [{ ...row(nata, "Directrice des projets digitaux"), dates: "oct. 2026 - aujourd'hui" }] }), adaptable);
+    ok("et signale « À corriger » un intitulé qui monte d'un niveau", bad.some((i) => i.level === "fix" && i.text.includes("poste écrit") && i.text.includes("Directrice des projets digitaux")));
+  }
 }
 
 done();
