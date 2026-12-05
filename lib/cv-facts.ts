@@ -1,6 +1,6 @@
 import { parsePeriod, recentFirst } from "./cv-format";
 import { sameCompany, stemsOf } from "./cv-guard";
-import { bestRole, groundedRole, matchRole, roleChoices } from "./cv-roles";
+import { bestRole, groundedRole, matchRole, pickRole, roleChoices } from "./cv-roles";
 import { dedupeEducation, normText } from "./profile-fix";
 import type { CvDoc, Education, Experience, OfferExtract, Profile } from "./types";
 
@@ -216,6 +216,8 @@ export function enforceFacts(cv: CvDoc, profile: Profile, offerHint = ""): { cv:
 
   /* Expériences : entreprise, poste, lieu et dates du profil (les puces restent celles de l'IA). */
   const used = new Set<Experience>();
+  // Mots de l'offre pour choisir l'intitulé de chaque poste dans la liste de la personne (seulement à la génération : sans `offerHint`, le Contrôle d'un CV enregistré ne change rien)
+  const titleWant = offerHint.trim() ? stemsOf(`${cv.headline ?? ""} ${offerHint}`) : null;
   const experiences = (cv.experiences ?? []).map((e) => {
     const cands = (profile.experiences ?? []).filter((p) => !used.has(p) && sameCompany(p.company, e.company));
     if (!cands.length) {
@@ -230,12 +232,18 @@ export function enforceFacts(cv: CvDoc, profile: Profile, offerHint = ""): { cv:
     const allowed = matchRole(best, e.role);
     // Sinon, un intitulé ADAPTÉ à l'offre reste permis s'il est fidèle aux missions de ce poste (expériences qui ont une base seulement) ; il est gardé et signalé à la personne
     const adapted = allowed ? null : groundedRole(best, e.role);
-    const role = allowed ?? adapted ?? (best.role?.trim() ? best.role.trim() : e.role);
+    let role = allowed ?? adapted ?? (best.role?.trim() ? best.role.trim() : e.role);
+    // L'IA a laissé l'intitulé par défaut alors que la personne a listé des précisions : on prend celle qui reprend le plus de mots de l'offre (à égalité, le défaut). C'est un choix permis, pas une correction.
+    let picked = false;
+    if (titleWant && allowed && normText(allowed) === normText(best.role ?? "")) {
+      const pick = pickRole(best, titleWant);
+      if (pick) { role = pick; picked = true; }
+    }
     if (adapted) {
       const fallback = best.role?.trim() ?? "";
       report.adaptedRoles.push({ company: best.company, role: adapted, profile: fallback });
       notes.push(`« ${best.company} » : intitulé adapté à l'offre, « ${adapted} »${fallback ? ` (ton profil dit « ${fallback} »)` : ""}. Chaque mot est appuyé par tes missions de ce poste ; vérifie qu'il te convient.`);
-    } else if (normText(role) !== normText(e.role)) report.roles.push({ company: best.company, from: e.role, to: role });
+    } else if (!picked && normText(role) !== normText(e.role)) report.roles.push({ company: best.company, from: e.role, to: role });
     const period = periodOf(best);
     const keepDates = samePeriod(e.dates, period) || !parsePeriod(period);
     if (!keepDates) report.dates.push({ company: best.company, from: e.dates, to: period });

@@ -101,6 +101,23 @@ export function bestRole(p: RoleFields, offerStems: ReadonlySet<string>): string
 }
 
 /**
+ * Choix AUTOMATIQUE de l'intitulé à la génération (5 décembre) : la précision de la liste que l'offre reprend le mieux, ou null (le défaut reste).
+ * Un seul mot en commun ne suffit pas (« gestion » dans « règles de gestion » ne doit pas donner « Gestion de projet ») : il faut que l'offre reprenne
+ * AU MOINS DEUX mots de la précision, ou TOUS ses mots quand elle n'en a qu'un (« Reporting », « SIRH »). Lexical : ne juge pas le sens.
+ */
+export function pickRole(p: RoleFields, offerStems: ReadonlySet<string>): string | null {
+  const choices = roleChoices(p);
+  if (choices.length < 2) return null;
+  const best = bestRole(p, offerStems);
+  if (normText(best) === normText(choices[0])) return null;
+  // Les mots de la précision seule (ceux de la base comptent aussi : « Gestion de projet » a deux mots même sous la base « Chargée de projets »)
+  const at = best.indexOf(ROLE_SEP);
+  const mine = [...stemsOf(at >= 0 ? best.slice(at + ROLE_SEP.length) : best)];
+  const hit = mine.filter((x) => offerStems.has(x)).length;
+  return hit >= 2 || (mine.length > 0 && hit === mine.length) ? best : null;
+}
+
+/**
  * Le bloc de consigne ajouté au prompt du CV : pour chaque expérience qui a une `role_base`, ses intitulés autorisés et la liberté d'adapter l'intitulé à l'offre
  * (à condition de rester fidèle aux missions : `groundedRole` le vérifie ensuite). Vide quand aucune expérience n'a de base (le prompt reste alors exactement celui d'avant).
  */

@@ -1,7 +1,7 @@
 // Intitulés de poste à précision variable (30 novembre) : une base fixe, une liste de précisions autorisées, l'IA choisit dans la liste.
 // Tout titre hors liste est remis tel que le profil l'écrit ; une expérience sans base garde son intitulé unique (comportement d'avant).
 import { readFileSync } from "node:fs";
-import { bestRole, groundedRole, hasRoleChoice, matchRole, precisionsOf, roleChoices, roleChoicesPrompt } from "../lib/cv-roles";
+import { bestRole, groundedRole, hasRoleChoice, matchRole, pickRole, precisionsOf, roleChoices, roleChoicesPrompt } from "../lib/cv-roles";
 import { stemsOf } from "../lib/cv-guard";
 import { enforceFacts, offerWords } from "../lib/cv-facts";
 import { checkCv } from "../lib/cv-check";
@@ -188,6 +188,30 @@ ok("sans mot en commun avec l'offre, l'intitulé du profil", bestRole(orano, ste
     ok("le Contrôle range l'intitulé adapté dans « À relire » avec celui du profil", issues.some((i) => i.level === "read" && i.text.includes("intitulé adapté") && i.text.includes("Chargée de projets Power BI et recette")) && issues.every((i) => !i.text.includes("poste écrit")));
     const bad = checkCv(base({ headline: "Chargé de projet", experiences: [{ ...row(nata, "Directrice des projets digitaux"), dates: "oct. 2026 - aujourd'hui" }] }), adaptable);
     ok("et signale « À corriger » un intitulé qui monte d'un niveau", bad.some((i) => i.level === "fix" && i.text.includes("poste écrit") && i.text.includes("Directrice des projets digitaux")));
+  }
+
+  // Choix automatique de l'intitulé dans la liste de la personne (5 décembre) : l'IA laisse l'intitulé par défaut, le code prend la précision qui reprend les mots de l'offre
+  {
+    const cvDefault = base({ headline: "Chargé de projet recette", experiences: [{ ...row(nata, "Chargée de projets digitaux – Business Analysis"), dates: "oct. 2026 - aujourd'hui" }] });
+    const r = enforceFacts(cvDefault, adaptable, "Chargé de projet recette cahier de recette tests fonctionnels AMOA");
+    ok("intitulé par défaut + offre qui parle de recette : la précision « AMOA & recette » est choisie dans la liste", roleOf(r.cv, "Nata Immobilier") === "Chargée de projets digitaux – AMOA & recette");
+    ok("ce choix n'est ni une correction ni un intitulé « adapté » : aucun rapport, aucune note", r.report.roles.length === 0 && r.report.adaptedRoles.length === 0 && r.cv.notes_for_candidate.length === 0);
+    const none = enforceFacts({ ...cvDefault, headline: "Comptable fournisseurs" }, adaptable, "Comptable fournisseurs rapprochement bancaire");
+    ok("offre sans mot en commun avec les précisions : l'intitulé du profil reste", roleOf(none.cv, "Nata Immobilier") === "Chargée de projets digitaux – Business Analysis");
+    const blind = enforceFacts(cvDefault, adaptable);
+    ok("sans offre (Contrôle d'un CV enregistré) : rien ne change", roleOf(blind.cv, "Nata Immobilier") === "Chargée de projets digitaux – Business Analysis");
+    const chosen = enforceFacts(base({ headline: "Chargé de projet recette", experiences: [{ ...row(nata, "Chargée de projets digitaux – AMOA & recette"), dates: "oct. 2026 - aujourd'hui" }] }), adaptable, "Chargé de projet Business Analysis spécifications");
+    ok("un intitulé déjà choisi par l'IA dans la liste n'est jamais remplacé", roleOf(chosen.cv, "Nata Immobilier") === "Chargée de projets digitaux – AMOA & recette");
+    const sipim: Experience = { id: "p", company: "SIPIM", role: "Chargée de Data Management – Reporting", role_base: "Chargée de Data Management", role_precisions: ["Reporting", "Gestion de projet", "Qualité des données"], start: "janv. 2026", end: "sept. 2026", achievements: [{ text: "Contrôler la qualité des données et suivre les anomalies", tags: ["Qualité des données"] }, { text: "Piloter le reporting", tags: ["Reporting"] }] };
+    ok("un seul mot en commun ne suffit pas : « règles de gestion » ne donne pas « Gestion de projet »", pickRole(sipim, stemsOf("Data quality règles de gestion gouvernance")) === null);
+    ok("deux mots en commun suffisent : « qualité des données » donne « Qualité des données »", pickRole(sipim, stemsOf("Data quality qualité des données")) === "Chargée de Data Management – Qualité des données");
+    ok("une précision d'un seul mot est choisie quand l'offre la reprend entièrement", pickRole({ ...sipim, role: "Chargée de Data Management – Qualité des données" }, stemsOf("Reporting mensuel")) === "Chargée de Data Management – Reporting");
+    ok("sans mot en commun, ou sans choix possible : null", pickRole(sipim, stemsOf("Comptable fournisseurs")) === null && pickRole(axens, stemsOf("Data Coordinator SAP")) === null);
+    ok("même sous une base qui dit « projets », « Gestion de projet » exige deux mots de l'offre (« règles de gestion » seul ne suffit pas)", pickRole(nata, stemsOf("Data quality règles de gestion")) === null && pickRole({ ...nata, role: "Chargée de projets digitaux – Business Analysis", role_precisions: ["Business Analysis", "Gestion de projet"] }, stemsOf("Chef de projet gestion de projet agile")) === "Chargée de projets digitaux – Gestion de projet");
+    const noBase = enforceFacts(base({ headline: "Data Coordinator SAP", experiences: [row(axens, "Data Coordinator")] }), adaptable, "Data Coordinator SAP qualité des données");
+    ok("une expérience sans base ne change jamais d'intitulé", roleOf(noBase.cv, "Axens") === "Data Coordinator");
+    const level = enforceFacts(cvDefault, { ...adaptable, experiences: [{ ...nata, role_precisions: ["Business Analysis", "AMOA & recette", "Cheffe"] }, axens, sncf] } as unknown as Profile, "Cheffe de projet cheffe pilotage");
+    ok("le choix reste dans la liste de la personne : la base ne bouge jamais", (roleOf(level.cv, "Nata Immobilier") ?? "").startsWith("Chargée de projets digitaux"));
   }
 }
 
