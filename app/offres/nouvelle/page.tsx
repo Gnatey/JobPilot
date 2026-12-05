@@ -199,6 +199,7 @@ export default function Nouvelle() {
         <Bookmarklet />
       </section>
       <Suspense><Form /></Suspense>
+      <p className="mt-6 max-w-2xl text-sm text-muted">Pas d'annonce ? Écris à une entreprise sans attendre une offre : <Link href="/offres/spontanee" className="link font-semibold">candidature spontanée</Link>.</p>
     </>
   );
 }

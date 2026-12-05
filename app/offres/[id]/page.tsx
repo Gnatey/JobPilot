@@ -13,6 +13,8 @@ import { pickApplication } from "@/lib/app-pick";
 import { ficheOf } from "@/lib/offer-fiche";
 import { offerGaps } from "@/lib/offer-gaps";
 import { OfferGaps } from "@/components/offer-gaps";
+import { isSpontaneous } from "@/lib/spontaneous";
+import { httpUrlOrNull } from "@/lib/fetch-offer";
 
 export const dynamic = "force-dynamic";
 /** Onglet : « Intitulé, entreprise » (une seule petite lecture, en parallèle de la page) ; « Offre » si elle est introuvable. */
@@ -68,6 +70,8 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
   const a = (offer.analysis ?? {}) as Partial<OfferAnalysis>;
   const x = (offer.extracted ?? {}) as Partial<OfferExtract>;
   const analysed = !!offer.analysis;
+  const spontaneous = isSpontaneous(offer.extracted); // candidature spontanée : pas d'annonce, donc ni analyse ni score
+  const companyPage = httpUrlOrNull(x.spontaneous?.page);
   const tpl = TEMPLATES.find((t) => t.id === a.recommended_template);
   const apply = a.should_apply ? APPLY[a.should_apply] : null;
   const company: string = offer.company || x.company || "";
@@ -116,9 +120,11 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
           )}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {apply && <span className={`tag ${apply.tone}`}>{apply.text}</span>}
+            {spontaneous && <span className="tag">Candidature spontanée</span>}
             {a.company_type && <span className="tag">{a.company_type}</span>}
             {app && <Link href={`/suivi/${app.id}`} className="tag hover:bg-line">Suivi : {statusLabel(app.status)}</Link>}
             {offer.url && <a href={offer.url} target="_blank" rel="noreferrer" className="tag hover:bg-line"><ExternalLink size={13} /> L'annonce</a>}
+            {companyPage && <a href={companyPage} target="_blank" rel="noreferrer" className="tag hover:bg-line"><ExternalLink size={13} /> Page de l'entreprise</a>}
           </div>
         </div>
       </header>
@@ -126,17 +132,38 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
       <OfferActions
         offerId={id}
         targets={profile.targets.map((t) => ({ id: t.id, title: t.title }))}
-        recommendedVariant={a.recommended_variant ?? ""}
+        recommendedVariant={a.recommended_variant ?? x.spontaneous?.variant ?? ""}
         recommendedTemplate={a.recommended_template ?? "compact"}
         application={app}
         decision={offer.decision}
         rejectReason={offer.reject_reason}
         docs={docs ?? []}
-        analysed={analysed}
+        analysed={analysed || spontaneous}
+        spontaneous={spontaneous}
         reanalyseUrl={offer.url}
         fiche={analysed ? fiche : undefined}
         rawText={analysed ? String(offer.raw_text ?? "") : undefined}
       />
+
+      {spontaneous && (
+        <Section title="Candidature spontanée">
+          <p className="max-w-[66ch] text-sm text-muted">
+            Pas d'annonce, donc ni score ni analyse. Le CV prend le poste que tu vises ({title || "à préciser"}) ; la lettre s'appuie sur ce que tu as noté de l'entreprise.
+            {x.spontaneous?.contact ? ` Elle est adressée à ${x.spontaneous.contact}.` : " Sans nom de contact, elle commence par « Madame, Monsieur, »."}
+          </p>
+          {x.company_context ? (
+            <details className="mt-3">
+              <summary className="cursor-pointer text-sm font-semibold">Ce que j'ai noté sur {company || "l'entreprise"}</summary>
+              <p className="mt-2 max-w-[66ch] whitespace-pre-line text-sm">{x.company_context}</p>
+            </details>
+          ) : (
+            <p className="mt-3 max-w-[66ch] rounded-xl bg-marigold/12 p-3 text-sm">
+              Tu n'as rien noté sur cette entreprise : la lettre ne pourra pas dire pourquoi tu lui écris, à elle plutôt qu'à une autre. Colle un paragraphe de sa présentation pour une accroche précise.
+            </p>
+          )}
+          <p className="mt-3"><Link href={`/offres/spontanee?o=${id}`} className="btn btn-sm">Compléter ou corriger</Link></p>
+        </Section>
+      )}
 
       {!analysed ? null : (
         <>

@@ -18,6 +18,8 @@ export const LIMITS = {
   checkAds: { max: 60, windowSec: 3600 },
   /** Photo du profil : chaque envoi range jusqu'à 150 Ko dans la base. */
   photo: { max: 20, windowSec: 3600 },
+  /** Candidature spontanée : chaque appel avec un lien lit une page d'un site d'entreprise. */
+  spontaneous: { max: 30, windowSec: 3600 },
 } as const;
 
 export type Bucket = keyof typeof LIMITS;

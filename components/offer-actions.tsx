@@ -32,6 +32,8 @@ export function OfferActions(props: {
   fiche?: Fiche;
   /** Le texte de l'annonce gardé sur l'offre : « Coller l'annonce » le montre, la personne le complète ou le remplace. */
   rawText?: string;
+  /** Candidature spontanée : pas d'annonce, donc ni analyse ni score à refaire ; le CV et la lettre se génèrent comme pour une offre. */
+  spontaneous?: boolean;
 }) {
   const router = useRouter();
   const params = useSearchParams();
@@ -190,7 +192,7 @@ export function OfferActions(props: {
         )}
         <div className="ml-auto flex flex-wrap items-center gap-1">
         {props.fiche && <OfferFiche offerId={props.offerId} initial={props.fiche} rawText={props.rawText} url={props.reanalyseUrl} />}
-        <button className="btn btn-sm btn-ghost text-muted hover:text-ink" onClick={reanalyse} disabled={!!busy} title="Relire l'annonce et refaire l'analyse avec ton profil actuel (une analyse du quota du jour). Ce que tu as corrigé dans la fiche est gardé."><ScanSearch size={15} /> Refaire l'analyse</button>
+        {!props.spontaneous && <button className="btn btn-sm btn-ghost text-muted hover:text-ink" onClick={reanalyse} disabled={!!busy} title="Relire l'annonce et refaire l'analyse avec ton profil actuel (une analyse du quota du jour). Ce que tu as corrigé dans la fiche est gardé."><ScanSearch size={15} /> Refaire l'analyse</button>}
         <details className="relative text-sm">
           <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-full px-3 py-1.5 text-muted hover:bg-paper"><SlidersHorizontal size={14} /> Réglages du CV</summary>
           <div className="absolute right-0 z-10 mt-1 grid w-[min(92vw,26rem)] gap-3 rounded-2xl border border-line bg-surface p-4 shadow-lift sm:grid-cols-2">

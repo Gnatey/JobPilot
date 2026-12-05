@@ -40,7 +40,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     // La fiche telle que la personne la voit : un champ vide (le poste, souvent) est complété par la colonne de l'offre
     const extract = withColumns(offer.extracted, offer);
     const profile = await getProfile(supabase, user);
-    const variant = body.variant || offer.analysis?.recommended_variant || profile.targets[0]?.id || "general";
+    // Candidature spontanée : pas d'analyse, la cible est celle choisie à la création (la plus proche du poste visé)
+    const variant = body.variant || offer.analysis?.recommended_variant || extract.spontaneous?.variant || profile.targets[0]?.id || "general";
     const template = body.template || offer.analysis?.recommended_template || "compact";
     const { data: appRows } = await supabase.from("applications").select("id, status").eq("offer_id", id).limit(20);
     const app = pickApplication(appRows);
@@ -87,7 +88,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     let letterTemplate: string | null = null, headline = "";
     if (body.kind === "lettre") {
       const { data: cv } = await supabase.from("documents").select("template, content").eq("offer_id", id).eq("kind", "cv").order("created_at", { ascending: false }).limit(1).maybeSingle();
-      headline = (cv?.content as CvDoc | undefined)?.headline || profile.targets.find((t) => t.id === variant)?.title || offer.title || "";
+      // Sans CV, le titre sous le nom est le poste visé pour une candidature spontanée (le poste saisi), sinon la cible choisie
+      headline = (cv?.content as CvDoc | undefined)?.headline || (extract.spontaneous ? offer.title : profile.targets.find((t) => t.id === variant)?.title) || offer.title || "";
       letterTemplate = letterTemplateFor(cv?.template ?? body.template ?? offer.analysis?.recommended_template);
     }
 

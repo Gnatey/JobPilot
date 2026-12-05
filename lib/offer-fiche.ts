@@ -144,9 +144,10 @@ export function mergeReread(old: unknown, fresh: OfferExtract, cols: Parameters<
 
 /** L'extrait tel qu'on le donne aux IA : sans la mémoire de ce que la personne a rempli ni celle des écarts traités (ces derniers passent par `refusedLine`). */
 export function forPrompt<T extends object>(x: T): Omit<T, "hand" | "gaps"> {
-  const { hand, gaps, ...rest } = x as T & { hand?: unknown; gaps?: unknown };
+  const { hand, gaps, spontaneous, ...rest } = x as T & { hand?: unknown; gaps?: unknown; spontaneous?: unknown };
   void hand; void gaps;
-  return rest;
+  // Candidature spontanée : les IA savent seulement qu'il n'y a pas d'annonce (ni le contact, ni l'adresse de la page : la lettre et le CV n'en ont pas besoin)
+  return (spontaneous && typeof spontaneous === "object" ? { ...rest, spontaneous: true } : rest) as unknown as Omit<T, "hand" | "gaps">;
 }
 
 /** Les écarts traités d'un extrait (tel quel), ou rien. */

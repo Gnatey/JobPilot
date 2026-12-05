@@ -7,6 +7,7 @@ import { spendAi, AI_COST } from "@/lib/quota";
 import { mergeReread, withColumns } from "@/lib/offer-fiche";
 import { readPastedText } from "@/lib/offer-text";
 import { must } from "@/lib/db-must";
+import { isSpontaneous } from "@/lib/spontaneous";
 
 export const maxDuration = 60;
 
@@ -34,6 +35,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (pasted && !pasted.ok) throw new HttpError(400, pasted.error);
     const { data: offer } = await supabase.from("offers").select("*").eq("id", id).maybeSingle();
     if (!offer) throw new HttpError(404, "Offre introuvable");
+    // Une candidature spontanée n'a ni annonce à relire ni score : relire sa page d'entreprise comme une offre écraserait sa fiche
+    if (isSpontaneous(offer.extracted)) throw new HttpError(409, "Une candidature spontanée n'a pas d'annonce à relire : il n'y a pas d'analyse à refaire.");
 
     if (fromFiche) {
       if (!offer.extracted) throw new HttpError(422, "Cette offre n'a pas encore de fiche : lance d'abord l'analyse.");

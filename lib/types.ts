@@ -170,6 +170,11 @@ export type OfferExtract = {
    * `no` = « pas fait » (le CV et la lettre ne doivent jamais le revendiquer). Jamais écrasé par une relecture de l'annonce, jamais envoyé tel quel aux IA.
    */
   gaps?: { yes?: string[]; no?: string[] };
+  /**
+   * Candidature spontanée (lib/spontaneous.ts) : cette fiche n'est pas lue d'une annonce, elle est écrite par le code d'après ce que la personne a dit.
+   * `variant` = la cible du profil la plus proche du poste, `contact` = « À l'attention de », `page` = la page de l'entreprise lue. Les IA ne voient que `spontaneous: true`.
+   */
+  spontaneous?: { variant?: string; contact?: string; page?: string };
 };
 
 export type ScoreBlock = { score: number; comment: string };

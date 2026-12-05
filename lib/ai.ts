@@ -10,6 +10,7 @@ import { guardLetter } from "./letter-guard";
 import { enforceFacts, offerWords } from "./cv-facts";
 import { roleChoicesPrompt } from "./cv-roles";
 import { alignHeadline } from "./cv-title";
+import { spontaneousCvBlock, spontaneousGreeting, spontaneousLetterPrompt, spontaneousSubject } from "./spontaneous";
 import { budgetNote, fitToPage } from "./cv-budget";
 import { refusedLine } from "./offer-gaps";
 import { dropVagueOfferGaps } from "./analysis-gaps";
@@ -164,7 +165,7 @@ Méthode :
 - projects : 2-3 projets max, les plus pertinents. Un projet du profil marqué "pin": true figure toujours dans la liste (il compte dans les 3).
 - certifications : seulement les pertinentes.
 - Reprends les dates exactes du profil.
-- notes_for_candidate : ce que la personne doit vérifier ou compléter avant d'envoyer (ex : un chiffre manquant qui renforcerait une puce).${roleBlock ? `\n${roleBlock}` : ""}
+- notes_for_candidate : ce que la personne doit vérifier ou compléter avant d'envoyer (ex : un chiffre manquant qui renforcerait une puce).${roleBlock ? `\n${roleBlock}` : ""}${offer.spontaneous ? `\n${spontaneousCvBlock()}` : ""}
 ${HONESTY}
 Règles propres au profil : ${profile.rules.join(" / ")}`,
     prompt: `PROFIL MAÎTRE :\n${JSON.stringify(forAi(profile))}\n\nOFFRE :\n${JSON.stringify(forPrompt(offer))}\n\nANALYSE :\n${JSON.stringify(analysis ?? {})}\n\nCible choisie : ${variant}${refusedLine(offer) ? `\n\n${refusedLine(offer)}` : ""}`,
@@ -209,7 +210,7 @@ Règles propres au profil : ${profile.rules.join(" / ")}`,
 export async function generateLetter(profile: Profile, offer: OfferExtract, analysis: OfferAnalysis | null, ctx: { headline?: string } = {}): Promise<LetterDoc> {
   const raw = await structured<{ subject: string; greeting: string; paragraphs: string[]; signoff: string; notes_for_candidate: string[] }>({
     maxTokens: 3000,
-    system: `Tu rédiges une lettre de motivation française, prête à envoyer, qui sonne comme une vraie personne et non comme l'annonce reformulée.
+    system: offer.spontaneous ? spontaneousLetterPrompt({ honesty: HONESTY, rules: profile.rules.join(" / ") }) : `Tu rédiges une lettre de motivation française, prête à envoyer, qui sonne comme une vraie personne et non comme l'annonce reformulée.
 Format : 190 à 230 mots au total, QUATRE paragraphes courts (3 à 4 phrases au plus chacun), à la première personne, sans titre ni liste.
 Rôle de chaque paragraphe :
 1. Accroche : une raison précise de vouloir CE poste dans CETTE organisation, tirée de ce que l'annonce dit de sa mission, de son produit, de ses données ou de son contexte. Pas de compliment général, aucune phrase recopiée de l'annonce.
@@ -232,6 +233,11 @@ Règles propres au profil : ${profile.rules.join(" / ")}`,
       required: ["subject", "greeting", "paragraphs", "signoff", "notes_for_candidate"],
     },
   });
+  // Candidature spontanée : la salutation et l'objet viennent du code (le contact saisi par la personne, jamais une civilité devinée ; pas d'« offre » à citer)
+  if (offer.spontaneous) {
+    raw.greeting = spontaneousGreeting(offer.spontaneous.contact);
+    raw.subject = spontaneousSubject(offer.title);
+  }
   // Mise en forme défensive : si le modèle a glissé la salutation ou la formule dans un paragraphe, elles sont remises à leur place
   const text = [raw.greeting, ...(raw.paragraphs ?? []), raw.signoff].filter(Boolean).join("\n\n");
   const parts = letterParts({ subject: raw.subject, body: text, notes_for_candidate: [] },

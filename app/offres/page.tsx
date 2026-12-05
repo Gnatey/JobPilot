@@ -74,6 +74,7 @@ export default async function Offres() {
     <>
       <PageTitle title="Offres & CV" sub="Les offres à postuler, leur score et les CV générés pour elles. Celles que tu n'as pas encore tranchées restent dans Recommandées, les candidatures envoyées sont dans Suivi.">
         <Link href="/offres/nouvelle" className="btn btn-primary"><Plus size={16} /> Analyser une offre</Link>
+        <Link href="/offres/spontanee" className="btn">Candidature spontanée</Link>
       </PageTitle>
       {!items.length ? (
         <Empty action={<Link href="/offres/nouvelle" className="btn btn-primary">{offers?.length ? "Analyser une offre" : "Analyser ma première offre"}</Link>}>
