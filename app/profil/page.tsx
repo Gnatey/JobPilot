@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Plus, Trash2, Wand2, Loader2, CircleCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Plus, Trash2, Wand2, Loader2, CircleCheck, Download } from "lucide-react";
 import { supabaseBrowser, myId } from "@/lib/supabase/client";
 import { PageTitle, Section, Skeleton } from "@/components/ui/page-title";
 import { useFeedback } from "@/components/ui/feedback";
@@ -36,6 +37,7 @@ function Remove({ onClick, label }: { onClick: () => void; label: string }) {
 export default function ProfilPage() {
   const sb = useMemo(() => supabaseBrowser(), []);
   const { toast, confirm } = useFeedback();
+  const router = useRouter();
   const [p, setP] = useState<Profile | null>(null);
   const [state, setState] = useState<"idle" | "dirty" | "saving" | "saved" | "error">("idle");
   const [json, setJson] = useState("");
@@ -55,14 +57,16 @@ export default function ProfilPage() {
     });
   }, [sb]);
 
-  const persist = useCallback(async (next: Profile) => {
+  /** `true` : le profil est enregistré (le CV maître en PDF lit la base, il ne part qu'après). */
+  const persist = useCallback(async (next: Profile): Promise<boolean> => {
     setState("saving");
     const id = await myId(sb);
-    if (!id) { setState("error"); return toast("Session expirée : reconnecte-toi.", { tone: "err" }); }
+    if (!id) { setState("error"); toast("Session expirée : reconnecte-toi.", { tone: "err" }); return false; }
     const { error } = await sb.from("profiles").upsert({ user_id: id, data: next, updated_at: new Date().toISOString() });
-    if (error) { setState("error"); return toast("Le profil n'a pas pu être enregistré.", { tone: "err" }); }
+    if (error) { setState("error"); toast("Le profil n'a pas pu être enregistré.", { tone: "err" }); return false; }
     setJson(JSON.stringify(next, null, 2));
     setState(latest.current === next ? "saved" : "dirty");
+    return true;
   }, [sb, toast]);
 
   // Enregistrement automatique 1 seconde après la dernière frappe
@@ -234,6 +238,14 @@ export default function ProfilPage() {
           } catch (e) { setJsonErr(`JSON invalide : ${(e as Error).message}`); }
         }}>Appliquer le JSON</button>
       </details>
+
+      <div className="mb-10">
+        <button type="button" className="btn" onClick={async () => {
+          // Le CV maître se lit en base : ce qui vient d'être tapé est enregistré d'abord
+          if (edited.current && latest.current && !(await persist(latest.current))) return;
+          router.push("/profil/cv-maitre?pdf=1");
+        }}><Download size={16} /> Télécharger le CV maître en PDF</button>
+      </div>
     </>
   );
 }
