@@ -114,7 +114,7 @@ const users = (re: RegExp) => files.filter((f) => re.test(read(f))).map((f) => f
 const tableUsers = users(/from\("profile_photos"\)/);
 ok("photo : la table n'est lue que par lib/photo-db.ts (et sondée par Administration) ; l'export la lit par son nom, avec les autres données de la personne", JSON.stringify(tableUsers) === JSON.stringify(["app/admin/page.tsx", "lib/photo-db.ts"]), tableUsers.join(", "));
 const loaders = users(/photo-db/);
-ok("photo : seules la route, la page du CV et la génération du CV (existence seulement, `hasPhoto`) importent photo-db", JSON.stringify(loaders) === JSON.stringify(["app/api/offers/[id]/generate/route.ts", "app/api/profile/photo/route.ts", "app/documents/[id]/page.tsx"]), loaders.join(", "));
+ok("photo : seules la route, la page du CV, la page du CV maître en PDF et la génération du CV (existence seulement, `hasPhoto`) importent photo-db", JSON.stringify(loaders) === JSON.stringify(["app/api/offers/[id]/generate/route.ts", "app/api/profile/photo/route.ts", "app/documents/[id]/page.tsx", "app/profil/cv-maitre/page.tsx"]), loaders.join(", "));
 const gen = read("app/api/offers/[id]/generate/route.ts");
 ok("photo : la génération n'importe que hasPhoto (jamais loadPhoto : l'image n'est pas lue)", /import \{ hasPhoto \} from "@\/lib\/photo-db"/.test(gen) && !/loadPhoto/.test(gen));
 const aiFiles = files.filter((f) => /^lib\/(ai|llm|cv-job|ai-lang|answer-reply|profile-audit|letter|cv-facts|cv-guard)[^/]*\.ts$/.test(f.replace(/\\/g, "/")));

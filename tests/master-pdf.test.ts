@@ -103,4 +103,20 @@ ok("master : le profil tapé est enregistré AVANT d'ouvrir le PDF (la page lit 
   /persist\(latest\.current\)\)\) return;\s*router\.push\("\/profil\/cv-maitre\?pdf=1"\)/.test(profil));
 ok("master : l'impression automatique ne se rejoue pas au rechargement", /history\.replaceState/.test(view));
 
+/* ---------- Photo (6 décembre : « le cv maître doit accepter la photo ») ---------- */
+const photoLib = read("lib/photo.ts");
+ok("master photo : la photo n'est JAMAIS dans le document du parcours (table à part, lue par la page seulement)", !/photo|data:image|profile_photos/i.test(lib.replace(/\/\*[\s\S]*?\*\//g, "")) && !/data:image/.test(all));
+ok("master photo : la page lit la photo par loadPhoto, la passe telle quelle et seulement à l'écran du CV maître",
+  /import \{ loadPhoto \} from "@\/lib\/photo-db"/.test(page) && /loadPhoto\(supabase\)/.test(page) && /photo=\{photo\}/.test(page) && !/hasPhoto/.test(page));
+ok("master photo : la feuille place la photo (30 × 40 mm, composant Photo des modèles) AVANT le nom, donc à gauche, sans changer l'en-tête quand il n'y en a pas",
+  /import \{ A, Photo \} from "\.\/cv-templates"/.test(sheet) && sheet.indexOf("<Photo src={photo} />") > 0 && sheet.indexOf("<Photo src={photo} />") < sheet.indexOf("<h1")
+  && /photo \? "flex items-center gap-5" : ""/.test(sheet) && /photo = null/.test(sheet));
+ok("master photo : l'en-tête n'est jamais coupé entre deux pages", /<header className=\{`break-inside-avoid /.test(sheet));
+ok("master photo : la même case « Photo » que sur un CV (à droite de la feuille dès 1380 px), éteinte ou allumée sans rien d'autre à lire",
+  /import \{ PhotoToggle \} from "\.\/photo-toggle"/.test(view) && /<PhotoToggle photo=\{photo\} on=\{withPhoto\} onChange=\{setWithPhoto\} \/>/.test(view) && /min-\[1380px\]:w-\[210mm\]/.test(view));
+ok("master photo : cochée d'office seulement s'il existe une photo, et la feuille ne la reçoit que si la case est cochée", /useState\(!!photo\)/.test(view) && /photo=\{withPhoto \? photo : null\}/.test(view));
+ok("master photo : l'impression automatique attend que la photo soit décodée (sinon la page 1 pourrait sortir sans elle) puis retire ?pdf=1",
+  /img\.decode\(\)\.catch[^]*?history\.replaceState[^]*?\n\s*print\(\);/.test(view));
+ok("master photo : la photo ne va jamais vers une IA ni vers un autre site (aucun fetch, aucun fichier d'IA ne la nomme)", ![sheet, view, page].some((x) => /fetch\(|lib\/(llm|ai|quota)/.test(x)) && /readPhotoData/.test(photoLib));
+
 done();

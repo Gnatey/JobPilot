@@ -1,26 +1,32 @@
 import type { ReactNode } from "react";
-import { A } from "./cv-templates";
+import { A, Photo } from "./cv-templates";
 import type { MasterDoc } from "@/lib/master-pdf";
 
 /**
  * La feuille du CV maître (lib/master-pdf.ts) : tout le parcours, sur autant de pages A4 que nécessaire. Rien n'est réduit pour tenir sur une page
  * (pas de FitPage). Aucun champ modifiable : le profil est la source, on le corrige dans le profil. Composant sans état, sans réseau.
  * Coupures de page : un titre reste avec ce qui le suit, une puce n'est jamais coupée en deux, un poste commence par son titre et sa première puce.
+ * `photo` : la photo du profil (30 × 40 mm, à GAUCHE de l'en-tête comme sur les modèles de CV), null = aucune ; l'écran la passe seulement si la case est cochée.
  */
 const H = ({ children }: { children: ReactNode }) => (
   <h2 className="mt-4 break-after-avoid border-b border-black pb-0.5 text-[10.5pt] font-bold">{children}</h2>
 );
 
-export function MasterCvSheet({ doc, withTargets = false }: { doc: MasterDoc; withTargets?: boolean }) {
+export function MasterCvSheet({ doc, withTargets = false, photo = null }: { doc: MasterDoc; withTargets?: boolean; photo?: string | null }) {
   const top = [...doc.contact, ...doc.links];
   return (
     <div className="font-[Arial,Helvetica,sans-serif] text-[9.6pt] leading-[1.35] text-black">
-      <h1 className="text-[16pt] font-bold">{doc.name || "CV maître"}</h1>
-      {top.length > 0 && (
-        <p className="mt-0.5">
-          {top.map((it, k) => <span key={k}>{k > 0 && " | "}<A it={it} /></span>)}
-        </p>
-      )}
+      <header className={`break-inside-avoid ${photo ? "flex items-center gap-5" : ""}`}>
+        <Photo src={photo} />
+        <div className="min-w-0 flex-1">
+          <h1 className="text-[16pt] font-bold">{doc.name || "CV maître"}</h1>
+          {top.length > 0 && (
+            <p className="mt-0.5">
+              {top.map((it, k) => <span key={k}>{k > 0 && " | "}<A it={it} /></span>)}
+            </p>
+          )}
+        </div>
+      </header>
 
       {withTargets && doc.targets.length > 0 && (
         <>
