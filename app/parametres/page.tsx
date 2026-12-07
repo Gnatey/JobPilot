@@ -29,7 +29,7 @@ export default async function Parametres({ searchParams }: { searchParams: Promi
   const admin = isOwner(user.email);
   const [{ data: gmail }, { count }, profile, used] = await Promise.all([
     supabase.from("gmail_accounts").select("email, last_sync_at").maybeSingle(),
-    supabase.from("emails").select("id", { count: "exact", head: true }),
+    supabase.from("emails").select("id", { count: "exact", head: true }).neq("category", "autre"), // sans mes messages ni les e-mails sans rapport (mémorisés sans contenu)
     getProfile(supabase, user),
     usedToday(supabase, user.id),
   ]);

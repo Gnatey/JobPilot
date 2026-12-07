@@ -92,7 +92,8 @@ export async function computeStats(supabase: SupabaseClient) {
   const channelLabel = (c: string | null) => (!c ? "" : c === "texte" ? "Annonce collée (sans lien)" : c);
 
   const emailCats: Record<string, number> = {};
-  for (const e of emails ?? []) emailCats[e.category ?? "autre"] = (emailCats[e.category ?? "autre"] ?? 0) + 1;
+  // « autre » : mes propres messages et les e-mails sans rapport mémorisés sans contenu par la synchro : ce ne sont pas des e-mails de recrutement
+  for (const e of emails ?? []) if (e.category !== "autre") emailCats[e.category ?? "autre"] = (emailCats[e.category ?? "autre"] ?? 0) + 1;
 
   // Tri des offres proposées (Recommandées)
   const reasons: Record<string, number> = {};

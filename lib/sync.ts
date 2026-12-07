@@ -25,6 +25,10 @@ import { must } from "./db-must";
  * La synchro NE LIT PLUS les offres des alertes emploi (décision de Juliana, 2 décembre : cette lecture passera dans l'onglet Recherche).
  * Elle range les e-mails de recruteurs et fait avancer les candidatures ; un e-mail d'alerte est seulement rangé (sans IA, sans offre extraite). */
 
+/** Identifiants lus dans Gmail (sans contenu, 100 par page), e-mails lus par passage, e-mails envoyés à l'IA en un paquet.
+ *  Paquet de 12 : à 40, la demande dépassait la limite de débit du palier gratuit de Groq (8 000 jetons par minute) et tombait chez Gemini, déjà saturé. */
+const LIST_MAX = 600, READ_MAX = 120, CLASSIFY_BATCH = 12;
+
 export async function syncGmail(supabase: SupabaseClient, userId: string) {
   const { data: acc } = await supabase.from("gmail_accounts").select("*").eq("user_id", userId).maybeSingle();
   if (!acc) return { skipped: "gmail non connecté" };
@@ -32,19 +36,28 @@ export async function syncGmail(supabase: SupabaseClient, userId: string) {
   const token = await gmailAccessToken(supabase, userId, acc.refresh_token);
   // L'accès fonctionne (de nouveau) : l'avertissement « Reconnecter Gmail » n'a plus lieu d'être
   if (profile.preferences?.gmail_issue) await patchPreferences(supabase, userId, { gmail_issue: undefined }).catch(() => {});
-  const since = acc.last_sync_at ? Math.max(2, Math.ceil((Date.now() - new Date(acc.last_sync_at).getTime()) / 864e5) + 1) : 30;
-  const listed = await listJobEmails(token, Math.min(since, 180));
+  // Fenêtre : au moins 30 jours, toujours. Ce qui reste à lire se décide sur les e-mails déjà rangés (plus bas), pas sur la date de dernière synchro :
+  // avant, chaque synchro réduisait la fenêtre à 2 jours, et une réponse manquée (paquet coupé, IA saturée) sortait de la fenêtre pour de bon.
+  const since = Math.max(30, acc.last_sync_at ? Math.ceil((Date.now() - new Date(acc.last_sync_at).getTime()) / 864e5) + 1 : 0);
+  const listed = await listJobEmails(token, Math.min(since, 180), LIST_MAX);
 
-  const { data: known } = await supabase.from("emails").select("gmail_id").eq("user_id", userId).in("gmail_id", listed.map((m) => m.id).concat("_"));
-  const knownSet = new Set((known ?? []).map((k) => k.gmail_id));
-  const fresh = listed.filter((m) => !knownSet.has(m.id)).slice(0, 120);
+  // Les e-mails déjà rangés sont retirés AVANT de couper à READ_MAX : avant, la synchro ne regardait que les 150 plus récents (souvent des alertes),
+  // en lisait 120, puis avançait sa date : une réponse de recruteur plus ancienne n'était jamais lue (reproduit par tests/sync-suivi.test.ts).
+  const knownSet = new Set<string>();
+  for (let i = 0; i < listed.length; i += 100) {
+    const { data: known } = await supabase.from("emails").select("gmail_id").eq("user_id", userId).in("gmail_id", listed.slice(i, i + 100).map((m) => m.id));
+    for (const k of known ?? []) knownSet.add(k.gmail_id);
+  }
+  const unread = listed.filter((m) => !knownSet.has(m.id));
+  const fresh = unread.slice(0, READ_MAX);
   const fetched = (await Promise.all(fresh.map((m) => fetchMeta(token, m.id)))).filter((m) => m !== null);
 
   // Mes propres messages (envoyés, brouillons, écrits depuis mon adresse) ne sont jamais des réponses de recruteurs : rangés sans IA, sans toucher au suivi
   const own = (acc.email || (await gmailEmail(token).catch(() => null)) || "").toLowerCase();
   const metas = fetched.filter((m) => !isOwnMail(m, own));
   const mine = fetched.filter((m) => isOwnMail(m, own));
-  let partial = false, stopped: "ia" | undefined, read = 0;
+  // Il reste des e-mails à lire après ce passage : la date de dernière synchro n'avance pas, le prochain passage reprend là
+  let partial = unread.length > fresh.length, stopped: "ia" | undefined, read = 0;
   if (mine.length) {
     const { error } = await supabase.from("emails").upsert(
       mine.map((m) => ({ user_id: userId, gmail_id: m.id, thread_id: m.threadId, from_addr: m.from, subject: m.subject, snippet: m.snippet, received_at: m.date, category: "autre", application_id: null })),
@@ -54,14 +67,14 @@ export async function syncGmail(supabase: SupabaseClient, userId: string) {
   }
 
   const { data: apps } = await fetchAll((a, b) => supabase.from("applications").select("id, company, title, status, applied_at").eq("user_id", userId).order("id").range(a, b));
-  const companies = (apps ?? []).map((a) => a.company);
+  const companies = [...new Set((apps ?? []).map((a) => a.company).filter(Boolean))]; // chaque entreprise une fois : la liste part avec chaque paquet d'e-mails
 
   // Étapes courtes et reprenables : si le temps ou l'IA manque, on garde ce qui est lu, on le dit (`partial`) et la synchro suivante reprend là
   // (les emails déjà rangés sont ignorés, la date de dernière synchro n'avance pas tant que tout n'est pas lu).
   let classified: Awaited<ReturnType<typeof classifyEmails>> = [];
-  for (let i = 0; i < metas.length; i += 40) {
+  for (let i = 0; i < metas.length; i += CLASSIFY_BATCH) {
     if (timeLeft() < 25_000) { partial = true; break; }
-    const part = metas.slice(i, i + 40);
+    const part = metas.slice(i, i + CLASSIFY_BATCH);
     const batch = part.map((m) => ({ id: m.id, from: m.from, subject: m.subject, snippet: m.snippet.slice(0, 300) }));
     try {
       classified = classified.concat(await classifyEmails(batch, companies));
@@ -78,6 +91,17 @@ export async function syncGmail(supabase: SupabaseClient, userId: string) {
   const ordered = classified
     .filter((c) => c.is_job_related)
     .sort((a, b) => (byId.get(a.id)?.date ?? "").localeCompare(byId.get(b.id)?.date ?? ""));
+
+  // Un e-mail que l'IA a jugé sans rapport avec la recherche d'emploi est mémorisé SANS son contenu (identifiant et date seulement, catégorie « autre ») :
+  // sans cela il restait « non lu » pour toujours, était reclassé à chaque synchro (IA dépensée pour rien) et prenait la place des vraies réponses.
+  const noise = classified.filter((c) => !c.is_job_related && byId.has(c.id));
+  if (noise.length) {
+    const { error } = await supabase.from("emails").upsert(
+      noise.map((c) => { const m = byId.get(c.id)!; return { user_id: userId, gmail_id: m.id, thread_id: m.threadId, received_at: m.date, category: "autre", application_id: null }; }),
+      { onConflict: "user_id,gmail_id" }
+    );
+    if (error) partial = true;
+  }
 
   let stored = 0, updated = 0;
   for (const c of ordered) {

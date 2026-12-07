@@ -276,7 +276,8 @@ export async function classifyEmails(emails: EmailInput[], companies: string[]):
   const r = await structured<{ items: EmailClass[] }>({
     fast: true,
     noTraining: true, // contenu Gmail : jamais chez un fournisseur qui entraîne ses modèles avec l'offre gratuite
-    maxTokens: 8000,
+    // Place de réponse proportionnée au paquet (≈ 60 jetons par e-mail) : 8 000 fixes + la réflexion dépassaient à eux seuls la limite de Groq (8 000 jetons par minute)
+    maxTokens: Math.min(8000, 600 + emails.length * 90),
     system: `Tu tries des emails de recherche d'emploi.
 Catégories : accuse_reception, refus, entretien (invitation ou planification), test (cas pratique, test technique), offre (proposition d'embauche), relance_recruteur (un recruteur/cabinet qui la contacte), alerte_offres (newsletters, alertes d'offres), autre.
 refus : uniquement un message d'une entreprise ou d'un recruteur qui écarte sa candidature. Un message écrit par la personne elle-même (même si elle décline une mission) n'est jamais un refus.
