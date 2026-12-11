@@ -21,7 +21,6 @@ import { OtherBoards } from "@/components/other-boards";
 import { CompanyDirectory } from "@/components/company-directory";
 import { useFeedback } from "@/components/ui/feedback";
 import { refreshBadges } from "@/components/nav";
-import { isExpiredMessage } from "@/lib/gmail-errors";
 
 type Result = {
   key: string; source: string; id: string; title: string; company: string; location: string; contract: string; salary: string; experience: string;
@@ -61,7 +60,7 @@ export default function Recherche() {
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [fromQuestionnaire, setFromQuestionnaire] = useState(false);
   const [working, setWorking] = useState<"save" | "day" | "more" | null>(null);
-  const [phase, setPhase] = useState<string | null>(null); // étape en cours de « Préparer ma journée » : Suivi, e-mails, sites
+  const [phase, setPhase] = useState<string | null>(null); // étape en cours de « Préparer ma journée » : alertes e-mail, sites
   const [day, setDay] = useState<DayStats | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -165,25 +164,7 @@ export default function Recherche() {
     setWorking(null);
   }
 
-  /**
-   * Étape 1 : met le Suivi à jour (réponses de recruteurs lues dans Gmail). Rend une phrase pour le bilan, ou null si Gmail n'est pas connecté.
-   * Jamais bloquante : si Gmail ou l'IA ne répond pas, la recherche continue avec les sites.
-   */
-  async function updateSuivi(): Promise<string | null> {
-    let scanned = 0, updated = 0;
-    for (let pass = 0; pass < 2; pass++) {
-      const r = await fetch("/api/gmail/sync", { method: "POST" }).then((x) => x.json()).catch(() => ({ error: "Connexion interrompue." }));
-      if (r.error) return isExpiredMessage(r.error) ? "Gmail est à reconnecter (Réglages) : ton Suivi n'a pas été mis à jour." : `Suivi non mis à jour : ${r.error}`;
-      if (r.gmail?.skipped) return null;
-      scanned += r.gmail?.scanned ?? 0; updated += r.gmail?.updated ?? 0;
-      if (!r.partial || r.gmail?.stopped === "ia") {
-        return `Suivi : ${plural(scanned, "e-mail lu", "e-mails lus")}, ${plural(updated, "statut mis à jour", "statuts mis à jour")}.${r.gmail?.stopped === "ia" ? " L'IA de Google est saturée : il reste des e-mails à lire, relance plus tard." : ""}`;
-      }
-    }
-    return `Suivi : ${plural(scanned, "e-mail lu", "e-mails lus")}, ${plural(updated, "statut mis à jour", "statuts mis à jour")}. Il en reste : relance pour continuer.`;
-  }
-
-  /** Étape 2 : lit les alertes emploi rangées dans Gmail jusqu'à avoir `want` nouvelles offres. Rend une phrase pour le bilan, ou null s'il n'y avait rien à lire. */
+  /** Étape 1 : lit les alertes emploi rangées dans Gmail jusqu'à avoir `want` nouvelles offres. Rend une phrase pour le bilan, ou null s'il n'y avait rien à lire. */
   async function readMails(want: number): Promise<string | null> {
     let fresh = 0, mails = 0, why = "";
     for (let pass = 0; pass < 3; pass++) {
@@ -202,7 +183,7 @@ export default function Recherche() {
   }
 
   /**
-   * Bouton 2 : enregistre les critères s'ils ont changé, puis, dans l'ordre, met le Suivi à jour (Gmail), lit les alertes e-mail, cherche sur les sites d'offres,
+   * Bouton 2 : enregistre les critères s'ils ont changé, puis, dans l'ordre, lit les alertes e-mail, cherche sur les sites d'offres (ce qui alimentait Recommandées le matin),
    * choisit les `quota` meilleures offres et ouvre le Tri rapide. « Voir d'autres offres du même type » (`more`) ne refait que le choix.
    */
   async function prepareDay(more = false) {
@@ -211,9 +192,6 @@ export default function Recherche() {
     if (!more && (dirty || savedSig === null || savedQuota !== quota) && !(await saveCriteria(true))) return setWorking(null);
     const lines: string[] = [];
     if (!more) {
-      setPhase("Mise à jour de ton Suivi…");
-      const suivi = await updateSuivi();
-      if (suivi) lines.push(suivi);
       setPhase("Lecture de tes alertes e-mail…");
       const mails = await readMails(quota);
       if (mails) lines.push(mails);
@@ -323,7 +301,7 @@ export default function Recherche() {
 
   return (
     <>
-      <PageTitle title="Recherche" sub="Dis ce que tu cherches aujourd'hui. Valide tes critères (ils remplacent les précédents), puis prépare ta journée : l'app choisit tes meilleures offres et ouvre le Tri rapide." />
+      <PageTitle title="Recherche" sub="Dis ce que tu cherches aujourd'hui. Valide tes critères (ils remplacent les précédents), puis prépare ta journée : l'app lit tes alertes e-mail, cherche sur les sites d'emploi, choisit tes meilleures offres et ouvre le Tri rapide." />
 
       {day && (
         <section className="mb-6 rounded-2xl border border-line bg-surface p-4 md:p-5" aria-label="Ma journée">
@@ -432,7 +410,7 @@ export default function Recherche() {
             <button type="button" className="btn btn-primary btn-xl w-full justify-center" onClick={() => prepareDay(false)} disabled={working !== null}>
               {working === "day" ? <><Loader2 size={18} className="animate-spin" /> {phase ?? "Je prépare ta liste…"}</> : <><span className="grid h-6 w-6 place-items-center rounded-full bg-chrome text-xs font-bold text-marigold" aria-hidden>2</span> Préparer ma journée ({quota})</>}
             </button>
-            <p className="mt-2 text-sm text-muted">Met ton Suivi à jour avec tes réponses de recruteurs, lit tes alertes e-mail, cherche sur les sites d'emploi, choisit tes {quota} meilleures offres, puis ouvre le Tri rapide. Rien ne part tout seul le matin : c'est ici que tout se lance. L'IA ne lit que tes e-mails ; l'analyse complète d'une offre se lance quand tu prépares son CV.</p>
+            <p className="mt-2 text-sm text-muted">Lit tes alertes e-mail et cherche sur les sites d'emploi, choisit tes {quota} meilleures offres, puis ouvre le Tri rapide. Les offres ne se cherchent plus toutes seules le matin : c'est ici qu'elles arrivent. L'IA ne lit que tes e-mails ; l'analyse complète d'une offre se lance quand tu prépares son CV.</p>
           </div>
         </div>
 

@@ -23,20 +23,20 @@ ok("les e-mails sont toujours classés par l'IA (catégories de suivi)", /classi
 ok("les mails envoyés par la personne sont toujours rangés sans IA", /isOwnMail\(m, own\)/.test(body));
 ok("la date de dernière synchro n'avance que si tout est lu", /if \(!partial\) await supabase\.from\("gmail_accounts"\)\.update\(\{ last_sync_at/.test(body));
 
-// 11 décembre 2026 (« la mise à jour du suivi et la récupération des offres seront mises dans Recherche ») : ni la tâche du matin ni le bouton de Suivi
-// ne cherchent plus d'offres ni n'analysent quoi que ce soit avec l'IA ; la tâche du matin ne lit plus Gmail du tout.
+// 11 décembre 2026 (« le ménage et la synchro Gmail restent où ils sont ; ce qui alimentait Recommandées se déplace dans Recherche, juste raccorder ») :
+// la tâche du matin et le bouton « Tout synchroniser » gardent Gmail (Suivi), la liste du jour et l'analyse, mais ne relancent plus les recherches d'offres.
 const cron = read("app/api/cron/daily/route.ts");
-ok("la tâche du matin ne lit plus Gmail (syncGmail)", !/syncGmail/.test(cron));
-ok("la tâche du matin ne relance plus les recherches, ne prépare plus la liste du jour et n'analyse plus d'offre", !/runSavedSearches|prepareDayAuto|autoPrepare/.test(cron));
-ok("la tâche du matin garde le ménage sans IA et le récap", /mergeDuplicateApplications\(admin, user_id\)/.test(cron) && /healLines\(admin, user_id\)/.test(cron) && /refitStock\(admin, user_id\)/.test(cron) && /sendDailyRecap\(admin, user_id\)/.test(cron));
+ok("la tâche du matin lit toujours Gmail pour le Suivi (syncGmail)", /syncGmail\(admin, user_id\)/.test(cron));
+ok("la tâche du matin ne relance plus les recherches d'offres (elles se lancent depuis Recherche)", !/runSavedSearches/.test(cron));
+ok("la tâche du matin garde le ménage, la liste du jour, l'analyse et le récap", /mergeDuplicateApplications\(admin, user_id\)/.test(cron) && /healLines\(admin, user_id\)/.test(cron) && /refitStock\(admin, user_id\)/.test(cron) && /prepareDayAuto\(admin, user_id\)/.test(cron) && /autoPrepare\(admin, user_id\)/.test(cron) && /sendDailyRecap\(admin, user_id\)/.test(cron));
 const sub = read("app/api/gmail/sync/route.ts");
-ok("le bouton de mise à jour du Suivi lit toujours Gmail (syncGmail)", /syncGmail\(/.test(sub));
-ok("le bouton de mise à jour du Suivi ne cherche plus d'offres et n'analyse plus d'offre", !/runSavedSearches|autoPrepare/.test(sub));
-// La lecture des alertes et la recherche se lancent depuis Recherche
+ok("« Tout synchroniser » lit toujours Gmail (syncGmail) et prépare toujours les meilleures offres", /syncGmail\(/.test(sub) && /autoPrepare\(/.test(sub));
+ok("« Tout synchroniser » ne relance plus les recherches d'offres", !/runSavedSearches/.test(sub));
+// La lecture des alertes et la recherche sur les sites se lancent depuis Recherche, par le bouton 2 : alertes e-mail, puis sites, puis choix
 const rech = read("app/recherche/page.tsx");
-ok("Recherche met le Suivi à jour, lit les alertes e-mail puis cherche sur les sites, dans cet ordre", (() => {
-  const i = rech.indexOf("await updateSuivi()"), j = rech.indexOf("await readMails(quota)"), k = rech.indexOf('fetch("/api/day"');
-  return i > 0 && j > i && k > j;
+ok("Recherche (bouton 2) lit les alertes e-mail puis cherche sur les sites, dans cet ordre, et ne touche plus au Suivi", (() => {
+  const j = rech.indexOf("await readMails(quota)"), k = rech.indexOf('fetch("/api/day"');
+  return j > 0 && k > j && !/updateSuivi|\/api\/gmail\/sync/.test(rech);
 })());
 ok("la route de lecture des alertes existe et passe par lib/mail-offers.ts", /readAlertMails\(/.test(read("app/api/search/mails/route.ts")));
 ok("le bouton « Tout synchroniser » ne compte plus d'offres venues de Gmail", !/gmail\?\.recommended/.test(read("components/sync-button.tsx")));
