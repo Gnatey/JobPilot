@@ -457,8 +457,9 @@ const tr: Record<string, string> = {
   "Ajouter": "Ekle",
   "Aucune phrase pour l'instant : aucune offre n'est masquée pour ça.": "Henüz ifade yok: bunun için hiçbir teklif gizlenmiyor.",
   "Retirer « {1} »": "“{1}” ifadesini kaldır",
-  "Proposées d'après les notes « Autre » que tu as écrites (clique pour ajouter) :": "Yazdığın “Diğer” notlarından öneriler (eklemek için tıkla):",
   "La liste est pleine : retire une phrase d'abord.": "Liste dolu: önce bir ifadeyi kaldır.",
   "Cette phrase est déjà dans la liste, ou trop courte.": "Bu ifade zaten listede ya da çok kısa.",
+  "Reprises directement de tes notes « Autre » : {1}.": "“Diğer” notlarından doğrudan alınanlar: {1}.",
+  "Mots seuls tirés de tes notes « Autre » (trop courants pour être repris tout seuls : clique pour ajouter) :": "“Diğer” notlarından tek kelimeler (otomatik alınamayacak kadar yaygın: eklemek için tıkla):",
 };
 export default tr;

@@ -58,6 +58,7 @@ export type Profile = {
     day?: DayList | null;       // liste du jour (offres préparées par Recherche, restées dans Recommandées › À trier)
     fit_sig?: string;           // empreinte du dernier tri « offres adaptées à mon profil » (voir lib/fit.ts)
     refused_phrases?: string[]; // phrases refusées (Réglages) : une offre dont le texte en contient une est masquée (voir lib/refused-phrases.ts)
+    refused_dismissed?: string[]; // phrases que la personne a retirées de sa liste : jamais reprises toutes seules depuis ses notes « Autre »
   };
   rules: string[];
   todo: string[];

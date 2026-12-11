@@ -457,8 +457,9 @@ const en: Record<string, string> = {
   "Ajouter": "Add",
   "Aucune phrase pour l'instant : aucune offre n'est masquée pour ça.": "No phrase yet: no offer is hidden for this.",
   "Retirer « {1} »": "Remove “{1}”",
-  "Proposées d'après les notes « Autre » que tu as écrites (clique pour ajouter) :": "Suggested from the “Other” notes you wrote (click to add):",
   "La liste est pleine : retire une phrase d'abord.": "The list is full: remove a phrase first.",
   "Cette phrase est déjà dans la liste, ou trop courte.": "This phrase is already in the list, or too short.",
+  "Reprises directement de tes notes « Autre » : {1}.": "Taken directly from your “Other” notes: {1}.",
+  "Mots seuls tirés de tes notes « Autre » (trop courants pour être repris tout seuls : clique pour ajouter) :": "Single words from your “Other” notes (too common to be taken automatically: click to add):",
 };
 export default en;

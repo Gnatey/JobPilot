@@ -1,5 +1,5 @@
 import { ok, done } from "./helpers";
-import { cleanPhrases, refusedHit, noteSuggestions, fold, MAX_PHRASES, MAX_PHRASE_LENGTH } from "../lib/refused-phrases";
+import { cleanPhrases, directPhrases, refusedHit, noteSuggestions, fold, MAX_DISMISSED, MAX_PHRASES, MAX_PHRASE_LENGTH } from "../lib/refused-phrases";
 
 // --- fold
 ok("fold : accents, casse, apostrophes et ponctuation ne comptent pas", fold("L’Anglais  COURANT, exigé !") === "l anglais courant exige");
@@ -33,5 +33,16 @@ ok("noteSuggestions : ce qui est déjà dans la liste n'est plus proposé", !not
 ok("noteSuggestions : seules les notes « autre: » comptent", noteSuggestions(["metier", "trop_senior", "fit_phrase:anglais courant", null, undefined], []).length === 0);
 ok("noteSuggestions : une note vide ou trop courte ne donne rien", noteSuggestions(["autre:", "autre:  ", "autre: a"], []).length === 0);
 ok("noteSuggestions : bornée", noteSuggestions(Array.from({ length: 40 }, (_, i) => `autre: phrase refusee ${i}`), [], 5).length === 5);
+
+// --- reprise directe des notes « Autre » (paquet 43)
+{
+  const sug2 = noteSuggestions(reasons, []);
+  const direct = directPhrases(sug2, []);
+  ok("directPhrases : les phrases de deux mots ou plus entrent toutes seules (« anglais courant », « très bon niveau »)", direct.includes("anglais courant") && direct.includes("très bon niveau"));
+  ok("directPhrases : un mot seul (« école ») reste une proposition, jamais reprise toute seule", !direct.includes("école") && sug2.some((s) => s.phrase === "école"));
+  ok("directPhrases : bornée par la place restante de la liste", directPhrases(sug2, Array.from({ length: MAX_PHRASES - 1 }, (_, i) => `phrase numero ${i}`)).length === 1 && directPhrases(sug2, Array.from({ length: MAX_PHRASES }, (_, i) => `phrase numero ${i}`)).length === 0);
+  ok("une phrase retirée à la main n'est jamais reprise ni reproposée", !directPhrases(noteSuggestions(reasons, [], 12, ["Anglais courant"]), []).includes("anglais courant") && !noteSuggestions(reasons, [], 12, ["école"]).some((s) => s.phrase === "école"));
+  ok("cleanPhrases : le plafond se règle (mémoire des retraits plus large que la liste)", cleanPhrases(Array.from({ length: 50 }, (_, i) => `retrait numero ${i}`), MAX_DISMISSED).length === 50 && cleanPhrases(Array.from({ length: 50 }, (_, i) => `retrait numero ${i}`)).length === MAX_PHRASES);
+}
 
 done();

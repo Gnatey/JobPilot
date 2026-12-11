@@ -579,3 +579,9 @@ Signalé par Juliana avec son PDF (exporté depuis Chrome sur iPhone) : « les C
 - **Non vérifié** : vrais sites (Indeed et LinkedIn bloquent la lecture), vrai Gmail, vraie base, vraie IA, écran en navigateur derrière la connexion ; durée réelle d'une préparation de 14 offres.
 - **À savoir** : la liste de phrases est vide tant qu'elle ne clique pas sur « + » ; « école » seul est trop vague ; le titre seul n'écarte plus rien (cas Aosis).
 
+### 11 décembre 2026, 17 h 20 : paquet 43, les notes « Autre » reprises directement (branche `paquet-43-autre-direct`, PAS livré)
+- **Demande** (Juliana, juste après la mise en ligne du paquet 42) : « relis aussi "Autre" à cette partie-là, ça récupère directement ». Lecture prise : les notes « Autre » doivent entrer seules dans la liste des phrases refusées (je lui avais dit qu'elle était vide et à remplir).
+- **Fait** : `lib/refused-pickup.ts` ; reprise à la préparation de la liste du jour et à l'ouverture de Réglages ; phrases de deux mots ou plus seulement (un mot seul comme « école » reste une proposition à cliquer) ; mémoire des phrases retirées à la main (`refused_dismissed`) ; `like()` ajouté à la fausse base des tests.
+- **Vérifié** : tests `refused-pickup` et `refused-phrases`, i18n.
+- **Non vérifié** : vraies notes de Juliana, Réglages en navigateur derrière la connexion.
+
