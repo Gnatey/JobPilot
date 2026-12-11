@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Profile } from "./types";
-import { fitCheck, fitSignature, type FitReason } from "./fit";
+import { fitCheck, fitSignature, fitStored } from "./fit";
 import { staysAsIs } from "./reco-age";
 import { quickScore } from "./quick-score";
 import { patchPreferences } from "./profile";
@@ -23,7 +23,7 @@ export async function ensureFit(supabase: SupabaseClient, userId: string, profil
   const sig = fitSignature(profile, roles);
   if (!force && profile.preferences?.fit_sig === sig) return null;
 
-  const hide = new Map<FitReason, string[]>();
+  const hide = new Map<string, string[]>();
   const show: string[] = [];
   const seniorOn: string[] = [];
   const seniorOff: string[] = [];
@@ -41,11 +41,11 @@ export async function ensureFit(supabase: SupabaseClient, userId: string, profil
       if (r.status === "new") {
         const q = quickScore(profile, r.title ?? "", text, null, r.company ?? "");
         if (q.senior !== r.senior) (q.senior ? seniorOn : seniorOff).push(r.id);
-        if (!fit.ok) hide.set(fit.reason, [...(hide.get(fit.reason) ?? []), r.id]);
+        if (!fit.ok) hide.set(fitStored(fit), [...(hide.get(fitStored(fit)) ?? []), r.id]);
       } else if (fit.ok) {
         show.push(r.id);
-      } else if (r.reject_reason !== fit.reason) {
-        hide.set(fit.reason, [...(hide.get(fit.reason) ?? []), r.id]);
+      } else if (r.reject_reason !== fitStored(fit)) {
+        hide.set(fitStored(fit), [...(hide.get(fitStored(fit)) ?? []), r.id]);
       }
     }
     if ((data?.length ?? 0) < 400) break;

@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { gmailAccessToken } from "./gmail-token";
 import { extractAlertOffers } from "./ai";
 import { quickScore } from "./quick-score";
-import { fitCheck } from "./fit";
+import { fitCheck, fitStored } from "./fit";
 import { criteriaRoles } from "./fit-stock";
 import { computeLearning } from "./learning";
 import { getProfileById } from "./profile";
@@ -122,7 +122,7 @@ export async function readAlertMails(supabase: SupabaseClient, userId: string, o
       // Une alerte contient de tout (stages, alternances, métiers voisins) : ce qui n'est pas pour toi est rangé dans « Masquées », pas dans À trier
       const fit = fitCheck(profile, { title: o.title, text: `${o.snippet} ${o.location}` }, { roles: criteriaRoles(profile) });
       return {
-        status: fit.ok ? "new" : "filtered", reject_reason: fit.ok ? null : fit.reason,
+        status: fit.ok ? "new" : "filtered", reject_reason: fit.ok ? null : fitStored(fit),
         user_id: userId, origin: "email", source: detectSource(url) === "Site entreprise" ? senderName(from) : detectSource(url),
         dedupe_key: dedupeKey(url, o.title, o.company), title: o.title, company: o.company, location: o.location,
         url: url || null, snippet: (o.snippet ?? "").slice(0, 280), quick_score: q.score, matched: q.matched, senior: q.senior, email_id: m.gmail_id, received_at: m.received_at,

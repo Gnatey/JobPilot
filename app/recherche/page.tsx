@@ -21,6 +21,9 @@ import { OtherBoards } from "@/components/other-boards";
 import { CompanyDirectory } from "@/components/company-directory";
 import { useFeedback } from "@/components/ui/feedback";
 import { refreshBadges } from "@/components/nav";
+import { prepareLoop, shortfallNote } from "@/lib/day-loop";
+import { runChecks } from "@/lib/check-run";
+import { applyNote } from "@/lib/check-apply";
 
 type Result = {
   key: string; source: string; id: string; title: string; company: string; location: string; contract: string; salary: string; experience: string;
@@ -183,8 +186,9 @@ export default function Recherche() {
   }
 
   /**
-   * Bouton 2 : enregistre les critères s'ils ont changé, puis, dans l'ordre, lit les alertes e-mail, cherche sur les sites d'offres (ce qui alimentait Recommandées le matin),
-   * choisit les `quota` meilleures offres, qui restent dans Recommandées › À trier, où l'on arrive (le Tri rapide n'existe plus). « Voir d'autres offres du même type » (`more`) ne refait que le choix.
+   * Bouton 2 : enregistre les critères s'ils ont changé, puis, dans l'ordre : lit les alertes e-mail (Gmail d'abord, une seule fois), cherche sur les sites d'offres, VÉRIFIE les annonces
+   * retenues (disparues, au-delà de la limite d'années, phrase refusée : écartées) et, s'il en manque pour atteindre le nombre demandé, cherche la page suivante des sites pour compléter
+   * (`prepareLoop`, lib/day-loop.ts : jusqu'à MAX_PAGE tours). Les offres gardées restent dans Recommandées › À trier, où l'on arrive. « Voir d'autres offres du même type » (`more`) : un tour, vérifié.
    */
   async function prepareDay(more = false) {
     setWorking(more ? "more" : "day");
@@ -196,17 +200,33 @@ export default function Recherche() {
       const mails = await readMails(quota);
       if (mails) lines.push(mails);
     }
-    setPhase("Recherche sur les sites d'emploi…");
-    const r = await fetch("/api/day", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ more }) })
-      .then((x) => x.json()).catch(() => ({ error: "Connexion interrompue, réessaie." }));
+    const loop = await prepareLoop({
+      quota,
+      more,
+      callDay: async ({ page, refill, more: m, round }) => {
+        setPhase(round === 1 ? "Recherche sur les sites d'emploi…" : `Il en manque : page ${page} des sites d'emploi…`);
+        const body = refill ? { refill: true, page } : { more: m };
+        return fetch("/api/day", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+          .then((x) => x.json()).catch(() => ({ error: "Connexion interrompue, réessaie." }));
+      },
+      check: async (ids, round) => {
+        setPhase(round === 1 ? `Vérification des annonces (${ids.length})…` : `Page ${round} : vérification des annonces (${ids.length})…`);
+        return runChecks({ endpoint: "/api/recommendations/check-day", ids, cancelled: () => false });
+      },
+    });
     setWorking(null);
     setPhase(null);
     refreshBadges();
-    if (r.error) return setErr([...lines, r.error].join(" "));
-    if (r.ids?.length) await loadDay(r.ids);
-    const text = [...lines, r.message].filter(Boolean).join(" ");
-    if (text) { setNotice(text); if (r.added || r.left || lines.length) toast(text, { tone: "info", ms: 12000 }); }
-    if (r.left > 0) router.push("/recommandees");
+    const r = loop.last;
+    if (loop.error && !r) return setErr([...lines, loop.error].join(" "));
+    if (r?.ids?.length) await loadDay(r.ids);
+    const checked = applyNote(loop.tally, c.maxYears ?? null);
+    const lack = shortfallNote(loop, quota, r?.why);
+    // Le message de la liste du jour (« Je n'ai trouvé que N offres… ») ne sert que quand la boucle n'a rien à dire de plus : un seul tour sans note de manque (« d'autres offres », etc.)
+    const dayMessage = !lack && loop.rounds === 1 ? r?.message : "";
+    const text = [...lines, checked, loop.error, lack, dayMessage].filter(Boolean).join(" ");
+    if (text) { setNotice(text); if (r?.added || loop.left || lines.length || loop.tally.checked) toast(text, { tone: "info", ms: 12000 }); }
+    if (loop.left > 0) router.push("/recommandees");
   }
 
   async function run(given?: SearchCriteria) {
@@ -301,7 +321,7 @@ export default function Recherche() {
 
   return (
     <>
-      <PageTitle title="Recherche" sub="Dis ce que tu cherches aujourd'hui. Valide tes critères (ils remplacent les précédents), puis prépare ta journée : l'app lit tes alertes e-mail, cherche sur les sites d'emploi, choisit tes meilleures offres et ouvre Recommandées." />
+      <PageTitle title="Recherche" sub="Dis ce que tu cherches aujourd'hui. Valide tes critères (ils remplacent les précédents), puis prépare ta journée : l'app lit tes alertes e-mail, cherche sur les sites d'emploi, vérifie les annonces, choisit tes meilleures offres et ouvre Recommandées." />
 
       {day && (
         <section className="mb-6 rounded-2xl border border-line bg-surface p-4 md:p-5" aria-label="Ma journée">
@@ -410,7 +430,7 @@ export default function Recherche() {
             <button type="button" className="btn btn-primary btn-xl w-full justify-center" onClick={() => prepareDay(false)} disabled={working !== null}>
               {working === "day" ? <><Loader2 size={18} className="animate-spin" /> {phase ?? "Je prépare ta liste…"}</> : <><span className="grid h-6 w-6 place-items-center rounded-full bg-chrome text-xs font-bold text-marigold" aria-hidden>2</span> Préparer ma journée ({quota})</>}
             </button>
-            <p className="mt-2 text-sm text-muted">Lit tes alertes e-mail et cherche sur les sites d'emploi, choisit tes {quota} meilleures offres, puis ouvre Recommandées. Les offres ne se cherchent plus toutes seules le matin : c'est ici qu'elles arrivent. L'IA ne lit que tes e-mails ; l'analyse complète d'une offre se lance quand tu prépares son CV.</p>
+            <p className="mt-2 text-sm text-muted">Lit tes alertes e-mail, cherche sur les sites d'emploi, vérifie les annonces (disparues, trop d'années demandées, phrases refusées dans Réglages : écartées) et complète avec les pages suivantes jusqu'à {quota} offres, puis ouvre Recommandées. Les offres ne se cherchent plus toutes seules le matin : c'est ici qu'elles arrivent. L'IA ne lit que tes e-mails ; l'analyse complète d'une offre se lance quand tu prépares son CV.</p>
           </div>
         </div>
 
@@ -478,7 +498,7 @@ export default function Recherche() {
                       <p className="text-xs text-muted">{[o.experience, o.date ? `publiée le ${fmtDate(o.date)}` : "", `via ${o.source}`].filter(Boolean).join(", ")}</p>
                       {o.matched.length > 0 && <div className="mt-1.5 flex flex-wrap gap-1">{o.matched.map((m) => <span key={m} className="tag tag-good">{m}</span>)}</div>}
                       {o.penalties.length > 0 && <p className="mt-1 text-xs text-bad">{o.penalties.join(" ; ")}</p>}
-                      {o.fit_reason && <p className="mt-1 text-xs text-muted">Éloignée de tes postes visés.</p>}
+                      {o.fit_reason && <p className="mt-1 text-xs text-muted">{o.fit_reason === "fit_phrase" ? "Contient une phrase que tu refuses (Réglages)." : "Éloignée de tes postes visés."}</p>}
                     </div>
                   </div>
                   <div className={`mt-2 flex flex-wrap gap-2 ${isClose(o.quick_score) ? "md:pl-[6.5rem]" : ""}`}>

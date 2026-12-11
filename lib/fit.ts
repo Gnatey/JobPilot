@@ -1,4 +1,5 @@
-import type { Profile } from "./types";
+import { reasonDetail, reasonKey, type Profile } from "./types";
+import { cleanPhrases, fold, refusedHit } from "./refused-phrases";
 import { quickScore } from "./quick-score";
 import { strip, STOP, GENERIC, titleTokens, distinctive } from "./title-words";
 import { sameFamily } from "./role-family";
@@ -87,15 +88,25 @@ export function roleAffinity(title: string, roles: string[]): number {
 
 /* ---------- Verdict ---------- */
 
-export type FitReason = "fit_stage" | "fit_alternance" | "fit_metier";
+export type FitReason = "fit_stage" | "fit_alternance" | "fit_metier" | "fit_phrase";
 export type Fit = { ok: true } | { ok: false; reason: FitReason; detail: string };
 
 export const FIT_LABELS: Record<FitReason, string> = {
   fit_stage: "Stage (tu n'as pas coché ce contrat)",
   fit_alternance: "Alternance (tu n'as pas coché ce contrat)",
   fit_metier: "Métier éloigné de tes postes visés",
+  fit_phrase: "Contient une phrase que tu refuses",
 };
-export const isFitReason = (r?: string | null): r is FitReason => r === "fit_stage" || r === "fit_alternance" || r === "fit_metier";
+export const isFitReason = (r?: string | null): r is FitReason => r === "fit_stage" || r === "fit_alternance" || r === "fit_metier" || r === "fit_phrase";
+/** Ce qui est rangé dans `reject_reason` pour un verdict : la raison, plus la phrase refusée (« fit_phrase:anglais courant ») pour pouvoir l'afficher. */
+export const fitStored = (f: { reason: FitReason; detail: string }): string => (f.reason === "fit_phrase" ? `fit_phrase:${f.detail}` : f.reason);
+/** Le libellé affiché pour une offre masquée par le filtre (« Masquée : … »), ou null si la raison n'est pas de ce filtre. */
+export function fitLabel(stored?: string | null): string | null {
+  const key = reasonKey(stored);
+  if (key === "fit_phrase") return reasonDetail(stored) ? `${FIT_LABELS.fit_phrase} : « ${reasonDetail(stored)} »` : FIT_LABELS.fit_phrase;
+  if (key === "fit_texte") return reasonDetail(stored) ? `annonce lue : ${reasonDetail(stored)}` : "annonce lue : ne correspond pas à ce que tu cherches";
+  return isFitReason(stored) ? FIT_LABELS[stored] : null;
+}
 /** Le visiteur a explicitement remis l'offre dans sa liste : le filtre ne la masque plus. */
 export const KEPT = "garde";
 
@@ -135,14 +146,20 @@ export function fitCheck(profile: Profile, offer: { title: string; text?: string
     const skills = quickScore(profile, offer.title, text).matched.length;
     if (skills < 3) return { ok: false, reason: "fit_metier", detail: `aucun point commun avec ${roles.slice(0, 3).join(", ")}` };
   }
+
+  // 3. Phrases refusées (Réglages) : le texte lu en contient une (11 décembre 2026, paquet 42)
+  const hit = refusedHit(`${offer.title} ${text}`, profile.preferences?.refused_phrases);
+  if (hit) return { ok: false, reason: "fit_phrase", detail: hit };
   return { ok: true };
 }
 
 /** Empreinte de ce qui décide du filtre : quand elle change, le stock d'offres est revu une fois. */
 export function fitSignature(profile: Profile, roles: string[] = []): string {
   const p = profile.preferences ?? ({} as Profile["preferences"]);
+  // Les phrases refusées ne comptent dans l'empreinte que s'il y en a : sans elles, l'empreinte reste celle d'avant (aucune revue du stock pour rien)
+  const phrases = cleanPhrases(p.refused_phrases).map(fold).sort();
   const raw = JSON.stringify([
-    [...(p.contracts ?? [])].sort(), (profile.targets ?? []).map((t) => t.title).sort(), [...roles].sort(), p.max_years ?? null, "v1",
+    [...(p.contracts ?? [])].sort(), (profile.targets ?? []).map((t) => t.title).sort(), [...roles].sort(), p.max_years ?? null, "v1", ...(phrases.length ? [phrases] : []),
   ]);
   let h = 2166136261;
   for (let i = 0; i < raw.length; i++) { h ^= raw.charCodeAt(i); h = Math.imul(h, 16777619); }

@@ -2,6 +2,9 @@ import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { requireUser } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/profile";
+import { fetchAll } from "@/lib/paged";
+import { noteSuggestions } from "@/lib/refused-phrases";
+import { RefusedPhrases } from "@/components/refused-phrases";
 import { PageTitle, Section } from "@/components/ui/page-title";
 import { SyncButton } from "@/components/sync-button";
 import { ThemePicker } from "@/components/theme";
@@ -33,6 +36,13 @@ export default async function Parametres({ searchParams }: { searchParams: Promi
     getProfile(supabase, user),
     usedToday(supabase, user.id),
   ]);
+
+  // Les notes « Autre » déjà écrites en écartant des offres : proposées comme phrases refusées (jamais activées toutes seules)
+  const [noteRecos, noteOffers] = await Promise.all([
+    fetchAll<{ reject_reason: string | null }>((a, b) => supabase.from("recommendations").select("reject_reason").eq("user_id", user.id).like("reject_reason", "autre:%").order("id").range(a, b)),
+    fetchAll<{ reject_reason: string | null }>((a, b) => supabase.from("offers").select("reject_reason").eq("user_id", user.id).like("reject_reason", "autre:%").order("id").range(a, b)),
+  ]);
+  const suggestions = noteSuggestions([...noteRecos.data, ...noteOffers.data].map((r) => r.reject_reason), profile.preferences.refused_phrases);
 
   const gmailIssue = profile.preferences.gmail_issue ?? null;
   const recapOn = !!profile.preferences.daily_recap && !!profile.preferences.recap_send_ok;
@@ -88,6 +98,10 @@ export default async function Parametres({ searchParams }: { searchParams: Promi
 
       <Section title={t("Mes objectifs")}>
         <Prefs maxYears={profile.preferences.max_years ?? null} weeklyGoal={profile.preferences.weekly_goal ?? 5} dailyQuota={profile.preferences.daily_quota ?? 10} />
+      </Section>
+
+      <Section title={t("Phrases refusées")}>
+        <RefusedPhrases phrases={profile.preferences.refused_phrases ?? []} suggestions={suggestions} />
       </Section>
 
       <Section title={t("Analyser une offre en un clic")}>

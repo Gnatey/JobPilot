@@ -24,8 +24,8 @@ export async function computeLearning(supabase: SupabaseClient, userId: string):
   ]);
   const items = [
     // Annonce retirée ou écartée en lot : ça ne dit rien de ce qui te plaît, on n'en apprend rien
-    ...(recos ?? []).filter((r) => !NEUTRAL_REASONS.includes(r.reject_reason ?? "")).map((r) => ({ title: r.title ?? "", company: r.company ?? "", ok: r.status === "accepted", reason: r.reject_reason })),
-    ...(offers ?? []).filter((o) => !NEUTRAL_REASONS.includes(o.reject_reason ?? "")).map((o) => ({ title: o.title ?? "", company: o.company ?? "", ok: o.decision === "accepted", reason: o.reject_reason })),
+    ...(recos ?? []).filter((r) => !NEUTRAL_REASONS.includes(reasonKey(r.reject_reason) ?? "")).map((r) => ({ title: r.title ?? "", company: r.company ?? "", ok: r.status === "accepted", reason: r.reject_reason })),
+    ...(offers ?? []).filter((o) => !NEUTRAL_REASONS.includes(reasonKey(o.reject_reason) ?? "")).map((o) => ({ title: o.title ?? "", company: o.company ?? "", ok: o.decision === "accepted", reason: o.reject_reason })),
   ];
   const bad = new Map<string, number>();
   const good = new Map<string, number>();

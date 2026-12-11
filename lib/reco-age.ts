@@ -21,5 +21,8 @@ export function isOld(receivedAt: string | null | undefined, now: Date = new Dat
   return Number.isFinite(t) && t < Date.parse(oldCutoff(now));
 }
 
-/** Une offre qui reste masquée quoi qu'il arrive au filtre « adapté à mon profil » : remise par la personne (« garde ») ou rangée pour son âge. */
-export const staysAsIs = (reason: string | null | undefined): boolean => reason === KEPT || reason === OLD_REASON;
+/**
+ * Une offre qui reste masquée quoi qu'il arrive au filtre « adapté à mon profil » : remise par la personne (« garde »), rangée pour son âge, ou écartée après LECTURE de
+ * l'annonce entière (« fit_texte:… », paquet 42) : le filtre ne voit que l'extrait, il la remettrait à trier à tort.
+ */
+export const staysAsIs = (reason: string | null | undefined): boolean => reason === KEPT || reason === OLD_REASON || (typeof reason === "string" && reason.startsWith("fit_texte"));

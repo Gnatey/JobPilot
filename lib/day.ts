@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Profile, SavedCriteria, DayList } from "./types";
 import type { SearchCriteria } from "./sources";
 import { searchAll, hasSource } from "./sources";
+import { MAX_PAGE } from "./sources/types";
 import { today } from "./format";
 import { toReco, type RecoRow } from "./reco-query";
 import { recoCols } from "./posted-db";
@@ -88,6 +89,13 @@ export const sameCriteria = (a?: SavedCriteria | null, b?: SavedCriteria | null)
 export type DayResult = {
   ids: string[];          // toute la liste du jour
   added: number;          // offres ajoutées par cet appel
+  addedIds: string[];     // lesquelles : l'écran les fait passer par la vérification des annonces avant de les montrer
+  /** La liste du jour était déjà prête (reprise sans nouvelle recherche) : rien à vérifier ni à compléter. */
+  resumed?: boolean;
+  /** Pourquoi il y en a peu (ce que les sources ont renvoyé, ce qui a été écarté…), quand le nombre demandé n'est pas atteint : l'écran l'ajoute à son propre bilan. */
+  why?: string;
+  /** Plus rien à chercher pour l'instant (aucune source, source en panne, ou la page lue est vide) : l'écran arrête de compléter la liste. */
+  exhausted?: boolean;
   left: number;           // offres de la liste pas encore tranchées
   quota: number;
   web?: { searched: boolean; error?: string };
@@ -145,7 +153,7 @@ async function pool(supabase: SupabaseClient, userId: string, profile: Profile, 
  * autant que le quota de candidatures. S'il en manque, cherche sur le web (sources branchées). Aucune IA pour la sélection.
  * `more` : ajoute un nouveau lot du même type à la liste du jour. `noWeb` : tâche du matin, qui a déjà fait sa recherche.
  */
-export async function buildDay(supabase: SupabaseClient, user: { id: string; email?: string | null }, profile: Profile, opts: { more?: boolean; noWeb?: boolean } = {}): Promise<DayResult> {
+export async function buildDay(supabase: SupabaseClient, user: { id: string; email?: string | null }, profile: Profile, opts: { more?: boolean; noWeb?: boolean; page?: number; refill?: boolean } = {}): Promise<DayResult> {
   const crit = activeCriteria(profile);
   if (!crit.roles.length) throw new HttpError(400, "Choisis au moins un poste, puis enregistre tes critères.");
   const quota = dailyQuota(profile);
@@ -157,11 +165,22 @@ export async function buildDay(supabase: SupabaseClient, user: { id: string; ema
     const { count } = await supabase.from("recommendations").select("id", { count: "exact", head: true }).in("id", day.ids.slice(0, 300)).in("status", ["new", "analyzed"]);
     return count ?? 0;
   };
+  const refill = opts.refill === true;
   // « Préparer ma journée » une deuxième fois : on reprend la liste en cours tant qu'il reste des offres à trancher
-  if (!opts.more && day.ids.length) {
+  if (!opts.more && !refill && day.ids.length) {
     const left = await undecided();
-    if (left > 0) return { ids: day.ids, added: 0, left, quota, message: `Ta liste du jour est déjà prête : ${left} offre${left > 1 ? "s" : ""} à trancher.` };
+    if (left > 0) return { ids: day.ids, added: 0, addedIds: [], resumed: true, left, quota, message: `Ta liste du jour est déjà prête : ${left} offre${left > 1 ? "s" : ""} à trancher.` };
   }
+  // Compléter (paquet 42) : des offres de la liste ont été écartées par la vérification des annonces (disparues, au-delà de la limite d'années, phrase refusée) ;
+  // on cherche seulement ce qui manque pour retrouver le nombre demandé, avec la page suivante des sites
+  let have = 0;
+  let target = quota;
+  if (refill) {
+    have = await undecided();
+    target = quota - have;
+    if (target <= 0) return { ids: day.ids, added: 0, addedIds: [], left: have, quota };
+  }
+  const page = Math.min(MAX_PAGE, Math.max(1, Math.round(opts.page ?? 1) || 1));
 
   const skip = new Set(day.ids);
   const first = await pool(supabase, user.id, profile, crit, skip);
@@ -173,13 +192,16 @@ export async function buildDay(supabase: SupabaseClient, user: { id: string; ema
   let variants: string[] = [];
   let dropped: Dropped = { exclude: 0, remote: 0, years: 0, contract: 0, old: 0 };
   let stats: StoreStats | null = null;
+  // Rien (de plus) à chercher : aucune source branchée, tâche du matin, ou une page déjà lue qui ne rend plus rien
+  let exhausted = !hasSource() || opts.noWeb === true;
 
   // Pas assez de candidates en réserve pour bien choisir (le double de la liste) : recherche sur le web avec les mêmes critères
-  if (picked.length < wantedCandidates(quota) && hasSource() && !opts.noWeb) {
+  if (picked.length < wantedCandidates(target) && hasSource() && !opts.noWeb) {
     try {
       await spendAi(supabase, { email: user.email ?? null }, AI_COST.search);
       web.searched = true;
-      const found = await searchAll(toSearchCriteria(crit), { maxRequests: 10 });
+      const found = await searchAll({ ...toSearchCriteria(crit), page }, { maxRequests: 10 });
+      if (found.read === 0 || page >= MAX_PAGE) exhausted = true;
       const learning = await computeLearning(supabase, user.id);
       const st = { read: 0, far: 0, low: 0, asked: 0, senior: 0, known: 0, fresh: 0 };
       await storeSearchOffers(supabase, user.id, profile, learning, found.offers, toSearchCriteria(crit), st);
@@ -188,10 +210,11 @@ export async function buildDay(supabase: SupabaseClient, user: { id: string; ema
       picked = again.list; aside = again.aside;
     } catch (e) {
       web.error = e instanceof Error ? e.message : "Recherche web impossible pour le moment.";
+      exhausted = true;
     }
   }
 
-  const take = picked.slice(0, quota).map((p) => p.id);
+  const take = picked.slice(0, target).map((p) => p.id);
   // Ce que CETTE recherche a rangé dans « À trier » sans que la liste du jour le prenne est retiré : demander 4 offres ne remplit pas Recommandées de 13
   const spare = leftovers(stats?.ids, take);
   for (let i = 0; i < spare.length; i += 100) {
@@ -205,12 +228,15 @@ export async function buildDay(supabase: SupabaseClient, user: { id: string; ema
   }
 
   let message: string | undefined;
-  if (take.length < quota) {
-    const lack = take.length ? `Je n'ai trouvé que ${take.length} offre${take.length > 1 ? "s" : ""} sur ${quota} qui correspondent` : "Aucune nouvelle offre ne correspond";
-    message = `${lack} à « ${crit.roles.join(", ")} » ${dayLabel(crit.publishedWithin)}.`
-      + explainDay({ sourcesOn: hasSource(), web, period: crit.publishedWithin, maxYears: crit.maxYears, read, dropped, stats, variants, aside });
+  let why: string | undefined;
+  const total = have + take.length;
+  if (total < quota) {
+    const lack = total ? `Je n'ai trouvé que ${total} offre${total > 1 ? "s" : ""} sur ${quota} qui correspondent` : "Aucune nouvelle offre ne correspond";
+    const explain = explainDay({ sourcesOn: hasSource(), web, period: crit.publishedWithin, maxYears: crit.maxYears, read, dropped, stats, variants, aside });
+    message = `${lack} à « ${crit.roles.join(", ")} » ${dayLabel(crit.publishedWithin)}.` + explain;
+    why = explain.trim() || undefined;
   }
-  return { ids, added: take.length, left: await undecided(), quota, web, message, aside };
+  return { ids, added: take.length, addedIds: take, left: await undecided(), quota, web, message, why, aside, ...(exhausted ? { exhausted: true } : {}) };
 }
 
 /** Tâche du matin : la liste du jour est prête quand la personne ouvre l'app (seulement si elle a validé des critères dans Recherche). */

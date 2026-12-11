@@ -2,7 +2,7 @@ import type { Profile } from "./types";
 import type { Learning } from "./learning";
 import type { JobOffer } from "./sources/types";
 import { quickScore } from "./quick-score";
-import { fitCheck } from "./fit";
+import { fitCheck, fitStored } from "./fit";
 import { roleContext, roleFit, titleSaysRoles } from "./role-fit";
 import { splitRoles } from "./job-families";
 import { parsePosted } from "./posted";
@@ -101,7 +101,7 @@ export function planStore(i: In): StorePlan {
     if (!fit.ok) plan.far++;
     else if (q.senior) plan.senior++;
     plan.rows.push({
-      status: fit.ok ? "new" : "filtered", reject_reason: fit.ok ? null : fit.reason,
+      status: fit.ok ? "new" : "filtered", reject_reason: fit.ok ? null : fitStored(fit),
       user_id: i.userId, origin: "search", source: o.source, dedupe_key: o.key,
       title: o.title, company: o.company, location: o.location, url: o.url,
       snippet: o.description.slice(0, 4000), quick_score: q.score, matched: q.matched, senior: q.senior, received_at: posted ?? new Date().toISOString(),

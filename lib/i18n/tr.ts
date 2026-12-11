@@ -450,5 +450,15 @@ const tr: Record<string, string> = {
   "Analyse du CV maître": "Ana CV analizi",
   "C'est mon CV maître (complet, pas fait pour être envoyé tel quel)": "Bu benim ana CV'm (eksiksiz, olduğu gibi gönderilmek için değil)",
   "Le diagnostic ne le note pas et ne te conseille ni de le raccourcir ni de choisir un seul métier : il lit tout ce qu'il contient et te dit ce qui manque pour nourrir ton profil.": "Analiz ona not vermez, kısaltmanı ya da tek bir meslek seçmeni de önermez: içindeki her şeyi okur ve profilini beslemek için nelerin eksik olduğunu söyler.",
+  "Phrases refusées": "Reddedilen ifadeler",
+  "Une offre dont l'annonce contient une de ces phrases est masquée, avec la phrase affichée comme raison. Cela ne marche que sur les annonces que l'app peut lire en entier.": "İlanı bu ifadelerden birini içeren bir teklif, ifade gerekçe olarak gösterilerek gizlenir. Bu yalnızca uygulamanın tamamını okuyabildiği ilanlarda çalışır.",
+  "Ajouter une phrase refusée": "Reddedilen bir ifade ekle",
+  "Par exemple : anglais courant": "Örneğin: akıcı İngilizce",
+  "Ajouter": "Ekle",
+  "Aucune phrase pour l'instant : aucune offre n'est masquée pour ça.": "Henüz ifade yok: bunun için hiçbir teklif gizlenmiyor.",
+  "Retirer « {1} »": "“{1}” ifadesini kaldır",
+  "Proposées d'après les notes « Autre » que tu as écrites (clique pour ajouter) :": "Yazdığın “Diğer” notlarından öneriler (eklemek için tıkla):",
+  "La liste est pleine : retire une phrase d'abord.": "Liste dolu: önce bir ifadeyi kaldır.",
+  "Cette phrase est déjà dans la liste, ou trop courte.": "Bu ifade zaten listede ya da çok kısa.",
 };
 export default tr;

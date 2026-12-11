@@ -57,6 +57,7 @@ export type Profile = {
     criteria?: SavedCriteria;   // critères de recherche validés (page Recherche) ; remplacent les précédents
     day?: DayList | null;       // liste du jour (offres préparées par Recherche, restées dans Recommandées › À trier)
     fit_sig?: string;           // empreinte du dernier tri « offres adaptées à mon profil » (voir lib/fit.ts)
+    refused_phrases?: string[]; // phrases refusées (Réglages) : une offre dont le texte en contient une est masquée (voir lib/refused-phrases.ts)
   };
   rules: string[];
   todo: string[];
@@ -284,7 +285,7 @@ export const REJECT_REASONS = [
 /** Raisons qui ne disent rien de tes goûts (annonce retirée, déjà vue, tri en lot) : l'app n'en tire aucune règle. */
 /** Raison d'une sélection écartée en lot sans que la personne en ait choisi une (Recommandées › « Écarter la sélection ») : neutre, elle ne dit rien des goûts. */
 export const BULK_REASON = "en_lot";
-export const NEUTRAL_REASONS: readonly string[] = ["score_bas", "expiree", "doublon", "ancienne", "fit_stage", "fit_alternance", "fit_metier", "garde", BULK_REASON];
+export const NEUTRAL_REASONS: readonly string[] = ["score_bas", "expiree", "doublon", "ancienne", "fit_stage", "fit_alternance", "fit_metier", "fit_phrase", "fit_texte", "garde", BULK_REASON];
 
 /**
  * « Autre » peut s'accompagner d'un pourquoi libre, facultatif (ex. « offre entièrement en anglais »).
@@ -297,7 +298,19 @@ export function withReasonNote(id: string, note?: string | null): string {
   return id === OTHER_REASON && n ? `${OTHER_REASON}: ${n}` : id;
 }
 /** La raison sans son pourquoi libre : c'est elle qu'on compte et dont l'app apprend. */
-export const reasonKey = (r?: string | null): string | null => (r && r.startsWith(`${OTHER_REASON}:`) ? OTHER_REASON : r ?? null);
+/** Raisons posées par l'app avec leur détail (« fit_phrase:anglais courant », « fit_texte:demande 5 ans d'expérience ») : comptées sous leur nom seul. */
+export const DETAILED_REASONS = ["fit_phrase", "fit_texte"] as const;
+export const reasonKey = (r?: string | null): string | null => {
+  if (!r) return r ?? null;
+  if (r.startsWith(`${OTHER_REASON}:`)) return OTHER_REASON;
+  const d = DETAILED_REASONS.find((x) => r.startsWith(`${x}:`));
+  return d ?? r;
+};
+/** Le détail d'une raison posée par l'app (« anglais courant »), sans son nom. */
+export const reasonDetail = (r?: string | null): string => {
+  const d = r && DETAILED_REASONS.find((x) => r.startsWith(`${x}:`));
+  return d && r ? r.slice(d.length + 1).trim() : "";
+};
 export const reasonNote = (r?: string | null): string => (r && r.startsWith(`${OTHER_REASON}:`) ? r.slice(OTHER_REASON.length + 1).trim() : "");
 /** Raison reçue du navigateur : une des raisons connues, ou « autre » avec son pourquoi, borné. */
 export function cleanReason(r?: string | null): string | null {
@@ -309,6 +322,8 @@ export function cleanReason(r?: string | null): string | null {
 export const rejectLabel = (id?: string | null) => {
   const note = reasonNote(id);
   if (note) return `Autre : ${note}`;
+  if (reasonKey(id) === "fit_phrase") return reasonDetail(id) ? `Phrase refusée : « ${reasonDetail(id)} »` : "Phrase refusée";
+  if (reasonKey(id) === "fit_texte") return reasonDetail(id) ? `Annonce lue : ${reasonDetail(id)}` : "Annonce lue";
   return id === "score_bas" ? "Score trop bas" : id === BULK_REASON ? "Écartée en lot" : id === "fit_stage" ? "Stage" : id === "fit_alternance" ? "Alternance" : id === "fit_metier" ? "Métier éloigné" : REJECT_REASONS.find((r) => r.id === id)?.label ?? id ?? "";
 };
 /** Pour l'insérer dans une phrase : « trop senior », mais le pourquoi libre garde sa casse. */

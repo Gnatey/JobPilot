@@ -15,7 +15,7 @@ import { BULK_REASON, rejectLabel, rejectLabelInline } from "@/lib/types";
 import { PRE_FILTERS } from "@/lib/quick-score";
 import { fmtDate } from "@/lib/format";
 import { WHEN_HELP, recoWhen, whenLabel } from "@/lib/posted";
-import { FIT_LABELS, isFitReason } from "@/lib/fit";
+import { fitLabel } from "@/lib/fit";
 import { OLD_LABEL, OLD_REASON } from "@/lib/reco-age";
 import { SORT_OPTIONS, sortRecos, type RecoSort } from "@/lib/reco-sort";
 import { checkCandidates } from "@/lib/reco-check";
@@ -305,7 +305,7 @@ export function RecoList({ recos, rest = NO_REST, rules, decided, reasons }: { r
                   )}
                   {r.penalties.length > 0 && tab === "todo" && <p className="mt-1.5 text-xs text-bad">{r.penalties.join(" ; ")}</p>}
                   {r.status === "rejected" && <p className="mt-1.5 text-sm">Raison : {rejectLabel(r.reject_reason)}</p>}
-                  {r.status === "filtered" && <p className="mt-1.5 text-sm text-muted">Masquée : {isFitReason(r.reject_reason) ? FIT_LABELS[r.reject_reason] : r.reject_reason === OLD_REASON ? OLD_LABEL : "ne correspond pas à ton profil"}</p>}
+                  {r.status === "filtered" && <p className="mt-1.5 text-sm text-muted">Masquée : {fitLabel(r.reject_reason) ?? (r.reject_reason === OLD_REASON ? OLD_LABEL : "ne correspond pas à ton profil")}</p>}
                 </div>
               </div>
 

@@ -571,3 +571,11 @@ Signalé par Juliana avec son PDF (exporté depuis Chrome sur iPhone) : « les C
 - **Vérifié** : typecheck, 102 fichiers de tests, build ; redirection de `/recommandees/tri` vérifiée sur le site construit (307).
 - **Non vérifié** : écran derrière la connexion (navigateur), vraie base.
 - **À savoir** : le « non » ne range plus l'offre dans Suivi › Abandonné (Recommandées écarte seulement) ; `toSuivi` / `to_suivi` restent sans appelant.
+
+### 11 décembre 2026, après-midi : paquet 42, règle de recherche en 7 points (branche `paquet-42-regle-recherche`, PAS livré)
+- **Demande** (Juliana, après avoir trié 28 offres de Recommandées à la main, 4 gardées) : 3 ans maximum ; chercher au plus près des attentes ; compléter jusqu'au nombre demandé sur les sites ; passer les offres par « Vérifier les annonces » ; vérifier leur contenu ; n'envoyer dans Recommandées que ce qui est certain à 80 % si possible ; prendre en compte les notes « Autre ». Ses réponses : « Confirmé » reste lu comme 3 ans (piège) ; Gmail d'abord puis internet ; « 80 % » = toutes les vérifications passées ; « Autre » = liste de phrases refusées réglée par elle.
+- **Fait** : `lib/refused-phrases.ts` (liste, propositions depuis les notes « Autre »), `lib/text-verdict.ts` (années et phrases lues dans l'annonce), `lib/check-apply.ts` + route `POST /api/recommendations/check-day` (écarte les annonces disparues, trop senior, avec phrase refusée ; garde ce qui est illisible), `buildDay` (`refill`, `page`, `addedIds`, `exhausted`, `why`), `lib/day-loop.ts` (boucle : Gmail, sites, vérification, page suivante, au plus 5 tours), écran Recherche, Réglages › « Phrases refusées », `fitCheck` (étape « phrase refusée »), raisons affichées sur les offres masquées, traductions en et tr.
+- **Vérifié** : `npm run typecheck`, `npm test` (107 fichiers), `npm run build` passent ; nouveaux tests : `refused-phrases`, `fit-phrases`, `check-apply`, `day-loop`, `day-refill`.
+- **Non vérifié** : vrais sites (Indeed et LinkedIn bloquent la lecture), vrai Gmail, vraie base, vraie IA, écran en navigateur derrière la connexion ; durée réelle d'une préparation de 14 offres.
+- **À savoir** : la liste de phrases est vide tant qu'elle ne clique pas sur « + » ; « école » seul est trop vague ; le titre seul n'écarte plus rien (cas Aosis).
+

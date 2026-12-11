@@ -450,5 +450,15 @@ const en: Record<string, string> = {
   "Analyse du CV maître": "Master CV analysis",
   "C'est mon CV maître (complet, pas fait pour être envoyé tel quel)": "This is my master CV (complete, not meant to be sent as it is)",
   "Le diagnostic ne le note pas et ne te conseille ni de le raccourcir ni de choisir un seul métier : il lit tout ce qu'il contient et te dit ce qui manque pour nourrir ton profil.": "The diagnosis doesn't score it and doesn't tell you to shorten it or pick a single job: it reads everything it contains and tells you what is missing to feed your profile.",
+  "Phrases refusées": "Refused phrases",
+  "Une offre dont l'annonce contient une de ces phrases est masquée, avec la phrase affichée comme raison. Cela ne marche que sur les annonces que l'app peut lire en entier.": "An offer whose ad contains one of these phrases is hidden, with the phrase shown as the reason. This only works on ads the app can read in full.",
+  "Ajouter une phrase refusée": "Add a refused phrase",
+  "Par exemple : anglais courant": "For example: fluent English",
+  "Ajouter": "Add",
+  "Aucune phrase pour l'instant : aucune offre n'est masquée pour ça.": "No phrase yet: no offer is hidden for this.",
+  "Retirer « {1} »": "Remove “{1}”",
+  "Proposées d'après les notes « Autre » que tu as écrites (clique pour ajouter) :": "Suggested from the “Other” notes you wrote (click to add):",
+  "La liste est pleine : retire une phrase d'abord.": "The list is full: remove a phrase first.",
+  "Cette phrase est déjà dans la liste, ou trop courte.": "This phrase is already in the list, or too short.",
 };
 export default en;

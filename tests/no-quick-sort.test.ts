@@ -23,7 +23,7 @@ ok("l'ancienne adresse redirige vers Recommandées", /source: "\/recommandees\/t
 
 // Recherche : après « Préparer ma journée », on arrive dans Recommandées ; le lien de la carte « Ma journée » y mène aussi
 const rech = read("app/recherche/page.tsx");
-ok("« Préparer ma journée » envoie dans Recommandées quand il reste des offres", /if \(r\.left > 0\) router\.push\("\/recommandees"\)/.test(rech));
+ok("« Préparer ma journée » envoie dans Recommandées quand il reste des offres", /if \(loop\.left > 0\) router\.push\("\/recommandees"\)/.test(rech));
 ok("la carte « Ma journée » renvoie vers Recommandées (plus de « Reprendre le tri »)", /href="\/recommandees"[^>]*>[^<]*<Inbox size=\{15\} \/> Voir mes offres/.test(rech) && !/Reprendre le tri/.test(rech));
 ok("Recherche ne parle plus de Tri rapide à l'écran", !/Tri rapide/.test(rech.replace(/\/\*\*[\s\S]*?\*\//g, "")));
 
