@@ -13,7 +13,7 @@ import { CONTRACT_CODE, DEFAULT_DAILY_QUOTA, MAX_DAILY_QUOTA, MAX_TARGET_ROLES, 
 import { getProfileById, patchPreferences } from "./profile";
 import { storeSearchOffers } from "./sync";
 import { leftovers, type StoreStats } from "./search-store";
-import { explainDay } from "./search-why";
+import { explainDay, asideNote } from "./search-why";
 import type { Dropped } from "./sources";
 import { spendAi, AI_COST } from "./quota";
 import { HttpError } from "./supabase/server";
@@ -207,10 +207,74 @@ export async function buildDay(supabase: SupabaseClient, user: { id: string; ema
   let message: string | undefined;
   if (take.length < quota) {
     const lack = take.length ? `Je n'ai trouvé que ${take.length} offre${take.length > 1 ? "s" : ""} sur ${quota} qui correspondent` : "Aucune nouvelle offre ne correspond";
-    message = `${lack} à « ${crit.roles.join(", ")} » ${dayLabel(crit.publishedWithin)}.`
-      + explainDay({ sourcesOn: hasSource(), web, period: crit.publishedWithin, maxYears: crit.maxYears, read, dropped, stats, variants, aside });
+    message = opts.noWeb
+      // Sans recherche (« Préparer ma journée » ne cherche plus d'offres) : on dit où en chercher, jamais « élargis ta période » à propos d'une recherche qui n'a pas eu lieu
+      ? `${lack} à « ${crit.roles.join(", ")} » parmi les offres déjà reçues ${dayLabel(crit.publishedWithin)}. Lance « Rechercher des offres » pour en chercher dans tes mails et sur les sites.${asideNote(aside)}`
+      : `${lack} à « ${crit.roles.join(", ")} » ${dayLabel(crit.publishedWithin)}.`
+        + explainDay({ sourcesOn: hasSource(), web, period: crit.publishedWithin, maxYears: crit.maxYears, read, dropped, stats, variants, aside });
   }
   return { ids, added: take.length, left: await undecided(), quota, web, message, aside };
+}
+
+export type SearchResult = {
+  /** Nouvelles offres rangées dans « À trier » par la recherche sur les sites. */
+  added: number;
+  /** Nombre voulu pour cette étape (le nombre demandé moins ce que les alertes e-mail ont déjà donné). */
+  want: number;
+  web: { searched: boolean; error?: string };
+  aside?: number;
+  message?: string;
+};
+
+/**
+ * « Rechercher des offres », étape des sites d'emploi (les alertes e-mail sont lues avant par `readAlertMails`) : cherche avec les critères validés,
+ * range dans « À trier » au plus `want` NOUVELLES offres, les meilleures d'abord (les autres, jamais vues, sont retirées : voir `leftovers`).
+ * Ne touche ni à la liste du jour ni au Suivi : « Préparer ma journée » choisit ensuite parmi ce qui est reçu.
+ */
+export async function searchOffers(supabase: SupabaseClient, user: { id: string; email?: string | null }, profile: Profile, opts: { want: number }): Promise<SearchResult> {
+  const crit = activeCriteria(profile);
+  if (!crit.roles.length) throw new HttpError(400, "Choisis au moins un poste, puis enregistre tes critères.");
+  const want = Math.max(1, Math.min(MAX_DAILY_QUOTA, Math.round(opts.want) || 1));
+  const web: SearchResult["web"] = { searched: false };
+  let read = 0;
+  let variants: string[] = [];
+  let dropped: Dropped = { exclude: 0, remote: 0, years: 0, contract: 0, old: 0 };
+  let stats: StoreStats | null = null;
+  let aside = 0;
+  let added = 0;
+
+  if (hasSource()) {
+    try {
+      await spendAi(supabase, { email: user.email ?? null }, AI_COST.search);
+      web.searched = true;
+      const found = await searchAll(toSearchCriteria(crit), { maxRequests: 10 });
+      const learning = await computeLearning(supabase, user.id);
+      const st: StoreStats = { read: 0, far: 0, low: 0, asked: 0, senior: 0, known: 0, fresh: 0 };
+      await storeSearchOffers(supabase, user.id, profile, learning, found.offers, toSearchCriteria(crit), st);
+      read = found.read; dropped = found.dropped; variants = found.variants; stats = st;
+      // Les meilleures des offres que CETTE recherche vient de ranger, dans la limite du nombre voulu
+      const ranked = await pool(supabase, user.id, profile, crit, new Set());
+      aside = ranked.aside;
+      const fresh = new Set(st.ids ?? []);
+      const take = ranked.list.filter((p) => fresh.has(p.id)).slice(0, want).map((p) => p.id);
+      const spare = leftovers(st.ids, take);
+      for (let i = 0; i < spare.length; i += 100) {
+        const { error } = await supabase.from("recommendations").delete().eq("user_id", user.id).eq("status", "new").in("id", spare.slice(i, i + 100));
+        if (error) { console.error("Offres en trop non retirées", error.message); break; }
+      }
+      added = take.length;
+    } catch (e) {
+      web.error = e instanceof Error ? e.message : "Recherche web impossible pour le moment.";
+    }
+  }
+
+  let message: string | undefined;
+  if (added < want) {
+    const lack = added ? `Les sites n'ont donné que ${added} nouvelle${added > 1 ? "s" : ""} offre${added > 1 ? "s" : ""} sur ${want} voulue${want > 1 ? "s" : ""}` : "Les sites n'ont donné aucune nouvelle offre";
+    message = `${lack} pour « ${crit.roles.join(", ")} » ${dayLabel(crit.publishedWithin)}.`
+      + explainDay({ sourcesOn: hasSource(), web, period: crit.publishedWithin, maxYears: crit.maxYears, read, dropped, stats, variants, aside });
+  }
+  return { added, want, web, aside, message };
 }
 
 /** Tâche du matin : la liste du jour est prête quand la personne ouvre l'app (seulement si elle a validé des critères dans Recherche). */

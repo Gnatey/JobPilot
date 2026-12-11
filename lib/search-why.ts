@@ -88,7 +88,7 @@ export type DayWhy = {
 };
 
 /** Les offres au bon intitulé mais d'un autre domaine (un « Chef de projet » du BTP pour un profil data) : dites à part, quelle que soit la suite du message. */
-const asideNote = (n?: number) => (n ? ` ${n} offre${n > 1 ? "s" : ""} au bon intitulé ${n > 1 ? "sont" : "est"} d'un autre domaine que le tien (ni numérique ni donnée dans l'annonce) : mise${n > 1 ? "s" : ""} de côté (pour en voir, précise le domaine dans le poste : « Chef de projet RH »).` : "");
+export const asideNote = (n?: number) => (n ? ` ${n} offre${n > 1 ? "s" : ""} au bon intitulé ${n > 1 ? "sont" : "est"} d'un autre domaine que le tien (ni numérique ni donnée dans l'annonce) : mise${n > 1 ? "s" : ""} de côté (pour en voir, précise le domaine dans le poste : « Chef de projet RH »).` : "");
 
 export function explainDay(i: DayWhy): string {
   if (!i.sourcesOn) return " Aucune source de recherche automatique n'est branchée : les nouvelles offres viennent de tes alertes Gmail." + asideNote(i.aside);
