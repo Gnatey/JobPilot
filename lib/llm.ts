@@ -104,7 +104,8 @@ export const TRAINS_ON_FREE: ProviderId[] = ["mistral"];
 
 /** Erreur « saturé / limite atteinte » d'un fournisseur, avec le délai d'attente qu'il indique (en secondes). */
 class Busy extends HttpError {
-  constructor(status: number, message: string, public retryAfter?: number, public detail?: string) {
+  /** `tooBig` : la demande dépasse à elle seule la limite de débit du palier de ce fournisseur (413 impossible à réduire) : réessayer plus tard n'y change rien. */
+  constructor(status: number, message: string, public retryAfter?: number, public detail?: string, public tooBig = false) {
     super(status, message);
   }
 }
@@ -116,7 +117,7 @@ const BUSY_ALL = "Toutes les IA configurées sont saturées ou ont atteint leur 
 function whyNot(id: ProviderId, e: unknown): string {
   const name = PROVIDER_NAMES[id].replace(/\s*\(.*\)/, "");
   const status = e instanceof HttpError ? e.status : (e as { status?: number })?.status;
-  const kind = status === 429 ? "limite atteinte" : status === 503 ? "saturée" : status === 504 ? "trop lente" : status === 500 && e instanceof Busy ? "clé ou modèle refusé" : "réponse inutilisable";
+  const kind = e instanceof Busy && e.tooBig ? "demande trop grosse pour sa limite gratuite" : status === 429 ? "limite atteinte" : status === 503 ? "saturée" : status === 504 ? "trop lente" : status === 500 && e instanceof Busy ? "clé ou modèle refusé" : "réponse inutilisable";
   return `${name} (${kind})`;
 }
 const busyAll = (trace: string[]) =>
@@ -424,7 +425,11 @@ async function compat<T>(id: "groq" | "mistral", opts: Opts, st: CState = {}): P
       throw new Busy(429, `${cfg.label} : limite gratuite atteinte pour le moment.`, wait, clean(`${msg}${wait ? ` (retry-after ${wait} s)` : ""}`));
     }
     if (res.status >= 500) throw new Busy(503, `${cfg.label} est saturé en ce moment.`, undefined, clean(`HTTP ${res.status} ${msg}`));
-    // 413 impossible à réduire (consigne trop longue pour leur palier gratuit) et le reste : on passe au fournisseur suivant
+    // 413 impossible à réduire : la consigne seule dépasse la limite de débit du palier gratuit (constaté le 11 décembre : Groq, « Limit 8000, Requested 10903 »).
+    // Fournisseur indisponible pour cette demande, comme une limite atteinte : on passe au suivant, et si c'est le dernier la personne lit une phrase claire,
+    // jamais le texte brut du fournisseur (le détail reste dans les journaux).
+    if (res.status === 413) throw new Busy(503, `${cfg.label} ne peut pas traiter une demande aussi grosse avec sa limite gratuite : une autre IA doit s'en charger. Réessaie dans quelques minutes ; rien n'est perdu.`, undefined, clean(`HTTP 413 ${msg}`), true);
+    // Le reste (réponse refusée pour une autre raison) : on passe au fournisseur suivant
     throw new Error(`${cfg.label} (${model}) : ${msg}`);
   }
 
