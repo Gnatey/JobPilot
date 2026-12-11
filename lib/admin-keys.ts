@@ -42,7 +42,7 @@ export const KEYS: readonly KeyDef[] = [
   { name: "GOOGLE_CLIENT_ID", group: "Tâche du matin et Gmail", role: "Connexion Gmail" },
   { name: "GOOGLE_CLIENT_SECRET", group: "Tâche du matin et Gmail", role: "Connexion Gmail" },
 
-  { name: "ADZUNA_APP_ID", group: "Sources d'offres", role: "Adzuna (gratuit) : offres chaque matin" },
+  { name: "ADZUNA_APP_ID", group: "Sources d'offres", role: "Adzuna (gratuit) : offres de l'onglet Recherche" },
   { name: "ADZUNA_APP_KEY", group: "Sources d'offres", role: "Adzuna" },
   { name: "JOOBLE_API_KEY", group: "Sources d'offres", role: "Jooble (gratuit, sur demande) : une clé par pays" },
 

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireUser } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/profile";
 import { computeLearning } from "@/lib/learning";
@@ -6,7 +7,6 @@ import { archiveOld } from "@/lib/reco-age-db";
 import { toReco, olderThanLoaded, type RecoRow } from "@/lib/reco-query";
 import { recoCols } from "@/lib/posted-db";
 import { PageTitle } from "@/components/ui/page-title";
-import { SyncButton } from "@/components/sync-button";
 import { RecoList } from "@/components/reco-list";
 
 export const metadata = { title: "Recommandées" };
@@ -59,7 +59,7 @@ export default async function Recommandees() {
   return (
     <>
       <PageTitle title="Recommandées" sub="Les offres trouvées par tes recherches et celles que tu envoies, triées par compatibilité. Chaque choix affine les suivantes.">
-        <SyncButton label="Chercher maintenant" />
+        <Link href="/recherche" className="btn">Chercher des offres</Link>
       </PageTitle>
       <RecoList recos={recos} rest={rest} rules={rules} decided={learning.decided} reasons={learning.reasons} />
     </>

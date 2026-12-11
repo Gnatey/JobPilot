@@ -30,6 +30,7 @@ export function fakeSupabase(seed: Record<string, Row[]> = {}, unique: Record<st
     /** `or("a.eq.1,b.eq.2")` : seulement les égalités, assez pour les lectures de documents. */
     or(spec: string) { const eqs = spec.split(",").map((p) => p.split(".eq.")); this.filters.push((r) => eqs.some(([c, v]) => String(r[c]) === v)); return this; }
     in(c: string, vs: unknown[]) { this.filters.push((r) => vs.includes(r[c])); return this; }
+    gte(c: string, v: unknown) { this.filters.push((r) => r[c] != null && String(r[c]) >= String(v)); return this; }
     lt(c: string, v: unknown) { this.filters.push((r) => r[c] != null && String(r[c]) < String(v)); return this; }
     range(a: number, b: number) { this.from_ = a; this.lim = b - a + 1; return this; }
     is(c: string, v: unknown) { this.filters.push((r) => (r[c] ?? null) === v); return this; }

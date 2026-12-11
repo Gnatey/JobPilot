@@ -76,7 +76,7 @@ export default async function Parametres({ searchParams }: { searchParams: Promi
           </>
         )}
         <p className="mt-4 max-w-[62ch] text-sm text-muted">
-          {t("Chaque matin vers 7 h, l'app lit tes réponses de recruteurs dans Gmail pour mettre ton suivi à jour, relance tes recherches sauvegardées (si une source d'offres est branchée), calcule le score des meilleures offres et les range dans Recommandées. Elle n'envoie aucune candidature sans toi.")}
+          {t("L'app ne lit tes e-mails et ne cherche des offres que quand tu le lances : « Lire mes emails maintenant » met ton suivi à jour avec les réponses de recruteurs, et l'onglet Recherche lit tes alertes e-mail et les sites d'offres. Elle n'envoie aucune candidature sans toi.")}
         </p>
       </Section>
 

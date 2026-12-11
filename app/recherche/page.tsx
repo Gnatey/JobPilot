@@ -21,6 +21,7 @@ import { OtherBoards } from "@/components/other-boards";
 import { CompanyDirectory } from "@/components/company-directory";
 import { useFeedback } from "@/components/ui/feedback";
 import { refreshBadges } from "@/components/nav";
+import { isExpiredMessage } from "@/lib/gmail-errors";
 
 type Result = {
   key: string; source: string; id: string; title: string; company: string; location: string; contract: string; salary: string; experience: string;
@@ -60,6 +61,7 @@ export default function Recherche() {
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [fromQuestionnaire, setFromQuestionnaire] = useState(false);
   const [working, setWorking] = useState<"save" | "day" | "more" | null>(null);
+  const [phase, setPhase] = useState<string | null>(null); // étape en cours de « Préparer ma journée » : Suivi, e-mails, sites
   const [day, setDay] = useState<DayStats | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -163,18 +165,69 @@ export default function Recherche() {
     setWorking(null);
   }
 
-  /** Bouton 2 : prépare la liste du jour (enregistre d'abord les critères s'ils ont changé) puis ouvre le Tri rapide. */
+  /**
+   * Étape 1 : met le Suivi à jour (réponses de recruteurs lues dans Gmail). Rend une phrase pour le bilan, ou null si Gmail n'est pas connecté.
+   * Jamais bloquante : si Gmail ou l'IA ne répond pas, la recherche continue avec les sites.
+   */
+  async function updateSuivi(): Promise<string | null> {
+    let scanned = 0, updated = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      const r = await fetch("/api/gmail/sync", { method: "POST" }).then((x) => x.json()).catch(() => ({ error: "Connexion interrompue." }));
+      if (r.error) return isExpiredMessage(r.error) ? "Gmail est à reconnecter (Réglages) : ton Suivi n'a pas été mis à jour." : `Suivi non mis à jour : ${r.error}`;
+      if (r.gmail?.skipped) return null;
+      scanned += r.gmail?.scanned ?? 0; updated += r.gmail?.updated ?? 0;
+      if (!r.partial || r.gmail?.stopped === "ia") {
+        return `Suivi : ${plural(scanned, "e-mail lu", "e-mails lus")}, ${plural(updated, "statut mis à jour", "statuts mis à jour")}.${r.gmail?.stopped === "ia" ? " L'IA de Google est saturée : il reste des e-mails à lire, relance plus tard." : ""}`;
+      }
+    }
+    return `Suivi : ${plural(scanned, "e-mail lu", "e-mails lus")}, ${plural(updated, "statut mis à jour", "statuts mis à jour")}. Il en reste : relance pour continuer.`;
+  }
+
+  /** Étape 2 : lit les alertes emploi rangées dans Gmail jusqu'à avoir `want` nouvelles offres. Rend une phrase pour le bilan, ou null s'il n'y avait rien à lire. */
+  async function readMails(want: number): Promise<string | null> {
+    let fresh = 0, mails = 0, why = "";
+    for (let pass = 0; pass < 3; pass++) {
+      const r = await fetch("/api/search/mails", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ want: Math.max(1, want - fresh) }) })
+        .then((x) => x.json()).catch(() => ({ error: "Connexion interrompue." }));
+      if (r.error) { why = ` ${r.error}`; break; }
+      if (r.skipped) return null;
+      fresh += r.fresh ?? 0; mails += r.mails ?? 0;
+      if (r.stopped === "ia") { why = " L'IA de Google est saturée : il reste des alertes à lire, relance plus tard."; break; }
+      if (r.stopped === "quota") { why = " Limite d'actions du jour atteinte : le reste des alertes sera lu demain."; break; }
+      if (r.stopped === "gmail") { why = " Gmail ne répond pas : relance dans un instant."; break; }
+      if (r.left <= 0 || fresh >= want) break;
+    }
+    if (!mails && !why) return null;
+    return `Alertes e-mail : ${plural(mails, "e-mail lu", "e-mails lus")}, ${plural(fresh, "nouvelle offre à trier", "nouvelles offres à trier")}.${why}`;
+  }
+
+  /**
+   * Bouton 2 : enregistre les critères s'ils ont changé, puis, dans l'ordre, met le Suivi à jour (Gmail), lit les alertes e-mail, cherche sur les sites d'offres,
+   * choisit les `quota` meilleures offres et ouvre le Tri rapide. « Voir d'autres offres du même type » (`more`) ne refait que le choix.
+   */
   async function prepareDay(more = false) {
     setWorking(more ? "more" : "day");
     setNotice(null);
     if (!more && (dirty || savedSig === null || savedQuota !== quota) && !(await saveCriteria(true))) return setWorking(null);
+    const lines: string[] = [];
+    if (!more) {
+      setPhase("Mise à jour de ton Suivi…");
+      const suivi = await updateSuivi();
+      if (suivi) lines.push(suivi);
+      setPhase("Lecture de tes alertes e-mail…");
+      const mails = await readMails(quota);
+      if (mails) lines.push(mails);
+    }
+    setPhase("Recherche sur les sites d'emploi…");
     const r = await fetch("/api/day", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ more }) })
       .then((x) => x.json()).catch(() => ({ error: "Connexion interrompue, réessaie." }));
     setWorking(null);
-    if (r.error) return setErr(r.error);
+    setPhase(null);
     refreshBadges();
+    if (r.error) return setErr([...lines, r.error].join(" "));
     if (r.ids?.length) await loadDay(r.ids);
-    if (r.message) { setNotice(r.message); if (r.added || r.left) toast(r.message, { tone: "info", ms: 9000 }); }
+    const text = [...lines, r.message].filter(Boolean).join(" ");
+    if (text) { setNotice(text); if (r.added || r.left || lines.length) toast(text, { tone: "info", ms: 12000 }); }
     if (r.left > 0) router.push("/recommandees/tri?jour=1");
   }
 
@@ -373,13 +426,13 @@ export default function Recherche() {
             <button type="button" className="btn btn-xl w-full justify-center" onClick={onSave} disabled={working !== null}>
               {working === "save" ? <><Loader2 size={18} className="animate-spin" /> Enregistrement…</> : <><span className="grid h-6 w-6 place-items-center rounded-full bg-ink text-xs font-bold text-paper" aria-hidden>1</span> Valider mes critères</>}
             </button>
-            <p className="mt-2 text-sm text-muted">{dirty || fromQuestionnaire ? "Garde ces critères à la place des précédents. La recherche automatique du matin les suit." : "Critères enregistrés. La recherche automatique du matin les suit."}</p>
+            <p className="mt-2 text-sm text-muted">{dirty || fromQuestionnaire ? "Garde ces critères à la place des précédents." : "Critères enregistrés."}</p>
           </div>
           <div>
             <button type="button" className="btn btn-primary btn-xl w-full justify-center" onClick={() => prepareDay(false)} disabled={working !== null}>
-              {working === "day" ? <><Loader2 size={18} className="animate-spin" /> Je prépare ta liste…</> : <><span className="grid h-6 w-6 place-items-center rounded-full bg-chrome text-xs font-bold text-marigold" aria-hidden>2</span> Préparer ma journée ({quota})</>}
+              {working === "day" ? <><Loader2 size={18} className="animate-spin" /> {phase ?? "Je prépare ta liste…"}</> : <><span className="grid h-6 w-6 place-items-center rounded-full bg-chrome text-xs font-bold text-marigold" aria-hidden>2</span> Préparer ma journée ({quota})</>}
             </button>
-            <p className="mt-2 text-sm text-muted">Choisit tes {quota} meilleures offres parmi celles déjà reçues (et cherche sur le web s'il en manque), puis ouvre le Tri rapide. Pas d'IA ici : l'analyse complète se lance quand tu prépares le CV d'une offre retenue.</p>
+            <p className="mt-2 text-sm text-muted">Met ton Suivi à jour avec tes réponses de recruteurs, lit tes alertes e-mail, cherche sur les sites d'emploi, choisit tes {quota} meilleures offres, puis ouvre le Tri rapide. Rien ne part tout seul le matin : c'est ici que tout se lance. L'IA ne lit que tes e-mails ; l'analyse complète d'une offre se lance quand tu prépares son CV.</p>
           </div>
         </div>
 
@@ -492,19 +545,15 @@ export default function Recherche() {
         </Section>
       )}
 
-      <Section title="Recherches automatiques">
-        {!saved.length ? <Empty>Aucune. « Valider mes critères » crée la recherche du matin : ses nouvelles offres arrivent dans Recommandées.</Empty> : (
+      <Section title="Recherche enregistrée">
+        {!saved.length ? <Empty>Aucune. « Valider mes critères » enregistre ta recherche ; « Préparer ma journée » la lance à la demande.</Empty> : (
           <ul className="list">
             {saved.map((s) => (
               <li key={s.id} className="flex items-center gap-3 px-4 py-3">
                 <button className="min-w-0 flex-1 text-left" onClick={() => { setC({ ...DEFAULT, ...s.criteria }); setZone(s.criteria.cities?.length ? zone : zoneOf(s.criteria.departments ?? [])); if (auto) run(s.criteria); }}>
                   <p className="truncate font-semibold">{s.name}</p>
-                  <p className="text-sm text-muted">{s.auto ? "Relancée chaque matin" : "En pause"}{s.criteria.keywords ? `, ${s.criteria.keywords}` : ""}</p>
+                  <p className="text-sm text-muted">{s.auto ? "Enregistrée" : "En pause"}{s.criteria.keywords ? `, ${s.criteria.keywords}` : ""}</p>
                 </button>
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" className="h-4 w-4 accent-[var(--color-marigold)]" checked={s.auto}
-                    onChange={async (e) => { const { error } = await sb.from("searches").update({ auto: e.target.checked }).eq("id", s.id); if (error) toast("Le changement n'a pas été enregistré.", { tone: "err" }); loadSaved(); }} /> Auto
-                </label>
                 <button className="btn btn-ghost btn-icon text-bad" aria-label={`Supprimer ${s.name}`} onClick={async () => {
                   if (!(await confirm({ title: "Supprimer cette recherche ?", body: s.name, confirmLabel: "Supprimer", danger: true }))) return;
                   const { error } = await sb.from("searches").delete().eq("id", s.id);

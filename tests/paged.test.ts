@@ -118,7 +118,7 @@ ok("apprentissage : les 800 refus « métier » sont tous comptés (avant : 333)
   const big = files.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/\.limit\((\d+)\)/g)].filter((m) => Number(m[1]) > 1000).map((m) => `${f}: limit(${m[1]})`));
   ok("aucun `limit(N)` au-dessus de 1 000 (Supabase coupe à 1 000 : le chiffre mentirait)", big.length === 0, big.join(" | "));
   for (const [f, what] of [
-    ["app/offres/page.tsx", 'from("applications").select("offer_id, status")'],
+    ["app/offres/page.tsx", 'from("applications").select("offer_id, status, url, title, company, location, applied_at, created_at")'],
     ["lib/sync.ts", 'from("applications").select("id, company, title, status, applied_at")'],
     ["lib/offer-ops.ts", 'from("applications")\n      .select("id, offer_id, status, applied_at, notes, contact, salary")'],
     ["app/api/offers/queue/route.ts", 'from("recommendations").select("id, title, company, url, quick_score'],

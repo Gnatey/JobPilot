@@ -12,7 +12,7 @@ import { isAdminEmail } from "./admin";
  */
 
 /** Poids de chaque action (1 = un appel IA court). */
-export const AI_COST = { offer: 2, document: 1, cv: 2, cvDiagnosis: 3, followup: 1, insights: 1, test: 1, mailSync: 2, search: 2 } as const;
+export const AI_COST = { offer: 2, document: 1, cv: 2, cvDiagnosis: 3, followup: 1, insights: 1, test: 1, mailSync: 2, search: 2, alertMail: 1 } as const;
 
 /** Plafond par personne et par jour, ou null s'il n'y en a pas (cas par défaut : AI_DAILY_BUDGET absent, vide, 0 ou illisible). */
 export function dailyBudget(): number | null {

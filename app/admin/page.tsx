@@ -53,7 +53,7 @@ export default async function Admin() {
     { id: "db", label: "Base de données à jour", state: dbOk ? "ok" : "todo", hint: "Une mise à jour de la base est disponible (agenda, pages plus rapides, quota IA par personne, limites de requêtes, texte des annonces gardées, date de publication des annonces, dossier d'offre et type d'entretien). Le script est juste en dessous." },
     { id: "cron", label: "Tâche automatique du matin", state: has("SUPABASE_SERVICE_ROLE_KEY", "CRON_SECRET") ? "ok" : "todo", hint: "Ajoute SUPABASE_SERVICE_ROLE_KEY et CRON_SECRET dans Vercel, puis redéploie." },
     { id: "gmail", label: "Connexion Gmail", state: has("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET") ? "ok" : "todo", hint: "Ajoute GOOGLE_CLIENT_ID et GOOGLE_CLIENT_SECRET dans Vercel, puis redéploie." },
-    { id: "sources", label: "Sources d'offres automatiques", state: sources.length ? "ok" : "optional", hint: "Facultatif : Adzuna ou Jooble apportent des offres chaque matin (clé gratuite). Voir l'onglet Sources. Sans elles, le favori et le copier-coller suffisent." },
+    { id: "sources", label: "Sources d'offres automatiques", state: sources.length ? "ok" : "optional", hint: "Facultatif : Adzuna ou Jooble apportent des offres quand une personne lance sa recherche dans l'onglet Recherche (clé gratuite). Voir l'onglet Sources. Sans elles, le favori et le copier-coller suffisent." },
     { id: "legal", label: "Pages légales (éditeur et contact)", state: has("PUBLISHER_NAME", "PUBLISHER_EMAIL") ? "ok" : "optional", hint: "À faire avant d'inviter d'autres personnes : ajoute PUBLISHER_NAME et PUBLISHER_EMAIL dans Vercel. Ils s'affichent dans les mentions légales et la politique de confidentialité." },
   ];
   const todo = checks.filter((c) => c.state === "todo").length;
@@ -154,7 +154,7 @@ export default async function Admin() {
       <Section title="Sources d'offres automatiques" aside={<span className={`tag ${sources.length ? "tag-good" : ""}`}>{sources.length ? `${sources.length} branchée${sources.length > 1 ? "s" : ""}` : "Aucune"}</span>}>
         <p className="max-w-[65ch]">
           JobPilot marche sans source automatique : tu peux envoyer n'importe quelle annonce ou page de résultats en un clic avec le favori (France Travail, Indeed, LinkedIn…), ou coller son lien ou son texte.
-          Si tu veux en plus des offres chaque matin pour tous les comptes, branche une source gratuite :
+          Si tu veux en plus des offres automatiques dans l'onglet Recherche pour tous les comptes, branche une source gratuite :
         </p>
         <ul className="list mt-4">
           <li className="px-4 py-3">

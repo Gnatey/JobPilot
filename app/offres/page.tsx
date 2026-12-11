@@ -8,7 +8,7 @@ import { statusLabel } from "@/lib/types";
 import type { ListItem } from "@/lib/offers-filter";
 import { pickApplication } from "@/lib/app-pick";
 import { OffersWorkspace } from "@/components/offers-workspace";
-import { partitionOffers } from "@/lib/offers-todo";
+import { partitionOffers, suiviStatusFor, type SuiviLine } from "@/lib/offers-todo";
 import { fetchAll } from "@/lib/paged";
 import { hasPostedColumn } from "@/lib/posted-db";
 import { whenLabel } from "@/lib/posted";
@@ -24,7 +24,8 @@ export default async function Offres() {
     // toutes les offres : avec `limit(300)`, une vieille offre « À postuler » disparaissait de cette liste dès que 300 offres plus récentes existaient
     fetchAll((a, b) => supabase.from("offers").select("id, title, company, location, url, score, decision, created_at, analysis->company_type, analysis->estimated").order("created_at", { ascending: false }).order("id").range(a, b)),
     // toutes les lignes, page après page : Supabase coupe sinon à 1 000 sans le dire
-    fetchAll((a, b) => supabase.from("applications").select("offer_id, status").not("offer_id", "is", null).order("id").range(a, b)),
+    // (aussi celles sans `offer_id` : une ligne ajoutée à la main dans Suivi ne l'a pas, et l'offre analysée à côté revenait ici)
+    fetchAll((a, b) => supabase.from("applications").select("offer_id, status, url, title, company, location, applied_at, created_at").order("id").range(a, b)),
     fetchAll((a, b) => supabase.from("documents").select("offer_id").eq("kind", "cv").order("id").range(a, b)),
     // « Je candidate » sans analyse : la candidature est déjà « À postuler », l'offre n'a simplement pas encore été analysée
     fetchAll((a, b) => supabase.from("applications").select("id, title, company, location, url, created_at").eq("status", "a_postuler").is("offer_id", null).order("id").range(a, b)),
@@ -39,8 +40,10 @@ export default async function Offres() {
   const withText = new Set(texts.error ? [] : texts.data.map((t) => t.application_id as string));
   // Une offre peut avoir plusieurs lignes dans Suivi (doublons) : on retient celle qui est la plus avancée
   const byOffer = new Map<string, { status: string }[]>();
-  for (const a of apps ?? []) byOffer.set(a.offer_id, [...(byOffer.get(a.offer_id) ?? []), a]);
+  for (const a of apps ?? []) if (a.offer_id) byOffer.set(a.offer_id, [...(byOffer.get(a.offer_id) ?? []), a]);
   const status = new Map([...byOffer].map(([id, rows]) => [id, pickApplication(rows)!.status]));
+  // Offre analysée dont la candidature est déjà partie dans Suivi sans lui être reliée (ligne ajoutée à la main, autre analyse de la même annonce) : elle n'a rien à faire ici
+  for (const [id, st] of suiviStatusFor((offers ?? []) as unknown as Parameters<typeof suiviStatusFor>[0], (apps ?? []) as unknown as SuiviLine[], status, normalizeJobUrl)) status.set(id, st);
   // Cette page ne garde que ce qu'il reste à faire : offres « À postuler », ou analysées à la main et pas encore tranchées.
   // Une offre venue de Recommandées et pas encore décidée y reste ; postulées, abandonnées, refusées… sont dans Suivi ; les offres écartées nourrissent l'apprentissage sans encombrer la liste.
   const { todo, waiting, elsewhere: hidden } = partitionOffers(offers ?? [], status, new Set((waitingRecos ?? []).map((r) => r.offer_id as string)));
