@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BarChart3, Columns3, CornerDownLeft, FileText, Inbox, Layers, LogOut, Moon, Plus, ScanSearch, Search, Settings, Sun, UserRound, Zap, Briefcase } from "lucide-react";
+import { BarChart3, Columns3, CornerDownLeft, FileText, Inbox, Layers, LogOut, Moon, Plus, ScanSearch, Search, Settings, Sun, UserRound, Briefcase } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { statusLabel } from "@/lib/types";
 import { useTheme } from "./theme";
@@ -27,7 +27,6 @@ export function Palette() {
 
   const commands = useMemo<Item[]>(() => [
     { group: "Actions", id: "new", label: "Analyser une offre", hint: "Colle un lien ou un texte", icon: Plus, run: () => go("/offres/nouvelle") },
-    { group: "Actions", id: "tri", label: "Trier les offres, mode rapide", hint: "Une offre à la fois, au clavier ou au doigt", icon: Zap, run: () => go("/recommandees/tri") },
     { group: "Actions", id: "add", label: "Ajouter une candidature à la main", icon: Briefcase, run: () => go("/suivi?new=1") },
     { group: "Actions", id: "theme", label: mode === "dark" ? "Passer en mode clair" : "Passer en mode sombre", icon: mode === "dark" ? Sun : Moon, run: () => { setMode(mode === "dark" ? "light" : "dark"); setOpen(false); } },
     { group: "Aller à", id: "p-today", label: "Aujourd'hui", icon: Sun, run: () => go("/") },

@@ -25,7 +25,7 @@ async function call(id: string, decision: Decision, reason?: string, toSuivi?: b
 /**
  * « Je candidate » / « Pas pour moi » avec retour immédiat, annulation en un clic et compteurs à jour.
  * onUndo permet à l'écran de remettre l'offre dans sa liste.
- * toSuivi (Tri rapide) : un « non » range en plus l'offre dans Suivi, en Abandonné ; « Annuler » l'en retire.
+ * toSuivi (plus utilisé depuis la suppression du Tri rapide) : un « non » range en plus l'offre dans Suivi, en Abandonné ; « Annuler » l'en retire.
  */
 export function useRecoDecision(onUndo?: (id: string) => void, opts: { toSuivi?: boolean } = {}) {
   const toSuivi = opts.toSuivi ?? false;

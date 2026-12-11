@@ -4,7 +4,7 @@ export { Logo };
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Sun, Inbox, Plus, Columns3, BarChart3, Search, UserRound, Settings, FileText, ScanSearch, Menu, X, Zap, LogOut, ShieldCheck, ChevronDown, Lock } from "lucide-react";
+import { Sun, Inbox, Plus, Columns3, BarChart3, Search, UserRound, Settings, FileText, ScanSearch, Menu, X, LogOut, ShieldCheck, ChevronDown, Lock } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { followupDue } from "@/lib/followup";
 import { withKind } from "@/lib/interview-kind-db";
@@ -131,9 +131,6 @@ export function Nav({ admin = false }: { admin?: boolean }) {
         <nav className="mt-6 flex flex-col gap-0.5" aria-label={t("Navigation principale")}>
           {MAIN.map((m) => item(m.href, m.label, m.icon, m.badge))}
         </nav>
-        <Link href="/recommandees/tri" className="mt-3 flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-marigold hover:bg-chrome-2/60">
-          <Zap size={16} /> {t("Tri rapide des offres")}
-        </Link>
         <nav className="mt-auto flex flex-col gap-0.5 border-t border-white/10 pt-4" aria-label={t("Compte")}>
           {SECONDARY.filter((m) => m.href !== "/parametres").map((m) => item(m.href, m.label, m.icon))}
           <div>
@@ -187,7 +184,7 @@ export function Nav({ admin = false }: { admin?: boolean }) {
           <div className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" style={{ animation: "toast-in .2s ease-out both" }}>
             <div className="mb-2 flex items-center justify-between"><p className="heading text-lg">{t("Plus")}</p><button aria-label={t("Fermer")} className="btn btn-ghost btn-icon" onClick={() => setMore(false)}><X size={20} /></button></div>
             <div className="grid grid-cols-3 gap-2">
-              {[MAIN[3], MAIN[4], MAIN[5], ...secondary, { href: "/recommandees/tri", label: tx("Tri rapide"), icon: Zap }].map(({ href, label, icon: Icon }) => (
+              {[MAIN[3], MAIN[4], MAIN[5], ...secondary].map(({ href, label, icon: Icon }) => (
                 <Link key={href} href={href} className={`flex flex-col items-center gap-1.5 rounded-2xl border border-line px-2 py-3.5 text-center text-sm ${active(path, href) ? "bg-paper font-semibold" : ""}`}>
                   <Icon size={22} /> {t(label)}
                 </Link>

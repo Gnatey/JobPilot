@@ -564,3 +564,10 @@ Signalé par Juliana avec son PDF (exporté depuis Chrome sur iPhone) : « les C
 
 
 - **Correction de 4 h 40 (« 1, 2 restent où ils sont ; ce qui alimentait Recommandées se déplace dans Recherche, juste raccorder »)** : la tâche du matin et « Tout synchroniser » retrouvent Gmail (Suivi), liste du jour et analyse ; seules les recherches enregistrées (`runSavedSearches`) en sortent ; le bouton 2 de Recherche, seul bouton, lit les alertes e-mail avant les sites et ne met plus le Suivi à jour. Deux faux départs de ma part dans la nuit : un bouton « Rechercher des offres » en plus (annulé, `328e8a8`) et la synchro du Suivi dans le bouton 2 (retirée). Tests : `tests/sync-no-alerts.test.ts` réécrit.
+
+### 11 décembre 2026, 5 h : Tri rapide supprimé (paquet 41, « push direct »)
+- **Demande** : « Supprimer le tri rapide. Les offres récupérées partent directement dans recommandées et on y est redirigé. »
+- **Fait** : page et composant du Tri rapide supprimés ; « Préparer ma journée » redirige vers Recommandées ; liens retirés (menu, palette, accueil, liste, raccourci de l'appli installée) ; ancienne adresse redirigée (`next.config.ts`) ; traductions orphelines retirées ; `tests/no-quick-sort.test.ts` ajouté ; deux tests qui listaient la page supprimée mis à jour.
+- **Vérifié** : typecheck, 102 fichiers de tests, build ; redirection de `/recommandees/tri` vérifiée sur le site construit (307).
+- **Non vérifié** : écran derrière la connexion (navigateur), vraie base.
+- **À savoir** : le « non » ne range plus l'offre dans Suivi › Abandonné (Recommandées écarte seulement) ; `toSuivi` / `to_suivi` restent sans appelant.

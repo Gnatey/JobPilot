@@ -4,6 +4,10 @@ import { buildCsp } from "./lib/csp";
 const nextConfig: NextConfig = {
   serverExternalPackages: ["cheerio"],
   poweredByHeader: false,
+  // Le Tri rapide n'existe plus (11 décembre 2026) : un ancien favori, le raccourci de l'appli installée ou un lien d'e-mail arrive dans Recommandées.
+  async redirects() {
+    return [{ source: "/recommandees/tri", destination: "/recommandees", permanent: false }];
+  },
   async headers() {
     return [
       {

@@ -15,7 +15,7 @@ type Body = { decision: "accept" | "reject" | "restore"; reason?: string; analyz
  * « Je candidate » : l'offre passe tout de suite dans le suivi (À postuler). L'analyse par l'IA, qui coûte du quota,
  * n'est lancée qu'au moment de préparer le CV (ou avec analyze: true).
  * « Pas pour moi » : elle passe dans les Écartées avec sa raison ; l'app en tire des règles de tri.
- * Depuis le Tri rapide (to_suivi), elle est en plus rangée dans Suivi, en Abandonné.
+ * Avec `to_suivi` (l'ancien Tri rapide, supprimé le 11 décembre 2026 : plus aucun écran ne l'envoie), elle serait en plus rangée dans Suivi, en Abandonné.
  * « Remettre à trier » : annule l'un ou l'autre, y compris la candidature créée à la volée.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -44,7 +44,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (decision === "restore") {
       must(await supabase.from("recommendations").update({ status: reco.offer_id ? "analyzed" : "new", reject_reason: null, decided_at: null }).eq("id", id));
       if (reco.offer_id) must(await supabase.from("offers").update({ decision: null, reject_reason: null }).eq("id", reco.offer_id));
-      // Annuler un « Pas pour moi » du Tri rapide : la ligne d'Abandonné disparaît du suivi
+      // Annuler un « Pas pour moi » fait avec `to_suivi` : la ligne d'Abandonné disparaît du suivi
       if (reco.status === "rejected") await undoGivenUp(supabase, { offer_id: reco.offer_id, url: reco.url, title: reco.title, company: reco.company });
       // Annuler un « Je candidate » : on retire la candidature créée si rien n'a encore été fait dessus
       if (reco.status === "accepted") {

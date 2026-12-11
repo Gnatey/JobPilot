@@ -56,8 +56,7 @@ export function TopRecos({ recos }: { recos: TopReco[] }) {
 export function SeeAll({ n }: { n: number }) {
   return (
     <div className="mt-3 flex flex-wrap gap-2">
-      <Link href="/recommandees/tri" className="btn btn-sm">Tri rapide ({n})</Link>
-      <Link href="/recommandees" className="btn btn-ghost btn-sm">Tout voir</Link>
+      <Link href="/recommandees" className="btn btn-sm">Voir les offres à trier ({n})</Link>
     </div>
   );
 }

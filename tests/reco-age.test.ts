@@ -74,8 +74,8 @@ const rec = (id: string, over: Row = {}): Row => ({ id, user_id: U, status: "new
   ok("ensureFit ne remet pas à trier une offre rangée pour son âge", by("old").status === "filtered" && by("old").reject_reason === OLD_REASON);
   ok("… mais une offre masquée pour une autre raison, devenue compatible, revient toujours à trier", by("fit-ok-masquee").status === "new");
 }
-// L'âge est vérifié partout où les offres à trier sont lues (accueil, Recommandées, Tri rapide, synchro)
-for (const f of ["app/recommandees/page.tsx", "app/recommandees/tri/page.tsx", "app/page.tsx", "lib/sync.ts"]) {
+// L'âge est vérifié partout où les offres à trier sont lues (accueil, Recommandées, synchro)
+for (const f of ["app/recommandees/page.tsx", "app/page.tsx", "lib/sync.ts"]) {
   ok(`${f} range les offres anciennes avant de les lire`, /archiveOld\(/.test(src(f)));
 }
 ok("la raison « ancienne » est neutre pour l'apprentissage (jamais comptée comme un refus)", !/status["']?\s*[:=]\s*["']rejected/.test(src("lib/reco-age-db.ts")));

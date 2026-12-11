@@ -125,7 +125,7 @@ async function Today() {
           ? { headline: `Ta candidature chez ${toSend[0].company} n'attend que son envoi.`, cta: "Ouvrir le CV", href: cvLink(toSend[0], true) }
           : { headline: `Prépare le CV pour ${toSend[0].company}.`, cta: "Faire le CV", href: cvLink(toSend[0], false) }
         : toSort
-          ? { headline: `${plural(toSort, "nouvelle offre attend", "nouvelles offres attendent")} ton avis.`, cta: "Trier en 2 minutes", href: "/recommandees/tri" }
+          ? { headline: `${plural(toSort, "nouvelle offre attend", "nouvelles offres attendent")} ton avis.`, cta: "Trier mes offres", href: "/recommandees" }
           : { headline: "Rien d'urgent. Colle une offre ou lance une recherche.", cta: "Lancer une recherche", href: "/recherche" };
   const rest = [
     iv && due.length ? plural(due.length, "relance", "relances") : null,

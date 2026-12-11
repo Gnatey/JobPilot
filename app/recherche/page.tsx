@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, X, Bookmark, Trash2, ExternalLink, Search as SearchIcon, Loader2, CalendarCheck, Zap, Plus } from "lucide-react";
+import { Check, X, Bookmark, Trash2, ExternalLink, Search as SearchIcon, Loader2, CalendarCheck, Inbox, Plus } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { PageTitle, Section, Empty } from "@/components/ui/page-title";
 import { ScorePill, isClose } from "@/components/ui/score";
@@ -184,7 +184,7 @@ export default function Recherche() {
 
   /**
    * Bouton 2 : enregistre les critères s'ils ont changé, puis, dans l'ordre, lit les alertes e-mail, cherche sur les sites d'offres (ce qui alimentait Recommandées le matin),
-   * choisit les `quota` meilleures offres et ouvre le Tri rapide. « Voir d'autres offres du même type » (`more`) ne refait que le choix.
+   * choisit les `quota` meilleures offres, qui restent dans Recommandées › À trier, où l'on arrive (le Tri rapide n'existe plus). « Voir d'autres offres du même type » (`more`) ne refait que le choix.
    */
   async function prepareDay(more = false) {
     setWorking(more ? "more" : "day");
@@ -206,7 +206,7 @@ export default function Recherche() {
     if (r.ids?.length) await loadDay(r.ids);
     const text = [...lines, r.message].filter(Boolean).join(" ");
     if (text) { setNotice(text); if (r.added || r.left || lines.length) toast(text, { tone: "info", ms: 12000 }); }
-    if (r.left > 0) router.push("/recommandees/tri?jour=1");
+    if (r.left > 0) router.push("/recommandees");
   }
 
   async function run(given?: SearchCriteria) {
@@ -301,7 +301,7 @@ export default function Recherche() {
 
   return (
     <>
-      <PageTitle title="Recherche" sub="Dis ce que tu cherches aujourd'hui. Valide tes critères (ils remplacent les précédents), puis prépare ta journée : l'app lit tes alertes e-mail, cherche sur les sites d'emploi, choisit tes meilleures offres et ouvre le Tri rapide." />
+      <PageTitle title="Recherche" sub="Dis ce que tu cherches aujourd'hui. Valide tes critères (ils remplacent les précédents), puis prépare ta journée : l'app lit tes alertes e-mail, cherche sur les sites d'emploi, choisit tes meilleures offres et ouvre Recommandées." />
 
       {day && (
         <section className="mb-6 rounded-2xl border border-line bg-surface p-4 md:p-5" aria-label="Ma journée">
@@ -314,7 +314,7 @@ export default function Recherche() {
               </p>
             </div>
             <div className="ml-auto flex flex-wrap gap-2">
-              {day.left > 0 && <Link href="/recommandees/tri?jour=1" className="btn btn-primary btn-sm"><Zap size={15} /> Reprendre le tri</Link>}
+              {day.left > 0 && <Link href="/recommandees" className="btn btn-primary btn-sm"><Inbox size={15} /> Voir mes offres</Link>}
               <button type="button" className="btn btn-sm" disabled={working !== null} onClick={() => prepareDay(true)}>
                 {working === "more" ? <><Loader2 size={15} className="animate-spin" /> Recherche…</> : <><Plus size={15} /> Voir d'autres offres du même type</>}
               </button>
@@ -410,7 +410,7 @@ export default function Recherche() {
             <button type="button" className="btn btn-primary btn-xl w-full justify-center" onClick={() => prepareDay(false)} disabled={working !== null}>
               {working === "day" ? <><Loader2 size={18} className="animate-spin" /> {phase ?? "Je prépare ta liste…"}</> : <><span className="grid h-6 w-6 place-items-center rounded-full bg-chrome text-xs font-bold text-marigold" aria-hidden>2</span> Préparer ma journée ({quota})</>}
             </button>
-            <p className="mt-2 text-sm text-muted">Lit tes alertes e-mail et cherche sur les sites d'emploi, choisit tes {quota} meilleures offres, puis ouvre le Tri rapide. Les offres ne se cherchent plus toutes seules le matin : c'est ici qu'elles arrivent. L'IA ne lit que tes e-mails ; l'analyse complète d'une offre se lance quand tu prépares son CV.</p>
+            <p className="mt-2 text-sm text-muted">Lit tes alertes e-mail et cherche sur les sites d'emploi, choisit tes {quota} meilleures offres, puis ouvre Recommandées. Les offres ne se cherchent plus toutes seules le matin : c'est ici qu'elles arrivent. L'IA ne lit que tes e-mails ; l'analyse complète d'une offre se lance quand tu prépares son CV.</p>
           </div>
         </div>
 

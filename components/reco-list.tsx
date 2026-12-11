@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, X, Undo2, ExternalLink, Sparkles, Zap, Eraser, Search, Loader2, EyeOff, RotateCcw } from "lucide-react";
+import { Check, X, Undo2, ExternalLink, Sparkles, Eraser, Search, Loader2, EyeOff, RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { ScorePill, isClose } from "./ui/score";
 import { Empty } from "./ui/page-title";
@@ -187,7 +187,7 @@ export function RecoList({ recos, rest = NO_REST, rules, decided, reasons }: { r
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <div className="grid w-full grid-cols-4 gap-1 rounded-full border border-line bg-surface p-1 sm:flex sm:w-auto" role="tablist">
           {TABS.map((x) => {
-            const n = items.filter((r) => x.match(r.status) && (x.id !== "todo" || !fitOnly || !r.senior)).length + older(x.id); // même chiffre que le menu et Tri rapide : sans les offres masquées, anciennes comprises
+            const n = items.filter((r) => x.match(r.status) && (x.id !== "todo" || !fitOnly || !r.senior)).length + older(x.id); // même chiffre que le menu : sans les offres masquées, anciennes comprises
             return (
               <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => { setTab(x.id); setPicked(new Set()); }}
                 className={`rounded-full px-1 py-1.5 text-sm transition-colors sm:px-4 ${tab === x.id ? "bg-ink font-semibold text-paper" : "text-muted hover:text-ink"}`}>
@@ -196,13 +196,12 @@ export function RecoList({ recos, rest = NO_REST, rules, decided, reasons }: { r
             );
           })}
         </div>
-        {todoCount > 0 && <Link href="/recommandees/tri" className="btn btn-primary btn-sm ml-auto"><Zap size={16} /> Tri rapide</Link>}
       </div>
 
       {olderHere > 0 && (
         <p className="mb-4 max-w-[70ch] text-sm text-muted">
           Les plus récentes sont affichées. {olderHere} offre{olderHere > 1 ? "s" : ""} plus ancienne{olderHere > 1 ? "s" : ""} {olderHere > 1 ? "sont gardées" : "est gardée"} mais pas listée{olderHere > 1 ? "s" : ""} ici
-          {tab === "todo" ? " : Tri rapide te propose d'abord les plus récentes." : "."}
+          {tab === "todo" ? " : la liste affiche d'abord les plus récentes." : "."}
         </p>
       )}
 
