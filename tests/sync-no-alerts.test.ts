@@ -34,9 +34,9 @@ ok("le bouton de mise à jour du Suivi lit toujours Gmail (syncGmail)", /syncGma
 ok("le bouton de mise à jour du Suivi ne cherche plus d'offres et n'analyse plus d'offre", !/runSavedSearches|autoPrepare/.test(sub));
 // La lecture des alertes et la recherche se lancent depuis Recherche
 const rech = read("app/recherche/page.tsx");
-ok("Recherche : « Rechercher des offres » lit les alertes e-mail puis les sites ; « Préparer ma journée » met le Suivi à jour puis choisit, sans chercher d'offres (tests/search-offers.test.ts)", (() => {
-  const a = rech.indexOf("await readMails(quota)"), b = rech.indexOf('"/api/day"', a), c = rech.indexOf("await updateSuivi()");
-  return a > 0 && b > a && c > b && !/readMails/.test(rech.slice(rech.indexOf("async function prepareDay(")));
+ok("Recherche met le Suivi à jour, lit les alertes e-mail puis cherche sur les sites, dans cet ordre", (() => {
+  const i = rech.indexOf("await updateSuivi()"), j = rech.indexOf("await readMails(quota)"), k = rech.indexOf('fetch("/api/day"');
+  return i > 0 && j > i && k > j;
 })());
 ok("la route de lecture des alertes existe et passe par lib/mail-offers.ts", /readAlertMails\(/.test(read("app/api/search/mails/route.ts")));
 ok("le bouton « Tout synchroniser » ne compte plus d'offres venues de Gmail", !/gmail\?\.recommended/.test(read("components/sync-button.tsx")));
