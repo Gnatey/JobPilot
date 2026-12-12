@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/supabase/server";
 import { PageTitle } from "@/components/ui/page-title";
+import { OfferModeTabs } from "@/components/offer-mode-tabs";
 import { SpontaneousForm, type SpontaneousInitial } from "@/components/spontaneous-form";
 import { isSpontaneous } from "@/lib/spontaneous";
 import type { OfferExtract } from "@/lib/types";
@@ -35,6 +36,7 @@ export default async function Spontanee({ searchParams }: { searchParams: Promis
         title={offerId ? "Compléter ma candidature spontanée" : "Candidature spontanée"}
         sub="Pas d'annonce : dis à qui tu écris et pour quel poste. Le CV et la lettre partent de ton profil, sans score ni analyse."
       />
+      <OfferModeTabs current="spontanee" />
       <SpontaneousForm targets={targets} initial={initial} editing={offerId} />
     </>
   );

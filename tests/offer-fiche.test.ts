@@ -96,7 +96,7 @@ const seed = () => ({
 
 /* ---------- Câblage (lecture du source) ---------- */
 const ai = read("lib/ai.ts");
-ok("IA : aucune offre n'est envoyée sans passer par forPrompt", !/JSON\.stringify\(offer\)/.test(ai) && (ai.match(/JSON\.stringify\(forPrompt\(offer\)\)/g) ?? []).length === 4);
+ok("IA : aucune offre n'est envoyée sans passer par forPrompt", !/JSON\.stringify\(offer\)/.test(ai) && (ai.match(/JSON\.stringify\(forPrompt\(offer\)\)/g) ?? []).length === 5); // analyse, CV, lettre, message (MP), préparation
 const gen = read("app/api/offers/[id]/generate/route.ts");
 ok("génération : CV, lettre et préparation lisent la fiche complétée", /withColumns\(offer\.extracted, offer\)/.test(gen) && !/offer\.extracted[,)]/.test(gen.replace(/withColumns\(offer\.extracted, offer\)/, "")));
 const rea = read("app/api/offers/[id]/reanalyze/route.ts");

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FileText, Mail, MessagesSquare, Check, Send, Recycle, X, Undo2, Loader2, RefreshCw, SlidersHorizontal, Trash2, ScanSearch } from "lucide-react";
+import { FileText, Mail, MessageSquare, MessagesSquare, Check, Send, Recycle, X, Undo2, Loader2, RefreshCw, SlidersHorizontal, Trash2, ScanSearch } from "lucide-react";
 import { TEMPLATES, templateLabel, rejectLabelInline } from "@/lib/types";
 import { ReasonChips } from "@/components/reason-chips";
 import { fmtDate } from "@/lib/format";
@@ -14,8 +14,8 @@ import type { Fiche } from "@/lib/offer-fiche";
 type Doc = { id: string; kind: string; variant: string | null; template: string | null; created_at: string; reused_from: string | null };
 type Reuse = { id: string; coverage: number; template: string | null; made_for: string };
 
-const KIND: Record<string, string> = { cv: "CV", lettre: "LM", prep: "Préparation d'entretien", relance: "Relance" };
-const BUSY_TEXT: Record<string, string> = { cv: "Rédaction du CV… (20 s environ)", lettre: "Rédaction de la LM…", prep: "Préparation de l'entretien…", reanalyse: "Nouvelle analyse de l'offre… (20 s environ)" };
+const KIND: Record<string, string> = { cv: "CV", lettre: "LM", message: "Message (MP)", prep: "Préparation d'entretien", relance: "Relance" };
+const BUSY_TEXT: Record<string, string> = { cv: "Rédaction du CV… (20 s environ)", lettre: "Rédaction de la LM…", message: "Rédaction du message…", prep: "Préparation de l'entretien…", reanalyse: "Nouvelle analyse de l'offre… (20 s environ)" };
 
 export function OfferActions(props: {
   offerId: string;
@@ -46,7 +46,7 @@ export function OfferActions(props: {
   const [rejecting, setRejecting] = useState(false);
   const auto = useRef(false);
 
-  const generate = useCallback(async (kind: "cv" | "lettre" | "prep", extra: Record<string, unknown> = {}) => {
+  const generate = useCallback(async (kind: "cv" | "lettre" | "message" | "prep", extra: Record<string, unknown> = {}) => {
     setBusy(kind);
     setErr(null);
     let r: { error?: string; reuse_candidate?: Reuse; id?: string } = {};
@@ -151,7 +151,7 @@ export function OfferActions(props: {
 
   return (
     <div className="mb-10 rounded-2xl border border-line bg-surface p-4 shadow-sm md:p-5">
-      {busy && ["cv", "lettre", "prep", "reanalyse"].includes(busy) && (
+      {busy && ["cv", "lettre", "message", "prep", "reanalyse"].includes(busy) && (
         <div className="mb-4 flex items-center gap-3 rounded-xl bg-marigold/14 px-4 py-3 text-sm font-semibold" role="status">
           <Loader2 size={18} className="animate-spin" /> {BUSY_TEXT[busy]}
         </div>
@@ -167,6 +167,7 @@ export function OfferActions(props: {
           <button className="btn btn-primary btn-xl" onClick={() => generate("cv")} disabled={!!busy}><FileText size={18} /> Générer mon CV</button>
         )}
         <button className="btn btn-xl" onClick={() => generate("lettre")} disabled={!!busy}><Mail size={18} /> LM</button>
+        <button className="btn btn-xl" onClick={() => generate("message")} disabled={!!busy} title="Un court texte à envoyer en message privé (LinkedIn…), quand l'annonce dit de contacter en MP"><MessageSquare size={18} /> Message (MP)</button>
         <button id="prep" className="btn btn-xl" onClick={() => generate("prep")} disabled={!!busy}><MessagesSquare size={18} /> Préparer l'entretien</button>
       </div>
 

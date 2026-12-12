@@ -559,7 +559,7 @@ export function Dossier({ initial }: { initial: DossierData }) {
                   <li key={d.id}>
                     <Link href={`/documents/${d.id}`} className="flex min-h-11 items-center gap-3 py-2 hover:underline">
                       <span className={`grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full ${RAIL.doc}`}><FileText size={16} aria-hidden /></span>
-                      <span className="min-w-0 flex-1"><strong className="font-semibold">{{ cv: "CV généré", lettre: "Lettre générée", prep: "Préparation d'entretien", relance: "Relance" }[d.kind] ?? "Document"}</strong><br /><span className="text-sm text-muted">{fmtDate(d.created_at)}{d.reused_from ? ", réutilisé" : ""}</span></span>
+                      <span className="min-w-0 flex-1"><strong className="font-semibold">{{ cv: "CV généré", lettre: "Lettre générée", message: "Message (MP)", prep: "Préparation d'entretien", relance: "Relance" }[d.kind] ?? "Document"}</strong><br /><span className="text-sm text-muted">{fmtDate(d.created_at)}{d.reused_from ? ", réutilisé" : ""}</span></span>
                     </Link>
                   </li>
                 ))}

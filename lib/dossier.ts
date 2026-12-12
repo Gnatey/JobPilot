@@ -197,7 +197,7 @@ export type JournalItem = {
   sub: string | null;
 };
 
-export const DOC_TITLE: Record<string, string> = { cv: "CV généré pour cette offre", lettre: "Lettre de motivation générée", prep: "Préparation d'entretien", relance: "Brouillon de relance" };
+export const DOC_TITLE: Record<string, string> = { cv: "CV généré pour cette offre", lettre: "Lettre de motivation générée", message: "Message (MP) généré", prep: "Préparation d'entretien", relance: "Brouillon de relance" };
 const ORDER: Record<JournalType, number> = { interview: 0, email: 1, gmail: 1, note: 2, text: 3, doc: 4, status: 5 };
 
 /** « 16 h 15 » (heure de Paris). */

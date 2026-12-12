@@ -12,7 +12,8 @@ import { LetterPicker } from "./letter-picker";
 import { LetterSheet } from "./letter-templates";
 import { MarkSentButton } from "@/components/app-actions";
 import { useFeedback } from "@/components/ui/feedback";
-import { TEMPLATES, type CvDoc, type LetterDoc, type PrepDoc, type Profile } from "@/lib/types";
+import { TEMPLATES, type CvDoc, type LetterDoc, type MessageDoc, type PrepDoc, type Profile } from "@/lib/types";
+import { wordCount } from "@/lib/direct-message";
 import { docFileName } from "@/lib/cv-format";
 import { photoForCv, setShowPhoto } from "@/lib/photo";
 import { removeExperience } from "@/lib/cv-edit";
@@ -31,7 +32,7 @@ type Doc = {
 
 const TEMPLATE_HINT: Record<string, string> = Object.fromEntries(TEMPLATES.map((t) => [t.id, `Habituel pour : ${t.for.toLowerCase()}.`]));
 const LETTER_HINT: Record<string, string> = Object.fromEntries(LETTER_TEMPLATES.map((t) => [t.id, `${t.for}.`]));
-const KIND_TITLE: Record<string, string> = { cv: "CV", lettre: "LM", prep: "Préparation d'entretien", relance: "Relance" };
+const KIND_TITLE: Record<string, string> = { cv: "CV", lettre: "LM", message: "Message (MP)", prep: "Préparation d'entretien", relance: "Relance" };
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
 /** Le CV de la même offre (s'il existe) : la lettre en reprend le modèle et le titre pour que les deux documents forment un ensemble. */
@@ -55,7 +56,7 @@ export function DocumentView({ doc, identity, reusedFrom, recommended, sibling =
   const latest = useRef({ content, template, dirty });
   latest.current = { content, template, dirty };
 
-  const editable = doc.kind === "cv" || doc.kind === "lettre";
+  const editable = doc.kind === "cv" || doc.kind === "lettre" || doc.kind === "message";
 
   const save = useCallback(async () => {
     const { content, template } = latest.current;
@@ -124,7 +125,8 @@ export function DocumentView({ doc, identity, reusedFrom, recommended, sibling =
 
   function copyText() {
     const el = document.getElementById("sheet");
-    if (el) navigator.clipboard.writeText(el.innerText).catch(() => {});
+    if (doc.kind === "message") navigator.clipboard.writeText((content as MessageDoc).body ?? "").catch(() => {});
+    else if (el) navigator.clipboard.writeText(el.innerText).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }
@@ -171,8 +173,8 @@ export function DocumentView({ doc, identity, reusedFrom, recommended, sibling =
             {(doc.kind === "cv" || doc.kind === "lettre") && <p className="mt-0.5 break-all text-xs text-muted">Nom du fichier PDF proposé : {fileName}.pdf</p>}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button className="btn" onClick={copyText}>{copied ? <Check size={16} /> : <Copy size={16} />} {copied ? "Copié" : "Copier"}</button>
-            <button className="btn btn-primary" onClick={print}><Printer size={16} /> Télécharger en PDF</button>
+            <button className={doc.kind === "message" ? "btn btn-primary" : "btn"} onClick={copyText}>{copied ? <Check size={16} /> : <Copy size={16} />} {copied ? "Copié" : "Copier"}</button>
+            {doc.kind !== "message" && <button className="btn btn-primary" onClick={print}><Printer size={16} /> Télécharger en PDF</button>}
           </div>
         </div>
 
@@ -236,7 +238,15 @@ export function DocumentView({ doc, identity, reusedFrom, recommended, sibling =
         )}
       </div>
 
-      <div className="min-[1380px]:flex min-[1380px]:items-start min-[1380px]:justify-center min-[1380px]:gap-6">
+      {doc.kind === "message" && (
+        <section className="max-w-2xl" aria-labelledby="msg-title">
+          <label htmlFor="msg-body" id="msg-title" className="label">Ton message (modifiable : il s'enregistre tout seul)</label>
+          <textarea id="msg-body" className="field mt-1 min-h-[16rem] text-[0.95rem] leading-relaxed" value={(content as MessageDoc).body ?? ""}
+            onChange={(e) => { const body = e.target.value; setContent((c: unknown) => ({ ...(c as MessageDoc), body })); setDirty(true); }} />
+          <p className="mt-1 text-sm text-muted">{wordCount((content as MessageDoc).body ?? "")} mots. Colle-le dans la conversation avec la personne qui a posté l'annonce, puis envoie.</p>
+        </section>
+      )}
+      {doc.kind !== "message" && <div className="min-[1380px]:flex min-[1380px]:items-start min-[1380px]:justify-center min-[1380px]:gap-6">
       {doc.kind === "cv" && <PhotoToggle photo={photo} on={(content as CvDoc).show_photo === true} onChange={(on) => updCv((cv) => setShowPhoto(cv, on))} />}
       <div id="sheet" className="print-sheet mx-auto max-w-[210mm] rounded-sm bg-white p-[10mm] text-black shadow-[0_2px_24px_-8px_rgba(27,35,64,.35)] min-[1380px]:mx-0 min-[1380px]:w-[210mm] min-[1380px]:shrink-0 md:p-[13mm]">
         {doc.kind === "cv" && (
@@ -257,7 +267,7 @@ export function DocumentView({ doc, identity, reusedFrom, recommended, sibling =
           </div>
         )}
       </div>
-      </div>
+      </div>}
     </>
   );
 }

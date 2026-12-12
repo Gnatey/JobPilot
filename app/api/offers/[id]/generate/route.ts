@@ -1,7 +1,7 @@
 import { requireUser, HttpError } from "@/lib/supabase/server";
 import { handle } from "@/lib/http";
 import { getProfile } from "@/lib/profile";
-import { generateCv, generateLetter, generatePrep } from "@/lib/ai";
+import { generateCv, generateLetter, generateMessage, generatePrep } from "@/lib/ai";
 import { hasPhoto } from "@/lib/photo-db";
 import type { CvDoc, OfferExtract } from "@/lib/types";
 import { letterTemplateFor } from "@/lib/letter";
@@ -23,7 +23,7 @@ function coverage(cv: CvDoc, offer: OfferExtract) {
 }
 
 type Body = {
-  kind: "cv" | "lettre" | "prep";
+  kind: "cv" | "lettre" | "message" | "prep";
   variant?: string;
   template?: string;
   reuse_id?: string; // réutiliser ce CV
@@ -99,7 +99,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         ? await generateCv(profile, extract, offer.analysis, variant, { template, photo: await hasPhoto(supabase) })
         : body.kind === "lettre"
           ? await generateLetter(profile, extract, offer.analysis, { headline })
-          : await generatePrep(profile, extract, offer.analysis);
+          : body.kind === "message"
+            ? await generateMessage(profile, extract, offer.analysis)
+            : await generatePrep(profile, extract, offer.analysis);
 
     const { data, error } = await supabase
       .from("documents")

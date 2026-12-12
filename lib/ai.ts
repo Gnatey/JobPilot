@@ -7,6 +7,7 @@ import { usableLinks } from "./link-url";
 import { guardCv } from "./cv-guard";
 import { checkSummary, summaryNotes } from "./summary-guard";
 import { guardLetter } from "./letter-guard";
+import { directMessagePrompt, finishMessage } from "./direct-message";
 import { enforceFacts, offerWords } from "./cv-facts";
 import { roleChoicesPrompt } from "./cv-roles";
 import { alignHeadline } from "./cv-title";
@@ -18,7 +19,7 @@ import { forPrompt } from "./offer-fiche";
 import { cleanCvText, pinProjects } from "./cv-edit";
 import { applyMatches, cvLabels, labelSources, matchInput, mergeExtracted, settledForAi, type AnswerRaw, type MatchGroup, type Proposal } from "./profile-fix";
 import { dateLine, today } from "./format";
-import type { CvDoc, Diagnostic, LetterDoc, OfferAnalysis, OfferExtract, OnboardingAnswers, PrepDoc, Profile, SkillSuggestion } from "./types";
+import type { CvDoc, Diagnostic, LetterDoc, MessageDoc, OfferAnalysis, OfferExtract, OnboardingAnswers, PrepDoc, Profile, SkillSuggestion } from "./types";
 
 const S = str();
 const list = arr(S);
@@ -246,6 +247,22 @@ Règles propres au profil : ${profile.rules.join(" / ")}`,
   const have = raw.notes_for_candidate ?? [];
   const guard = guardLetter(raw.paragraphs ?? [], profile, offer, have);
   return letterDoc(parts, { subject: raw.subject, body: "", notes_for_candidate: [...have, ...guard.notes] });
+}
+
+/* ---------- 4 bis. Message privé (MP) ---------- */
+
+/** Court message à envoyer en MP quand l'annonce dit « contacte-moi en message privé » (lib/direct-message.ts : consigne et mise en forme). */
+export async function generateMessage(profile: Profile, offer: OfferExtract, analysis: OfferAnalysis | null): Promise<MessageDoc> {
+  const raw = await structured<{ greeting: string; paragraphs: string[]; notes_for_candidate: string[] }>({
+    maxTokens: 1200,
+    system: directMessagePrompt({ honesty: HONESTY, rules: profile.rules.join(" / "), spontaneous: !!offer.spontaneous }),
+    prompt: `PROFIL :\n${JSON.stringify(forAi(profile))}\n\nOFFRE :\n${JSON.stringify(forPrompt(offer))}\n\nANALYSE :\n${JSON.stringify(analysis ?? {})}${refusedLine(offer) ? `\n\n${refusedLine(offer)} Tu peux le reconnaître en une courte proposition, sans accord de genre, et dire que tu comptes l'apprendre ; jamais le présenter comme acquis.` : ""}`,
+    schema: {
+      properties: { greeting: S, paragraphs: arr(S, "les 3 paragraphes, sans salutation ni signature"), notes_for_candidate: list },
+      required: ["greeting", "paragraphs", "notes_for_candidate"],
+    },
+  });
+  return finishMessage(raw, profile, offer);
 }
 
 /* ---------- 5. Préparation d'entretien ---------- */

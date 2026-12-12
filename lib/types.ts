@@ -264,6 +264,11 @@ export type LetterDoc = {
   /** Titre affiché sous le nom, le même que sur le CV de la même offre. */
   headline?: string;
 };
+/** Message court à envoyer en message privé (MP LinkedIn ou autre messagerie) : un seul texte, sans mise en page ni PDF (lib/direct-message.ts). */
+export type MessageDoc = {
+  body: string;
+  notes_for_candidate: string[];
+};
 export type PrepDoc = {
   pitch_60s: string;
   likely_questions: { question: string; angle: string }[];

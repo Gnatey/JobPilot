@@ -33,7 +33,7 @@ export function jobTitleForFile(title: string): string {
   return part(t);
 }
 
-const PREFIX: Record<string, string> = { cv: "CV", lettre: "Lettre_motivation", prep: "Preparation_entretien", relance: "Relance" };
+const PREFIX: Record<string, string> = { cv: "CV", lettre: "Lettre_motivation", message: "Message", prep: "Preparation_entretien", relance: "Relance" };
 
 /** Ex. : CV_NIAPOH_Juliana_Data_Analyst. Lisible par n'importe qui, sans accent ni espace (les logiciels de recrutement et les messageries n'aiment pas ça). */
 export function docFileName(kind: string, identity: Id, offerTitle?: string | null, headline?: string | null): string {

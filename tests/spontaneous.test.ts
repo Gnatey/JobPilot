@@ -140,6 +140,6 @@ const actions = src("components/offer-actions.tsx");
 ok("le bouton « Refaire l'analyse » est caché pour une spontanée", /\{!props\.spontaneous && .*Refaire l'analyse/.test(actions));
 const gen = src("app/api/offers/[id]/generate/route.ts");
 ok("la génération prend la cible choisie à la création", /extract\.spontaneous\?\.variant/.test(gen));
-ok("accès depuis Offres & CV et depuis « Analyser une offre »", /offres\/spontanee/.test(src("app/offres/page.tsx")) && /offres\/spontanee/.test(src("app/offres/nouvelle/page.tsx")));
+ok("accès depuis Offres & CV et depuis « Analyser une offre » (choix en haut de la page, paquet 46)", /offres\/spontanee/.test(src("app/offres/page.tsx")) && /<OfferModeTabs current="offre" \/>/.test(src("app/offres/nouvelle/page.tsx")) && /offres\/spontanee/.test(src("components/offer-mode-tabs.tsx")));
 
 done();

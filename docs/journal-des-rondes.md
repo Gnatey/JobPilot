@@ -592,9 +592,16 @@ Signalé par Juliana avec son PDF (exporté depuis Chrome sur iPhone) : « les C
 - **Non vérifié** : vrai site, vraie base, vraies sources (Adzuna, Jooble), écran en navigateur derrière la connexion.
 - **À savoir** : seules les 5 premières cibles du profil sont cherchées ; ce n'est pas une découverte de métiers ; la pile de Recommandées (200 et plus) n'est pas touchée.
 
-### 12 décembre 2026, 18 h 30 : paquet 45, Recherche sans poste orientée vers ce qu'elle a postulé (branche `paquet-45-orienter-candidatures`, PAS livré)
+### 12 décembre 2026, 18 h 30 : paquet 45, Recherche sans poste orientée vers ce qu'elle a postulé (branche `paquet-45-orienter-candidatures`, LIVRÉ le 12 décembre à 18 h 57, commit `379f9db`, alias vérifié)
 - **Demande** (Juliana) : « c'est mieux de regarder aussi les offres où chaque profil postule et s'orienter vers ça ». Lecture prise : sans poste saisi, chercher d'abord les intitulés de ses candidatures envoyées, puis ses cibles.
 - **Fait** : `lib/applied-roles.ts`, `lib/applied-roles-db.ts`, `profileRoles(profil, postulés)`, `resolveCriteria` ; branché dans `buildDay`, la tâche du matin, les routes `criteria` et `search` et l'écran Recherche ; tests ajoutés à `search-no-role`.
 - **Vérifié** : `npm run typecheck`, `npm test` (109 fichiers), `npm run build` passent.
 - **Non vérifié** : sa vraie base (ce que ses candidatures donnent), vraies sources, écran en navigateur derrière la connexion.
 - **À savoir** : seuls les intitulés sont repris, 3 postulés + 2 cibles au plus.
+
+### 12 décembre 2026, 19 h 20 : paquet 46, message en MP et choix offre / candidature spontanée (branche `paquet-46-analyser-choix-mp`, PAS livré)
+- **Demande** (Juliana, avec le post LinkedIn « Mission Freelance – Business Analyst / AMOA… contacte-moi en MP ») : « dans "analyser une offre" faudrait pouvoir choisir analyser une offre ou une candidature spontanée et pouvoir avoir un texte pour des offres comme ça parce que je dois écrire en MP ». Lecture prise : deux boutons de choix en haut des deux pages, et un document « Message (MP) » court à côté du CV et de la LM.
+- **Fait** : `components/offer-mode-tabs.tsx` ; `lib/direct-message.ts` (consigne, salutation et signature écrites par le code, chiffres inventés signalés, longueur) ; `generateMessage` ; type de document `message` (route `generate`, fiche de l'offre, dossier, nom de fichier) ; affichage modifiable et « Copier » sans PDF dans `document-view` ; test `direct-message` ; deux anciens tests ajustés (`spontaneous`, `offer-fiche`).
+- **Vérifié** : `npm run typecheck`, `npm test` (110 fichiers), `npm run build` passent.
+- **Non vérifié** : vraie IA (qualité du texte, une seule réserve), écrans en navigateur derrière la connexion, vraie base.
+- **À savoir** : aucune migration (`documents.kind` est libre) ; une action d'IA du quota ; salutation « Bonjour, » (le nom de la personne qui a posté n'est pas connu) ; le message se copie, l'appli ne l'envoie pas.

@@ -7,6 +7,7 @@ import { PageTitle } from "@/components/ui/page-title";
 import { useFeedback } from "@/components/ui/feedback";
 import { analyzeOffer, isUrl, useSteps } from "@/lib/client/analyze";
 import { Bookmarklet } from "@/components/settings-controls";
+import { OfferModeTabs } from "@/components/offer-mode-tabs";
 
 /** Premier lien trouvé dans un texte (le partage Android met l'URL dans « text »). */
 const firstUrl = (s: string) => s.match(/https?:\/\/[^\s<>"')]+/i)?.[0] ?? "";
@@ -193,13 +194,13 @@ function Form() {
 export default function Nouvelle() {
   return (
     <>
-      <PageTitle title="Analyser une offre" sub="Score de compatibilité, mots-clés manquants, modèle de CV conseillé." />
+      <PageTitle title="Analyser une offre" sub="Score de compatibilité, mots-clés manquants, modèle de CV conseillé. Une fois l'offre analysée : CV, LM ou message à envoyer en MP." />
+      <OfferModeTabs current="offre" />
       <section className="card mb-6 max-w-2xl p-5" aria-labelledby="fav-title">
         <h2 id="fav-title" className="mb-2 text-lg font-semibold">Le plus simple : un clic depuis le site d'offres</h2>
         <Bookmarklet />
       </section>
       <Suspense><Form /></Suspense>
-      <p className="mt-6 max-w-2xl text-sm text-muted">Pas d'annonce ? Écris à une entreprise sans attendre une offre : <Link href="/offres/spontanee" className="link font-semibold">candidature spontanée</Link>.</p>
     </>
   );
 }
