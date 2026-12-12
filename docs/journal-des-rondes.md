@@ -599,7 +599,7 @@ Signalé par Juliana avec son PDF (exporté depuis Chrome sur iPhone) : « les C
 - **Non vérifié** : sa vraie base (ce que ses candidatures donnent), vraies sources, écran en navigateur derrière la connexion.
 - **À savoir** : seuls les intitulés sont repris, 3 postulés + 2 cibles au plus.
 
-### 12 décembre 2026, 19 h 20 : paquet 46, message en MP et choix offre / candidature spontanée (branche `paquet-46-analyser-choix-mp`, PAS livré)
+### 12 décembre 2026, 19 h 20 : paquet 46, message en MP et choix offre / candidature spontanée (branche `paquet-46-analyser-choix-mp`, LIVRÉ le 12 décembre à 19 h 10, commit `44815be`, alias vérifié)
 - **Demande** (Juliana, avec le post LinkedIn « Mission Freelance – Business Analyst / AMOA… contacte-moi en MP ») : « dans "analyser une offre" faudrait pouvoir choisir analyser une offre ou une candidature spontanée et pouvoir avoir un texte pour des offres comme ça parce que je dois écrire en MP ». Lecture prise : deux boutons de choix en haut des deux pages, et un document « Message (MP) » court à côté du CV et de la LM.
 - **Fait** : `components/offer-mode-tabs.tsx` ; `lib/direct-message.ts` (consigne, salutation et signature écrites par le code, chiffres inventés signalés, longueur) ; `generateMessage` ; type de document `message` (route `generate`, fiche de l'offre, dossier, nom de fichier) ; affichage modifiable et « Copier » sans PDF dans `document-view` ; test `direct-message` ; deux anciens tests ajustés (`spontaneous`, `offer-fiche`).
 - **Vérifié** : `npm run typecheck`, `npm test` (110 fichiers), `npm run build` passent.
