@@ -4,8 +4,9 @@
  *
  * Deux lignes « en cours » (À postuler, Postulé, Entretien, Test / Cas, Relancé, Offre) forment un doublon si :
  *  - elles viennent de la MÊME offre analysée (`offer_id`), ou
- *  - elles ont le même intitulé (sans « H/F », accents ni majuscules) ET la même entreprise connue, sans que rien ne les sépare : deux lieux différents
- *    (« Paris » et « Lyon ») ou deux envois à plus de 90 jours d'écart sont deux candidatures, pas une.
+ *  - elles ont le même intitulé (sans « H/F », accents ni majuscules, ni lieu ou contrat collés derrière : « Data Analyst – Brest 29 – CDI – F/H » = « Data Analyst »,
+ *    voir `roleTitle`) ET la même entreprise connue, sans que rien ne les sépare : deux lieux différents (« Paris » et « Lyon », dans la colonne lieu ou dans
+ *    l'intitulé), deux contrats différents (CDI / CDD) ou deux envois à plus de 90 jours d'écart sont deux candidatures, pas une.
  * Les lignes closes (Refusé, Abandonné, Offre plus disponible) ne sont jamais comparées : une annonce republiée après un refus est une autre candidature.
  *
  * On GARDE la ligne la plus avancée (Offre > Relancé > Test / Cas > Entretien > Postulé > À postuler), puis celle qui porte le plus de travail
@@ -13,7 +14,7 @@
  * Une ligne qui porte du travail n'est jamais cochée d'office. Rien n'est supprimé sans la personne.
  */
 import { norm } from "./offers-filter";
-import { titleKey, companyKey, knownCompany } from "./offer-dups";
+import { roleTitle, compatibleRoles, companyKey, knownCompany } from "./offer-dups";
 import { STATUSES } from "./types";
 
 export type DupLine = {
@@ -74,6 +75,7 @@ function better(a: DupLine, b: DupLine, cv: Record<string, number>): number {
 
 /** Deux lignes de même intitulé et de même entreprise peuvent-elles être la même candidature ? */
 function compatible(a: DupLine, b: DupLine): boolean {
+  if (!compatibleRoles(roleTitle(a.title, a.location), roleTitle(b.title, b.location))) return false; // « … – Paris 75 » et « … – Lyon 69 », CDI et CDD : deux offres
   const la = locKey(a.location), lb = locKey(b.location);
   if (la && lb && !la.includes(lb) && !lb.includes(la)) return false; // « Paris » et « Lyon » : deux postes
   const da = day(a.applied_at), db = day(b.applied_at);
@@ -98,14 +100,20 @@ export function findAppDuplicates(lines: DupLine[], cv: Record<string, number> =
 
   const byTitle = new Map<string, DupLine[]>();
   for (const l of open) {
-    const t = titleKey(l.title);
+    const t = roleTitle(l.title, l.location).key;
     if (t && knownCompany(l.company)) {
       const k = `${t}|${companyKey(l.company)}`;
       byTitle.set(k, [...(byTitle.get(k) ?? []), l]);
     }
   }
-  for (const list of byTitle.values())
-    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (compatible(list[i], list[j])) union(list[i].id, list[j].id);
+  // Chaque ligne doit être compatible avec TOUTES celles de son sous-groupe, pas seulement avec une : une ligne sans lieu ne relie pas « … – Paris 75 » et « … – Lyon 69 »
+  for (const list of byTitle.values()) {
+    const cliques: DupLine[][] = [];
+    for (const l of [...list].sort((a, b) => better(a, b, cv))) {
+      const home = cliques.find((c) => c.every((o) => compatible(o, l)));
+      if (home) { home.push(l); union(home[0].id, l.id); } else cliques.push([l]);
+    }
+  }
 
   const clusters = new Map<string, DupLine[]>();
   for (const l of open) clusters.set(find(l.id), [...(clusters.get(find(l.id)) ?? []), l]);

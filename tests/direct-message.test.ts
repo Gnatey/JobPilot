@@ -113,6 +113,25 @@ ok("sans nom au profil mais avec des liens : les liens seuls, sans nom inventé"
 m = dm.finishMessage(good, withLinks as never, null as never);
 ok("offre absente : pas de plantage", typeof m.body === "string" && m.body.includes("GitHub : https://github.com/Gnatey"));
 
+// ---------- Téléphone : sous le nom, avant les liens ----------
+const withPhone = { ...withLinks, identity: { ...withLinks.identity, phone: "06 12 34 56 78" } };
+ok("téléphone : repris tel qu'écrit au profil", dm.messagePhone(withPhone as never) === "06 12 34 56 78" && dm.messagePhone({ ...profile, identity: { ...profile.identity, phone: "+33 6 12 34 56 78" } } as never) === "+33 6 12 34 56 78");
+ok("téléphone : espaces superflus réduits", dm.messagePhone({ ...profile, identity: { ...profile.identity, phone: "  06   12 34 56 78 " } } as never) === "06 12 34 56 78");
+ok("téléphone : vide, absent ou trop court : rien", dm.messagePhone(profile as never) === "" && dm.messagePhone({ ...profile, identity: { ...profile.identity, phone: "" } } as never) === "" && dm.messagePhone({ ...profile, identity: { ...profile.identity, phone: "0612" } } as never) === "");
+ok("téléphone : un champ qui n'est pas un numéro n'est jamais recopié", dm.messagePhone({ ...profile, identity: { ...profile.identity, phone: "à rappeler le soir 0612345678" } } as never) === "" && dm.messagePhone({ ...profile, identity: { ...profile.identity, phone: "0612345678 (perso)" } } as never) === "");
+m = dm.finishMessage(good, withPhone as never, post);
+ok("corps : nom, puis téléphone, puis liens, dans un seul bloc",
+  m.body === ["Bonjour,", ...good.paragraphs, "Juliana Niapoh\n06 12 34 56 78\nLinkedIn : https://www.linkedin.com/in/juliana-niapoh-123456\nPortfolio : https://juliana-portfolio.netlify.app\nGitHub : https://github.com/Gnatey"].join("\n\n"));
+ok("les chiffres du téléphone ne déclenchent aucune alerte de chiffre ni de mots", !m.notes_for_candidate.some((n) => /^Message : /.test(n)));
+m = dm.finishMessage(good, { ...profile, identity: { ...profile.identity, phone: "06 12 34 56 78" } } as never, post);
+ok("nom et téléphone sans lien : deux lignes", m.body.endsWith("\n\nJuliana Niapoh\n06 12 34 56 78"));
+m = dm.finishMessage(good, { ...withPhone, identity: { ...withPhone.identity, name: "" } } as never, post);
+ok("sans nom : le téléphone ouvre le bloc, sans nom inventé", m.body.includes("\n\n06 12 34 56 78\nLinkedIn :") && !/Juliana Niapoh/.test(m.body));
+m = dm.finishMessage({ greeting: "Bonjour,", paragraphs: [...good.paragraphs, "Cordialement,\nJuliana Niapoh\nTél : 06 99 88 77 66\nhttps://github.com/Gnatey"], notes_for_candidate: [] }, withPhone as never, post);
+ok("un téléphone écrit par l'IA dans la signature est retiré : celui du profil seulement", !/06 99 88 77 66/.test(m.body) && (m.body.match(/06 12 34 56 78/g) ?? []).length === 1 && !/Cordialement/.test(m.body));
+m = dm.finishMessage({ greeting: "Bonjour,", paragraphs: [good.paragraphs[0], "Vous pouvez me joindre au 06 99 88 77 66 pour échanger quand vous voulez."], notes_for_candidate: [] }, profile, post);
+ok("une vraie phrase qui cite un numéro n'est pas prise pour une signature", /joindre au 06 99 88 77 66/.test(m.body));
+
 // ---------- 3. La consigne ----------
 const p1 = dm.directMessagePrompt({ honesty: "HONESTY-TEXT", rules: "règle-du-profil" });
 ok("consigne : un message privé court, pas une lettre", /MESSAGE PRIVÉ/.test(p1) && /PAS une lettre de motivation/.test(p1) && /70 à 110 mots/.test(p1));
@@ -120,7 +139,7 @@ ok("consigne : les règles d'honnêteté et celles du profil sont recopiées", p
 ok("consigne : une seule réserve dans le texte, le reste dans les remarques (pas de liste d'excuses)", /UNE exigence importante/.test(p1) && /notes_for_candidate/.test(p1));
 ok("consigne : jamais de tarif ni de TJM, statut freelance seulement si le profil le dit", /jamais de tarif ni de TJM/.test(p1) && /seulement si le profil dit/.test(p1));
 ok("consigne : disponibilité et démarrage seulement si le profil les donne", /seulement si le profil la donne/.test(p1));
-ok("consigne : le prénom, le nom et les liens sont ajoutés par le code, l'IA n'écrit ni signature ni adresse", /ajoutés par le code/.test(p1) && /ni adresse web/.test(p1) && /ni signature/.test(p1));
+ok("consigne : le prénom, le nom, le téléphone et les liens sont ajoutés par le code, l'IA n'écrit ni signature ni adresse", /ajoutés par le code/.test(p1) && /ni adresse web/.test(p1) && /ni signature/.test(p1) && /ni numéro de téléphone/.test(p1));
 ok("consigne d'une annonce : parle de l'annonce, pas de spontané", /l'annonce/.test(p1) && !/PAS d'annonce/.test(p1));
 const p2 = dm.directMessagePrompt({ honesty: "H", rules: "R", spontaneous: true });
 ok("consigne spontanée : pas d'annonce à citer, raison de l'entreprise seulement si elle est donnée", /Il n'y a PAS d'annonce/.test(p2) && /Ne parle JAMAIS d'une annonce/.test(p2) && /company_context/.test(p2));

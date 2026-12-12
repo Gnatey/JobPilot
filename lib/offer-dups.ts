@@ -20,6 +20,51 @@ export const MIN_MAYBE_TITLE = 30;
 /** Intitulé comparable : sans accents ni majuscules, sans « (H/F) », « F/H »…, lettres et chiffres seulement. */
 export const titleKey = (t: string) => norm(t).replace(/\(?\b[hf]\s*\/\s*[hf]\b\)?/g, " ").replace(/[^a-z0-9]/g, "");
 
+/**
+ * Intitulé en deux morceaux : le POSTE et ce que certains sites collent derrière (13 décembre 2026 : la même annonce CAPOLEA était « Chef de Projet SI / Data Junior »
+ * dans une ligne et « Chef de Projet SI / Data Junior – Brest 29 – CDI – F/H » dans l'autre : `titleKey` donnait deux clés, donc aucun doublon repéré).
+ * Après un séparateur « - », « – », « — » ou « | » entouré d'espaces, ou entre parenthèses, un morceau qui est SEULEMENT un type de contrat (CDI, CDD, intérim,
+ * freelance, stage, alternance, temps plein…), un télétravail (remote, hybride), ou un lieu à code (« Brest 29 », « Paris 75008 », « (69) »), ou le lieu de la ligne
+ * (`location`), n'est pas le poste : il sort de la clé et est rangé à part (`place`, `contract`). Tout autre morceau (« Marketing », « Data Services Factory ») reste :
+ * c'est une précision du poste, deux postes qui diffèrent par elle sont deux postes. Le premier morceau est toujours gardé.
+ * Deux intitulés ne se rapprochent que si leurs clés sont égales ET que rien ne les sépare : deux lieux différents (« Brest 29 » / « Lyon 69 ») ou deux contrats
+ * différents (CDI / CDD) sont deux offres (`compatibleRoles`). Un lieu ou un contrat absent d'un côté ne sépare rien.
+ */
+export type RoleTitle = { key: string; place: string; contract: string };
+
+const alnum = (s: string) => s.replace(/[^a-z0-9]/g, "");
+const SEPARATOR = /\s+[-–—|]\s+/;
+const CONTRACT = /^(?:cdi|cdd|interim|freelance|stage|alternance|apprentissage|temps (?:plein|partiel)|full ?time|part ?time)(?:\s+(?:de\s+)?\d+\s*(?:mois|ans?))?$/;
+const REMOTE = /^(?:full remote|remote|teletravail|hybride|ile[- ]de[- ]france|idf|france)$/;
+const PLACE_CODE = /^(?:[a-z][a-z' -]{1,28}\s)?\(?(?:\d{2}|\d{5})\)?$/;
+
+export function roleTitle(raw: string, location?: string | null): RoleTitle {
+  const loc = alnum(norm(location ?? ""));
+  let place = "", contract = "";
+  /** Ce morceau n'est-il PAS le poste ? Le range à part si c'est un contrat ou un lieu. */
+  const noise = (piece: string): boolean => {
+    const t = piece.trim();
+    if (!t) return true;
+    if (CONTRACT.test(t)) { contract = contract || alnum(t); return true; }
+    if (REMOTE.test(t)) return true;
+    const a = alnum(t);
+    // le lieu de la ligne lui-même (« Lyon » pour « Lyon 3e »), jamais un morceau qui le CONTIENT seulement (« Orange Lyon » reste un morceau du poste)
+    const isLoc = loc.length >= 3 && a.length >= 3 && (a === loc || loc.includes(a) || (a.startsWith(loc) && /^\d{1,5}(?:e|er|eme)?$/.test(a.slice(loc.length))));
+    if (PLACE_CODE.test(t) || isLoc) { place = place || a; return true; }
+    return false;
+  };
+  const s = norm(raw).replace(/\(?\b[hf]\s*\/\s*[hf]\b\)?/g, " ");
+  // d'abord le morceau ENTIER (« Lyon (69) » est un lieu), puis ses parenthèses (« Data Analyst (Paris 75) »)
+  const strip = (seg: string) => seg.replace(/\(([^()]*)\)/g, (m, inner: string) => (noise(inner) ? " " : m));
+  const kept = s.split(SEPARATOR).map((x) => x.trim()).filter((x, i) => x && (i === 0 || !noise(x))).map(strip);
+  return { key: alnum(kept.join(" ")), place, contract };
+}
+
+const within = (a: string, b: string) => !a || !b || a.includes(b) || b.includes(a);
+/** Même poste ? Clés égales et ni lieu ni contrat qui les oppose. */
+export const compatibleRoles = (a: RoleTitle, b: RoleTitle) =>
+  a.key !== "" && a.key === b.key && within(a.place, b.place) && (!a.contract || !b.contract || a.contract === b.contract);
+
 /** Entreprise comparable : sans « SA », « groupe », « France » ni ponctuation. */
 export const companyKey = (c: string) => norm(c).replace(/\b(sa|sas|sarl|group|groupe|france)\b/g, " ").replace(/[^a-z0-9]/g, "");
 
@@ -40,10 +85,25 @@ const make = (id: string, sure: boolean, items: DupItem[]): DupGroup => {
 /** Cette ligne peut-elle être proposée à la suppression ? Pas la ligne gardée, et jamais une ligne qui a un CV. */
 export const droppable = (g: Pick<DupGroup, "keepId">, it: Pick<DupItem, "key" | "cv">) => it.key !== g.keepId && it.cv === 0;
 
+/**
+ * Regroupe `items` en sous-groupes où CHAQUE ligne est compatible avec toutes les autres (`compatibleRoles`), pas seulement avec une : une ligne sans lieu ne doit pas
+ * relier « … – Paris 75 » et « … – Lyon 69 ». Ordre d'entrée gardé (la meilleure ligne d'abord), une ligne entre dans le premier sous-groupe qui l'accepte.
+ */
+function cliques(items: DupItem[], roles: Map<string, RoleTitle>): DupItem[][] {
+  const out: DupItem[][] = [];
+  for (const it of items) {
+    const home = out.find((c) => c.every((o) => compatibleRoles(roles.get(o.key)!, roles.get(it.key)!)));
+    if (home) home.push(it);
+    else out.push([it]);
+  }
+  return out;
+}
+
 export function findDuplicates(items: DupItem[]): DupGroup[] {
+  const roles = new Map<string, RoleTitle>(items.map((it) => [it.key, roleTitle(it.title)]));
   const byTitle = new Map<string, DupItem[]>();
   for (const it of items) {
-    const k = titleKey(it.title);
+    const k = roles.get(it.key)!.key;
     if (k) byTitle.set(k, [...(byTitle.get(k) ?? []), it]);
   }
   const groups: DupGroup[] = [];
@@ -56,9 +116,9 @@ export function findDuplicates(items: DupItem[]): DupGroup[] {
       else reps.push(it);
     }
     for (const [ck, same] of byCompany) {
-      const g = make(`s:${tk}:${ck}`, true, same);
-      reps.push(g.items[0]);
-      if (same.length >= 2) groups.push(g);
+      const ranked = [...same].sort(better);
+      reps.push(ranked[0]); // une seule ligne par entreprise au niveau « à relire » (comme avant : deux lieux d'une même entreprise ne sont pas « à relire »)
+      cliques(ranked, roles).forEach((c, i) => { if (c.length >= 2) groups.push(make(i ? `s:${tk}:${ck}:${i + 1}` : `s:${tk}:${ck}`, true, c)); });
     }
     if (tk.length >= MIN_MAYBE_TITLE && reps.length >= 2) groups.push(make(`m:${tk}`, false, reps));
   }

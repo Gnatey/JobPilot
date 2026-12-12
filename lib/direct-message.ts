@@ -55,14 +55,25 @@ export function messageLinks(profile: Profile, hint = "", max = MESSAGE_MAX_LINK
   });
 }
 
+/**
+ * Le téléphone du profil, tel qu'il y est écrit (espaces réduits), sous le nom et avant les liens (demande de Juliana, 12 décembre 2026). Seulement s'il ressemble à un numéro
+ * (chiffres, espaces, points, tirets, « + » et parenthèses ; 8 à 15 chiffres) : un champ qui contient autre chose (« à rappeler le soir ») n'est jamais recopié. Rien sinon.
+ */
+export function messagePhone(profile: Profile): string {
+  const raw = String(profile.identity?.phone ?? "").replace(/\s+/g, " ").trim();
+  const digits = raw.replace(/\D/g, "").length;
+  return raw.length <= 30 && digits >= 8 && digits <= 15 && /^[+()\d .\-]+$/.test(raw) ? raw : "";
+}
+
 const GREETING = /^(bonjour|bonsoir|hello|salut)\b[^\n]{0,40}$/i;
 const SIGNOFF = /^(cordialement|bien cordialement|bien à vous|bonne journée|bonne soirée|belle journée|merci d['’]avance)\b[^\n]{0,60}$/i;
 const URLISH = /https?:\/\/|\bwww\.|\b[\w-]+\.(?:com|fr|io|dev|app|net|org)\b/i;
 const LABELLED = /^[\p{L}][\p{L} ]{1,24}\s*:\s*\S/u;
+const PHONEISH = /^(?:t[ée]l(?:[ée]phone)?\.?\s*:?\s*)?\+?[\d ().\-]{8,}$/i;
 const plain = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
-/** Lignes d'une signature : un nom, une adresse web ou « Libellé : adresse ». */
-const signatureLines = (lines: string[], names: string[]) => lines.every((l) => names.includes(plain(l)) || URLISH.test(l) || LABELLED.test(l));
+/** Lignes d'une signature : un nom, un numéro de téléphone, une adresse web ou « Libellé : adresse ». */
+const signatureLines = (lines: string[], names: string[]) => lines.every((l) => names.includes(plain(l)) || PHONEISH.test(l) || URLISH.test(l) || LABELLED.test(l));
 
 const blockLines = (p: string) => p.split("\n").map((l) => l.trim()).filter(Boolean);
 
@@ -117,7 +128,7 @@ export function finishMessage(raw: RawMessage, profile: Profile, offer: OfferExt
   paras = paras.filter((p) => !isNameBlock(p, names));
   const o = (offer ?? {}) as Partial<OfferExtract>;
   const hint = `${typeof o.title === "string" ? o.title : ""} ${Array.isArray(o.keywords) ? o.keywords.filter((k) => typeof k === "string").join(" ") : ""}`;
-  const sign = [full, ...messageLinks(profile, hint)].filter(Boolean).join("\n");
+  const sign = [full, messagePhone(profile), ...messageLinks(profile, hint)].filter(Boolean).join("\n");
   const body = [messageGreeting(raw.greeting), ...paras, ...(sign ? [sign] : [])].join("\n\n");
 
   const have = (Array.isArray(raw.notes_for_candidate) ? raw.notes_for_candidate : []).filter((n): n is string => typeof n === "string" && !!n.trim());
@@ -144,7 +155,7 @@ Contraintes de l'annonce (démarrage, lieu, durée, télétravail, « pas de sou
 Style :
 - Montre par les faits. Pas d'adjectifs de CV (« dynamique », « motivé », « passionné », « rigoureux »), pas de « je me permets », pas de « n'hésitez pas », pas de formule creuse.
 - Évite les accords de genre (« ravi/ravie », « motivé/motivée ») : tourne la phrase autrement.
-- greeting : « Bonjour, » seulement (ou « Bonjour <prénom>, » si l'annonce nomme la personne). Le prénom, le nom et les liens du profil (LinkedIn, portfolio, GitHub) sont ajoutés par le code sous le dernier paragraphe : n'écris ni signature, ni formule finale, ni adresse web, ni nom en fin de message.
+- greeting : « Bonjour, » seulement (ou « Bonjour <prénom>, » si l'annonce nomme la personne). Le prénom, le nom, le téléphone et les liens du profil (LinkedIn, portfolio, GitHub) sont ajoutés par le code sous le dernier paragraphe : n'écris ni signature, ni formule finale, ni numéro de téléphone, ni adresse web, ni nom en fin de message.
 - notes_for_candidate : ce qu'il faut vérifier ou compléter avant d'envoyer (une exigence non couverte, une contrainte de l'annonce, une date de disponibilité, un chiffre manquant).
 ${ctx.honesty}
 Règles propres au profil : ${ctx.rules}`;

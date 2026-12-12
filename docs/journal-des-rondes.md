@@ -614,3 +614,11 @@ Signalé par Juliana avec son PDF (exporté depuis Chrome sur iPhone) : « les C
 - **Non vérifié** : vraie IA, écran en navigateur, profil réel (ses liens et le libellé de chacun).
 - **À savoir** : un message déjà généré ne change pas, il faut en régénérer un (une action du quota).
 
+### 13 décembre 2026, 22 h : paquet 48, doublons de Suivi (lieu et contrat dans l'intitulé) et téléphone du message (branche `paquet-48-doublons-intitules`, PAS livré)
+- **Demande** (Juliana, capture de Suivi) : « j'ai beaucoup de doublon » ; deux lignes CAPOLEA, « À postuler » 81 % et « Postulé » 76 %, intitulés « Chef de Projet SI / Data Junior » et « Chef de Projet SI / Data Junior – Brest 29 – CDI – F/H ».
+- **Cause prouvée** : `titleKey` garde « brest29cdi » ; deux clés, donc aucun doublon repéré (reproduit avant correction). Les deux lignes viennent de deux analyses de la même annonce : la recherche range les offres par adresse de source, pas par « poste + entreprise ».
+- **Fait** : `roleTitle` / `compatibleRoles` (`lib/offer-dups.ts`), branchés dans Suivi (`app-dups`), Offres & CV (`offer-dups`) et `offers-todo` ; sous-groupes où chaque ligne est compatible avec toutes les autres (plus de chaîne Paris – sans lieu – Lyon, ni de chaîne de dates) ; `tests/role-title.test.ts` (51 vérifications). En plus, dans la même branche : le téléphone du profil sous le nom dans le message en MP (`messagePhone`, `tests/direct-message.test.ts`).
+- **Vérifié** : voir la ligne « Vérifié » de la livraison (typecheck, tests, build).
+- **Non vérifié** : vraie base (le nombre de doublons réels de Juliana n'est pas connu), écran en navigateur derrière la connexion.
+- **À proposer, non fait** : empêcher les doublons à l'entrée (une annonce déjà connue par « poste + entreprise » ne devrait pas être rangée de nouveau dans Recommandées) ; lire aussi les lieux sans code.
+

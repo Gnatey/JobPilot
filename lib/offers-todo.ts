@@ -1,4 +1,4 @@
-import { titleKey, companyKey, knownCompany } from "./offer-dups";
+import { roleTitle, compatibleRoles, companyKey, knownCompany } from "./offer-dups";
 import { norm } from "./offers-filter";
 import { MAX_GAP_DAYS } from "./app-dups";
 import { STATUSES } from "./types";
@@ -55,7 +55,7 @@ export function suiviStatusFor(offers: OfferKey[], lines: SuiviLine[], linked: M
   for (const l of sent) {
     const u = l.url ? normalize(l.url).toLowerCase() : "";
     if (u) byUrl.set(u, [...(byUrl.get(u) ?? []), l]);
-    const t = titleKey(l.title ?? "");
+    const t = roleTitle(l.title ?? "", l.location).key;
     if (t && knownCompany(l.company ?? "")) byTitle.set(t, [...(byTitle.get(t) ?? []), l]);
   }
   for (const o of offers) {
@@ -63,10 +63,12 @@ export function suiviStatusFor(offers: OfferKey[], lines: SuiviLine[], linked: M
     const found = new Set<SuiviLine>();
     const u = o.url ? normalize(o.url).toLowerCase() : "";
     for (const l of (u && byUrl.get(u)) || []) found.add(l);
-    const t = titleKey(o.title ?? "");
+    const ro = roleTitle(o.title ?? "", o.location);
+    const t = ro.key;
     if (t && knownCompany(o.company ?? "")) {
       for (const l of byTitle.get(t) ?? []) {
         if (companyKey(l.company) !== companyKey(o.company ?? "")) continue;
+        if (!compatibleRoles(roleTitle(l.title ?? "", l.location), ro)) continue; // lieu ou contrat collé dans l'intitulé qui les oppose : deux offres
         const la = locKey(l.location), lb = locKey(o.location);
         if (la && lb && !la.includes(lb) && !lb.includes(la)) continue; // « Paris » et « Lyon » : deux postes
         const dl = time(l.applied_at) ?? time(l.created_at), dof = time(o.created_at);
