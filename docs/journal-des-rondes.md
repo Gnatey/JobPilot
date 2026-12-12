@@ -606,7 +606,7 @@ Signalé par Juliana avec son PDF (exporté depuis Chrome sur iPhone) : « les C
 - **Non vérifié** : vraie IA (qualité du texte, une seule réserve), écrans en navigateur derrière la connexion, vraie base.
 - **À savoir** : aucune migration (`documents.kind` est libre) ; une action d'IA du quota ; salutation « Bonjour, » (le nom de la personne qui a posté n'est pas connu) ; le message se copie, l'appli ne l'envoie pas.
 
-### 12 décembre 2026, 19 h 45 : paquet 47, message en MP signé Prénom + Nom, avec les liens du profil (branche `paquet-47-mp-nom-liens`, PAS livré)
+### 12 décembre 2026, 19 h 45 : paquet 47, message en MP signé Prénom + Nom, avec les liens du profil (branche `paquet-47-mp-nom-liens`, LIVRÉ le 12 décembre, commit `4c330ee`, alias vérifié)
 - **Demande** (Juliana, sur le premier message généré) : « ça serait bien d'avoir les liens et la fin Prénom + Nom ».
 - **Fait** : `fullNameOf`, `messageLinks` (`lib/direct-message.ts`) ; le bloc nom + liens (3 au plus : LinkedIn, portfolio, GitHub d'abord) est écrit par le code sous le dernier paragraphe ; une signature ou une adresse écrite par l'IA est retirée ; consigne mise à jour ; `tests/direct-message.test.ts` complété (nom en majuscules, particules, liens valides / doublons / adresse incomplète, signature de l'IA, sans nom, sans lien, offre vide).
 - **Trouvé en route** : `finishMessage` plantait si l'offre était vide (`null`) ; corrigé avant la mise en ligne.
