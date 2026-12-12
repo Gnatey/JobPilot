@@ -9,6 +9,7 @@ import { searchAll, externalId } from "@/lib/sources";
 import { sanitizeCriteria } from "@/lib/sources/criteria";
 import { spendAi, AI_COST } from "@/lib/quota";
 import { profileRoles } from "@/lib/profile-roles";
+import { loadAppliedRoles } from "@/lib/applied-roles-db";
 
 export const maxDuration = 60;
 
@@ -17,8 +18,9 @@ export async function POST(req: Request) {
     const { supabase, user } = await requireUser();
     const asked = sanitizeCriteria(await req.json().catch(() => ({})));
     const [profile, learning] = await Promise.all([getProfile(supabase, user), computeLearning(supabase, user.id)]);
-    // Aucun poste saisi (« rien en tête ») : on cherche d'après les cibles du profil ; sans aucun poste nulle part, rien à chercher (et rien n'est compté au quota)
-    const fromProfile = splitRoles(asked.keywords).length ? [] : profileRoles(profile);
+    // Aucun poste saisi (« rien en tête ») : on cherche ce que la personne a postulé puis les cibles du profil ; sans aucun poste nulle part, rien à chercher (et rien n'est compté au quota)
+    const applied = splitRoles(asked.keywords).length ? [] : await loadAppliedRoles(supabase, user.id);
+    const fromProfile = splitRoles(asked.keywords).length ? [] : profileRoles(profile, applied);
     if (!splitRoles(asked.keywords).length && !fromProfile.length) throw new HttpError(400, "Aucun poste saisi et ton profil n'en a pas : écris un poste, ou ajoute une cible dans Profil.");
     const criteria = fromProfile.length ? { ...asked, keywords: fromProfile.join(", ") } : asked;
     // Les sources gratuites ont un quota quotidien partagé : une recherche compte dans les actions du jour
@@ -44,6 +46,7 @@ export async function POST(req: Request) {
       page: criteria.page ?? 1,
       roles: splitRoles(criteria.keywords), // les postes réellement cherchés (ceux du profil quand rien n'était saisi)
       from_profile: fromProfile.length > 0,
+      applied, // parmi ces postes, ceux tirés de ses candidatures (vide : le profil seul)
       results: found.offers
         .map((o) => {
           const q = quickScore(profile, o.title, `${o.experience} ${o.description}`, learning, o.company);

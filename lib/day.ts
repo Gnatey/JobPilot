@@ -19,6 +19,7 @@ import type { Dropped } from "./sources";
 import { spendAi, AI_COST } from "./quota";
 import { HttpError } from "./supabase/server";
 import { profileRoles } from "./profile-roles";
+import { loadAppliedRoles } from "./applied-roles-db";
 
 const WINDOWS = ["0", "1", "3", "7", "14", "31"];
 /**
@@ -39,17 +40,26 @@ export const dailyQuota = (p: Profile) => Math.max(1, Math.min(MAX_DAILY_QUOTA, 
  * Critères validés SANS poste (12 décembre 2026 : « je n'ai rien en tête ») : le reste est gardé (zone, contrats, période, années…) et les postes
  * sont ceux du profil (`profileRoles`, relus à chaque fois : une cible ajoutée dans Profil est suivie).
  */
-export function activeCriteria(p: Profile): SavedCriteria {
+export function activeCriteria(p: Profile, applied: string[] = []): SavedCriteria {
   const c = p.preferences?.criteria;
-  if (c) return c.roles?.length ? c : { ...c, roles: profileRoles(p) };
+  if (c) return c.roles?.length ? c : { ...c, roles: profileRoles(p, applied) };
   return {
-    roles: profileRoles(p),
+    roles: profileRoles(p, applied),
     zone: p.preferences?.search_zone ?? null,
     contracts: [...new Set((p.preferences?.contracts ?? []).map((k) => CONTRACT_CODE[k]).filter(Boolean))],
     publishedWithin: "14",
     maxYears: p.preferences?.max_years ?? null,
     saved_at: "",
   };
+}
+
+/**
+ * `activeCriteria` avec, quand AUCUN poste n'est saisi, les postes auxquels la personne a vraiment postulé (lus dans ses candidatures : une requête, seulement dans ce cas).
+ * Avec des postes saisis, aucune lecture de plus.
+ */
+export async function resolveCriteria(supabase: SupabaseClient, userId: string, p: Profile): Promise<SavedCriteria> {
+  const typed = !!p.preferences?.criteria?.roles?.length;
+  return activeCriteria(p, typed ? [] : await loadAppliedRoles(supabase, userId));
 }
 
 /** Le format attendu par les sources d'offres (et par la table des recherches sauvegardées). */
@@ -159,7 +169,7 @@ async function pool(supabase: SupabaseClient, userId: string, profile: Profile, 
  * `more` : ajoute un nouveau lot du même type à la liste du jour. `noWeb` : tâche du matin, qui a déjà fait sa recherche.
  */
 export async function buildDay(supabase: SupabaseClient, user: { id: string; email?: string | null }, profile: Profile, opts: { more?: boolean; noWeb?: boolean; page?: number; refill?: boolean } = {}): Promise<DayResult> {
-  const crit = activeCriteria(profile);
+  const crit = await resolveCriteria(supabase, user.id, profile);
   if (!crit.roles.length) throw new HttpError(400, "Aucun poste saisi et ton profil n'en a pas : écris un poste dans Recherche, ou ajoute une cible dans Profil.");
   const quota = dailyQuota(profile);
   const d0 = profile.preferences?.day;
@@ -248,7 +258,7 @@ export async function buildDay(supabase: SupabaseClient, user: { id: string; ema
 export async function prepareDayAuto(supabase: SupabaseClient, userId: string): Promise<{ added: number } | { skipped: string }> {
   const profile = await getProfileById(supabase, userId);
   if (!profile.preferences?.criteria) return { skipped: "pas de critères validés" };
-  if (!activeCriteria(profile).roles.length) return { skipped: "aucun poste (ni saisi, ni dans le profil)" };
+  if (!(await resolveCriteria(supabase, userId, profile)).roles.length) return { skipped: "aucun poste (ni saisi, ni dans le profil)" };
   if (profile.preferences.day?.date === today()) return { skipped: "liste déjà prête" };
   const r = await buildDay(supabase, { id: userId, email: null }, profile, { noWeb: true });
   return { added: r.added };

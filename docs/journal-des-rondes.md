@@ -591,3 +591,10 @@ Signalé par Juliana avec son PDF (exporté depuis Chrome sur iPhone) : « les C
 - **Vérifié** : `npm run typecheck`, `npm test` (109 fichiers), `npm run build` passent.
 - **Non vérifié** : vrai site, vraie base, vraies sources (Adzuna, Jooble), écran en navigateur derrière la connexion.
 - **À savoir** : seules les 5 premières cibles du profil sont cherchées ; ce n'est pas une découverte de métiers ; la pile de Recommandées (200 et plus) n'est pas touchée.
+
+### 12 décembre 2026, 18 h 30 : paquet 45, Recherche sans poste orientée vers ce qu'elle a postulé (branche `paquet-45-orienter-candidatures`, PAS livré)
+- **Demande** (Juliana) : « c'est mieux de regarder aussi les offres où chaque profil postule et s'orienter vers ça ». Lecture prise : sans poste saisi, chercher d'abord les intitulés de ses candidatures envoyées, puis ses cibles.
+- **Fait** : `lib/applied-roles.ts`, `lib/applied-roles-db.ts`, `profileRoles(profil, postulés)`, `resolveCriteria` ; branché dans `buildDay`, la tâche du matin, les routes `criteria` et `search` et l'écran Recherche ; tests ajoutés à `search-no-role`.
+- **Vérifié** : `npm run typecheck`, `npm test` (109 fichiers), `npm run build` passent.
+- **Non vérifié** : sa vraie base (ce que ses candidatures donnent), vraies sources, écran en navigateur derrière la connexion.
+- **À savoir** : seuls les intitulés sont repris, 3 postulés + 2 cibles au plus.

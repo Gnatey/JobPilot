@@ -15,6 +15,7 @@ import { deptName } from "@/lib/departements";
 import { CONTRACT_CODE, DEFAULT_DAILY_QUOTA, MAX_DAILY_QUOTA, zoneDepartments } from "@/lib/onboarding";
 import { JOB_OPTIONS, MAX_ROLES, splitRoles } from "@/lib/job-families";
 import { profileRoles } from "@/lib/profile-roles";
+import { loadAppliedRoles } from "@/lib/applied-roles-db";
 import { Combobox, type Opt } from "@/components/ui/combobox";
 import { ZonePicker } from "@/components/zone-picker";
 import { ChipGroup } from "@/components/ui/chip-group";
@@ -54,8 +55,10 @@ export default function Recherche() {
   const router = useRouter();
   const { toast, confirm } = useFeedback();
   const [targets, setTargets] = useState<string[]>([]);
-  const [fallback, setFallback] = useState<string[]>([]); // postes cherchés quand aucun n'est saisi : les cibles du profil (`profileRoles`)
-  const [fromProfile, setFromProfile] = useState<string[]>([]); // postes du profil réellement utilisés par le dernier aperçu (vide : des postes étaient saisis)
+  const [fallback, setFallback] = useState<string[]>([]); // postes cherchés quand aucun n'est saisi : ceux postulés, puis les cibles du profil (`profileRoles`)
+  const [appliedNow, setAppliedNow] = useState<string[]>([]); // parmi eux, ceux tirés de tes candidatures (vide : le profil seul)
+  const [fromProfile, setFromProfile] = useState<string[]>([]); // postes réellement utilisés par le dernier aperçu quand rien n'était saisi (vide : des postes étaient saisis)
+  const [fromApplied, setFromApplied] = useState(false); // … et le dernier aperçu s'est appuyé sur tes candidatures
   const [sectors, setSectors] = useState<string[]>([]); // secteurs du profil : ils orientent l'annuaire d'entreprises
   const [c, setC] = useState<SearchCriteria>(DEFAULT);
   const [zone, setZone] = useState<SearchZone | null>(FRANCE);
@@ -116,6 +119,8 @@ export default function Recherche() {
       const p = data?.data as Profile | undefined;
       setTargets(p?.targets?.map((x) => x.title).filter(Boolean) ?? []);
       setFallback(profileRoles(p));
+      // Les postes auxquels tu as vraiment postulé orientent la recherche quand le champ est vide (lus dans tes candidatures, sécurité par ligne)
+      loadAppliedRoles(sb).then((a) => { if (a.length) { setAppliedNow(a); setFallback(profileRoles(p, a)); } });
       const pref = p?.preferences;
       setSectors(pref?.sectors ?? []);
       const q0 = Math.max(1, Math.min(MAX_DAILY_QUOTA, pref?.daily_quota ?? DEFAULT_DAILY_QUOTA));
@@ -158,7 +163,7 @@ export default function Recherche() {
     refreshBadges();
     if (r.changed || r.reset) setDay(null);
     if (!quiet) {
-      const ofProfile = !form.roles.length && r.from_profile?.length ? ` Sans poste saisi, je cherche d'après ton profil : ${(r.from_profile as string[]).join(", ")}.` : "";
+      const ofProfile = !form.roles.length && r.from_profile?.length ? ` Sans poste saisi, je cherche d'après ${r.applied?.length ? "ce que tu as postulé et ton profil" : "ton profil"} : ${(r.from_profile as string[]).join(", ")}.` : "";
       toast((r.paused ? `Critères enregistrés. ${plural(r.paused, "ancienne recherche automatique est", "anciennes recherches automatiques sont")} en pause.` : "Critères enregistrés : ils remplacent les précédents.") + ofProfile);
       loadSaved();
     }
@@ -250,6 +255,7 @@ export default function Recherche() {
     // Rien n'était saisi : le serveur a cherché les postes du profil, la suite (« Voir la suite ») les reprend tels quels
     const used = (r.roles as string[] | undefined) ?? [];
     setFromProfile(r.from_profile ? used : []);
+    setFromApplied(!!r.from_profile && (r.applied?.length ?? 0) > 0);
     setLastCrit(r.from_profile && used.length ? { ...criteria, keywords: used.join(", ") } : criteria);
     setExhausted(!(r.sources ?? []).some((s: SourceReport) => s.ok && s.count > 0));
     setDone({});
@@ -369,9 +375,9 @@ export default function Recherche() {
             {loaded && (roles.length ? fallback.length > 0 : true) && (
               <p className="mt-2 text-sm text-muted" id="no-role-hint">
                 {roles.length
-                  ? "Rien en tête ? Retire tes postes : je cherche d'après ton profil."
+                  ? `Rien en tête ? Retire tes postes : je cherche d'après ${appliedNow.length ? "ce que tu as postulé et ton profil" : "ton profil"}.`
                   : fallback.length
-                    ? `Aucun poste saisi : je cherche d'après ton profil (${fallback.join(", ")}).`
+                    ? `Aucun poste saisi : je cherche d'après ${appliedNow.length ? "ce que tu as postulé et ton profil" : "ton profil"} (${fallback.join(", ")}).`
                     : "Aucun poste saisi, et ton profil n'a pas encore de cible : écris un poste, ou ajoute une cible dans Profil."}
               </p>
             )}
@@ -488,7 +494,7 @@ export default function Recherche() {
         </p>
       )}
       {results && fromProfile.length > 0 && (
-        <p className="mb-3 text-sm text-muted" role="note">Aucun poste saisi : j'ai cherché d'après ton profil ({fromProfile.join(", ")}).</p>
+        <p className="mb-3 text-sm text-muted" role="note">Aucun poste saisi : j'ai cherché d'après {fromApplied ? "ce que tu as postulé et ton profil" : "ton profil"} ({fromProfile.join(", ")}).</p>
       )}
       {results && (
         <Section title={`${shown.length} offre${shown.length > 1 ? "s" : ""}`}
