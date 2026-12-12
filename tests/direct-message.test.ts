@@ -34,6 +34,12 @@ const post = { title: "Business Analyst / AMOA Facturation Electronique", compan
 ok("prénom : « NIAPOH Juliana » donne « Juliana »", dm.firstNameOf("NIAPOH Juliana") === "Juliana");
 ok("prénom : « Juliana Niapoh » donne « Juliana »", dm.firstNameOf("Juliana Niapoh") === "Juliana");
 ok("prénom : sans nom, vide (pas de signature inventée)", dm.firstNameOf("") === "" && dm.firstNameOf(undefined as unknown as string) === "");
+ok("nom complet : « NIAPOH Juliana » donne « Juliana Niapoh » (le nom en majuscules n'est pas crié dans un message)", dm.fullNameOf("NIAPOH Juliana") === "Juliana Niapoh");
+ok("nom complet : « Juliana Niapoh » reste tel quel", dm.fullNameOf("Juliana Niapoh") === "Juliana Niapoh");
+ok("nom complet : un nom déjà en minuscules n'est jamais touché (McDonald)", dm.fullNameOf("Juliana McDonald") === "Juliana McDonald");
+ok("nom complet : particules et tirets (« DE LA CRUZ », « BEN-ALI », « O'BRIEN »)", dm.fullNameOf("Marie DE LA CRUZ") === "Marie De la Cruz" && dm.fullNameOf("Sara BEN-ALI") === "Sara Ben-Ali" && dm.fullNameOf("Liam O'BRIEN") === "Liam O'Brien");
+ok("nom complet : un prénom composé reste entier", dm.fullNameOf("DUPONT Marie Claire") === "Marie Claire Dupont");
+ok("nom complet : un seul mot = ce mot ; sans nom, vide (pas de signature inventée)", dm.fullNameOf("Juliana") === "Juliana" && dm.fullNameOf("") === "" && dm.fullNameOf(undefined as unknown as string) === "");
 ok("mots : « l'équipe » compte pour un mot, la ponctuation pour rien", dm.wordCount("Bonjour, l'équipe — très bien !") === 4);
 ok("mots : texte vide ou absent = 0", dm.wordCount("") === 0 && dm.wordCount(undefined as unknown as string) === 0);
 ok("nettoyage : gras, titres et ligne « Objet : » retirés, lignes vides réduites",
@@ -54,7 +60,7 @@ const good = {
   notes_for_candidate: ["L'annonce dit « Pas de sous-traitance » : vérifie que tu peux intervenir en direct."],
 };
 let m = dm.finishMessage(good, profile, post);
-ok("corps : salutation, trois paragraphes, puis le prénom, séparés par une ligne vide", m.body === ["Bonjour,", ...good.paragraphs, "Juliana"].join("\n\n"));
+ok("corps : salutation, trois paragraphes, puis prénom et nom, séparés par une ligne vide", m.body === ["Bonjour,", ...good.paragraphs, "Juliana Niapoh"].join("\n\n"));
 ok("les remarques de l'IA sont gardées", m.notes_for_candidate.includes(good.notes_for_candidate[0]));
 ok("rien d'inventé : « 4 » est dans le profil, aucune alerte de chiffre", !m.notes_for_candidate.some((n) => /^Message : /.test(n)));
 
@@ -70,9 +76,42 @@ ok("un message de plus de 150 mots reçoit une remarque, le texte n'est pas coup
 m = dm.finishMessage({ greeting: "Bonjour,", paragraphs: [good.paragraphs[0]], notes_for_candidate: [] }, { ...profile, identity: { ...profile.identity, name: "" } }, post);
 ok("sans nom au profil : pas de signature inventée", m.body === "Bonjour,\n\n" + good.paragraphs[0]);
 m = dm.finishMessage({}, profile, post);
-ok("réponse de l'IA vide ou abîmée : pas de plantage, salutation et prénom seulement", m.body === "Bonjour,\n\nJuliana" && Array.isArray(m.notes_for_candidate));
+ok("réponse de l'IA vide ou abîmée : pas de plantage, salutation et signature seulement", m.body === "Bonjour,\n\nJuliana Niapoh" && Array.isArray(m.notes_for_candidate));
 m = dm.finishMessage({ greeting: 5, paragraphs: "pas une liste", notes_for_candidate: [1, null, "ok"] } as never, profile, post);
-ok("types inattendus ignorés", m.body === "Bonjour,\n\nJuliana" && m.notes_for_candidate.length === 1 && m.notes_for_candidate[0] === "ok");
+ok("types inattendus ignorés", m.body === "Bonjour,\n\nJuliana Niapoh" && m.notes_for_candidate.length === 1 && m.notes_for_candidate[0] === "ok");
+
+// Liens du profil sous la signature (12 décembre, Juliana : « ça serait bien d'avoir les liens et la fin Prénom + Nom »)
+const LINKS = [
+  { label: "Mémoire Deepfake (Streamlit)", url: "Streamlit" }, // adresse incomplète : jamais écrite
+  { label: "GitHub", url: "https://github.com/Gnatey" },
+  { label: "Projet cahier de recettes", url: "https://cahier-de-recettes.vercel.app" },
+  { label: "LinkedIn", url: "https://www.linkedin.com/in/juliana-niapoh-123456" },
+  { label: "LinkedIn", url: "linkedin.com/in/juliana-niapoh-123456/" }, // doublon du précédent
+  { label: "Portfolio", url: "https://juliana-portfolio.netlify.app" },
+  { label: "https://exemple.com/long", url: "https://exemple.com/long" },
+];
+const withLinks = { ...profile, identity: { ...profile.identity, links: LINKS } };
+ok("liens : LinkedIn, portfolio, GitHub dans cet ordre, 3 au plus, une adresse incomplète et un doublon écartés",
+  JSON.stringify(dm.messageLinks(withLinks as never)) === JSON.stringify(["LinkedIn : https://www.linkedin.com/in/juliana-niapoh-123456", "Portfolio : https://juliana-portfolio.netlify.app", "GitHub : https://github.com/Gnatey"]));
+ok("liens : sans lien au profil, aucun", dm.messageLinks(profile as never).length === 0 && dm.messageLinks({ ...profile, identity: { ...profile.identity, links: undefined } } as never).length === 0);
+ok("liens : un libellé qui est une adresse n'est pas répété (l'adresse seule)", dm.messageLinks({ ...profile, identity: { ...profile.identity, links: [{ label: "https://exemple.com/long", url: "https://exemple.com/long" }] } } as never)[0] === "https://exemple.com/long");
+ok("liens : un lien sans libellé s'écrit seul, sans « : »", dm.messageLinks({ ...profile, identity: { ...profile.identity, links: [{ label: "", url: "github.com/Gnatey" }] } } as never)[0] === "https://github.com/Gnatey");
+ok("liens : au plus le nombre demandé", dm.messageLinks(withLinks as never, "", 1).length === 1 && dm.MESSAGE_MAX_LINKS === 3);
+m = dm.finishMessage(good, withLinks as never, post);
+ok("corps : après les paragraphes, nom puis liens, un par ligne, dans un seul bloc",
+  m.body === ["Bonjour,", ...good.paragraphs, "Juliana Niapoh\nLinkedIn : https://www.linkedin.com/in/juliana-niapoh-123456\nPortfolio : https://juliana-portfolio.netlify.app\nGitHub : https://github.com/Gnatey"].join("\n\n"));
+ok("les chiffres d'une adresse (…-123456) ne déclenchent aucune alerte de chiffre", !m.notes_for_candidate.some((n) => /^Message : /.test(n)));
+ok("les liens ne comptent pas dans les mots du message", !m.notes_for_candidate.some((n) => /mots/.test(n)));
+m = dm.finishMessage({ greeting: "Bonjour,", paragraphs: [...good.paragraphs, "Cordialement,\nJuliana Niapoh\nLinkedIn : https://www.linkedin.com/in/autre\nhttps://github.com/Gnatey"], notes_for_candidate: [] }, withLinks as never, post);
+ok("signature et adresses écrites par l'IA (formule finale, nom, liens) : retirées, ceux du profil seulement", !/Cordialement/.test(m.body) && !/\/in\/autre/.test(m.body) && (m.body.match(/Juliana Niapoh/g) ?? []).length === 1 && (m.body.match(/github\.com\/Gnatey/g) ?? []).length === 1);
+m = dm.finishMessage({ greeting: "Bonjour,", paragraphs: [...good.paragraphs, "Juliana Niapoh\nhttps://www.linkedin.com/in/autre"], notes_for_candidate: [] }, withLinks as never, post);
+ok("un bloc « nom + adresse » écrit par l'IA est retiré, sans emporter un vrai paragraphe", !/\/in\/autre/.test(m.body) && good.paragraphs.every((p) => m.body.includes(p)));
+m = dm.finishMessage({ greeting: "Bonjour,", paragraphs: [good.paragraphs[0], "Je suis Juliana et mon site est sur https://exemple.com/moi, avec mon travail récent."], notes_for_candidate: [] }, profile, post);
+ok("une phrase qui cite le prénom et une adresse n'est pas prise pour une signature", /Je suis Juliana et mon site/.test(m.body));
+m = dm.finishMessage(good, { ...withLinks, identity: { ...withLinks.identity, name: "" } } as never, post);
+ok("sans nom au profil mais avec des liens : les liens seuls, sans nom inventé", m.body.endsWith("\n\nLinkedIn : https://www.linkedin.com/in/juliana-niapoh-123456\nPortfolio : https://juliana-portfolio.netlify.app\nGitHub : https://github.com/Gnatey") && !/Juliana Niapoh$/m.test(m.body));
+m = dm.finishMessage(good, withLinks as never, null as never);
+ok("offre absente : pas de plantage", typeof m.body === "string" && m.body.includes("GitHub : https://github.com/Gnatey"));
 
 // ---------- 3. La consigne ----------
 const p1 = dm.directMessagePrompt({ honesty: "HONESTY-TEXT", rules: "règle-du-profil" });
@@ -81,7 +120,7 @@ ok("consigne : les règles d'honnêteté et celles du profil sont recopiées", p
 ok("consigne : une seule réserve dans le texte, le reste dans les remarques (pas de liste d'excuses)", /UNE exigence importante/.test(p1) && /notes_for_candidate/.test(p1));
 ok("consigne : jamais de tarif ni de TJM, statut freelance seulement si le profil le dit", /jamais de tarif ni de TJM/.test(p1) && /seulement si le profil dit/.test(p1));
 ok("consigne : disponibilité et démarrage seulement si le profil les donne", /seulement si le profil la donne/.test(p1));
-ok("consigne : la salutation et le prénom sont ajoutés par le code", /ajouté par le code/.test(p1));
+ok("consigne : le prénom, le nom et les liens sont ajoutés par le code, l'IA n'écrit ni signature ni adresse", /ajoutés par le code/.test(p1) && /ni adresse web/.test(p1) && /ni signature/.test(p1));
 ok("consigne d'une annonce : parle de l'annonce, pas de spontané", /l'annonce/.test(p1) && !/PAS d'annonce/.test(p1));
 const p2 = dm.directMessagePrompt({ honesty: "H", rules: "R", spontaneous: true });
 ok("consigne spontanée : pas d'annonce à citer, raison de l'entreprise seulement si elle est donnée", /Il n'y a PAS d'annonce/.test(p2) && /Ne parle JAMAIS d'une annonce/.test(p2) && /company_context/.test(p2));
@@ -94,7 +133,11 @@ ok("un seul appel d'IA", calls.length === 1);
 ok("l'IA reçoit la consigne du message, le profil, l'offre et l'analyse", /MESSAGE PRIVÉ/.test(sysOf(calls[0])) && /PROFIL :/.test(userOf(calls[0])) && /OFFRE :/.test(userOf(calls[0])) && /ANALYSE :/.test(userOf(calls[0])) && /Facturation Electronique/.test(userOf(calls[0])));
 ok("les règles du profil arrivent dans la consigne", /pourcentage par estimation/.test(sysOf(calls[0])));
 ok("place de réponse réduite : 1 200 jetons + la marge de la chaîne (2 700), contre 4 500 pour une lettre (le budget de Groq est de 8 000 jetons par minute)", Number(calls[0].body.max_tokens ?? calls[0].body.max_completion_tokens ?? 0) === 2700);
-ok("le document rendu est signé du prénom et garde les remarques", doc.body.endsWith("\n\nJuliana") && doc.notes_for_candidate.length === 1);
+ok("le document rendu est signé du prénom et du nom et garde les remarques", doc.body.endsWith("\n\nJuliana Niapoh") && doc.notes_for_candidate.length === 1);
+calls.length = 0;
+const docLinks = await generateMessage(withLinks as never, post as never, { score: 62 } as never);
+ok("de bout en bout : le profil avec liens donne nom + liens en fin de message, sans que l'IA les écrive", docLinks.body.endsWith("Juliana Niapoh\nLinkedIn : https://www.linkedin.com/in/juliana-niapoh-123456\nPortfolio : https://juliana-portfolio.netlify.app\nGitHub : https://github.com/Gnatey") && !/https?:/.test(good.paragraphs.join(" ")));
+ok("l'IA reçoit la consigne « n'écris pas de lien » (les liens du profil ne servent pas à rédiger)", /ni adresse web/.test(sysOf(calls[0])));
 calls.length = 0;
 await generateMessage(profile as never, { ...post, extracted: undefined, gaps: undefined, spontaneous: { variant: "ba", contact: "Mme Dupont", page: "" } } as never, null);
 ok("candidature spontanée : la consigne dit qu'il n'y a pas d'annonce", /Il n'y a PAS d'annonce/.test(sysOf(calls[0])));
