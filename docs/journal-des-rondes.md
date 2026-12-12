@@ -585,3 +585,9 @@ Signalé par Juliana avec son PDF (exporté depuis Chrome sur iPhone) : « les C
 - **Vérifié** : tests `refused-pickup` et `refused-phrases`, i18n.
 - **Non vérifié** : vraies notes de Juliana, Réglages en navigateur derrière la connexion.
 
+### 12 décembre 2026, 18 h : paquet 44, Recherche sans poste saisi (LIVRÉ seul, « push directement »)
+- **Demande** (Juliana) : « dans Recherche, faudrait pouvoir faire des recherches sans forcément remplir cette case [Quel poste cherches-tu ?]… je ne sais pas quoi chercher, j'ai rien en tête… recommandations n'est plus actif mais quand il y a plus de 200 offres ça donne pas envie d'aller y voir ». Lecture prise : poste facultatif, la recherche suit alors les cibles du profil.
+- **Fait** : `lib/profile-roles.ts` ; `activeCriteria` accepte des critères validés sans poste (le reste est gardé) ; routes `criteria` et `search` ; `buildDay` ; `prepareDayAuto` ; écran Recherche (ligne d'aide, plus d'erreur « Choisis au moins un poste », note sur l'aperçu) ; test `search-no-role`.
+- **Vérifié** : `npm run typecheck`, `npm test` (109 fichiers), `npm run build` passent.
+- **Non vérifié** : vrai site, vraie base, vraies sources (Adzuna, Jooble), écran en navigateur derrière la connexion.
+- **À savoir** : seules les 5 premières cibles du profil sont cherchées ; ce n'est pas une découverte de métiers ; la pile de Recommandées (200 et plus) n'est pas touchée.

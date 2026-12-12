@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/supabase/server";
+import { requireUser, HttpError } from "@/lib/supabase/server";
 import { handle } from "@/lib/http";
 import { getProfile } from "@/lib/profile";
 import { quickScore } from "@/lib/quick-score";
@@ -8,16 +8,22 @@ import { computeLearning } from "@/lib/learning";
 import { searchAll, externalId } from "@/lib/sources";
 import { sanitizeCriteria } from "@/lib/sources/criteria";
 import { spendAi, AI_COST } from "@/lib/quota";
+import { profileRoles } from "@/lib/profile-roles";
 
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
   return handle(async () => {
     const { supabase, user } = await requireUser();
-    const criteria = sanitizeCriteria(await req.json().catch(() => ({})));
+    const asked = sanitizeCriteria(await req.json().catch(() => ({})));
+    const [profile, learning] = await Promise.all([getProfile(supabase, user), computeLearning(supabase, user.id)]);
+    // Aucun poste saisi (« rien en tête ») : on cherche d'après les cibles du profil ; sans aucun poste nulle part, rien à chercher (et rien n'est compté au quota)
+    const fromProfile = splitRoles(asked.keywords).length ? [] : profileRoles(profile);
+    if (!splitRoles(asked.keywords).length && !fromProfile.length) throw new HttpError(400, "Aucun poste saisi et ton profil n'en a pas : écris un poste, ou ajoute une cible dans Profil.");
+    const criteria = fromProfile.length ? { ...asked, keywords: fromProfile.join(", ") } : asked;
     // Les sources gratuites ont un quota quotidien partagé : une recherche compte dans les actions du jour
     await spendAi(supabase, user, AI_COST.search);
-    const [found, profile, learning] = await Promise.all([searchAll(criteria), getProfile(supabase, user), computeLearning(supabase, user.id)]);
+    const found = await searchAll(criteria);
     const keys = found.offers.map((o) => o.key);
     const known = new Map<string, string>();
     const decided = new Map<string, string>();
@@ -36,6 +42,8 @@ export async function POST(req: Request) {
       variants: found.variants, // variantes de poste cherchées en plus des mots saisis
       dropped: found.dropped, // et ce que ces filtres ont écarté, par cause (encadré « Pourquoi si peu d'offres ? »)
       page: criteria.page ?? 1,
+      roles: splitRoles(criteria.keywords), // les postes réellement cherchés (ceux du profil quand rien n'était saisi)
+      from_profile: fromProfile.length > 0,
       results: found.offers
         .map((o) => {
           const q = quickScore(profile, o.title, `${o.experience} ${o.description}`, learning, o.company);

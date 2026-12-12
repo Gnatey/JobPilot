@@ -18,6 +18,7 @@ import { explainDay } from "./search-why";
 import type { Dropped } from "./sources";
 import { spendAi, AI_COST } from "./quota";
 import { HttpError } from "./supabase/server";
+import { profileRoles } from "./profile-roles";
 
 const WINDOWS = ["0", "1", "3", "7", "14", "31"];
 /**
@@ -33,12 +34,16 @@ export const dayLabel = (v: string | undefined | null) =>
 
 export const dailyQuota = (p: Profile) => Math.max(1, Math.min(MAX_DAILY_QUOTA, p.preferences?.daily_quota ?? DEFAULT_DAILY_QUOTA));
 
-/** Critères en vigueur : ceux validés dans Recherche, à défaut ce que le questionnaire a donné. */
+/**
+ * Critères en vigueur : ceux validés dans Recherche, à défaut ce que le questionnaire a donné.
+ * Critères validés SANS poste (12 décembre 2026 : « je n'ai rien en tête ») : le reste est gardé (zone, contrats, période, années…) et les postes
+ * sont ceux du profil (`profileRoles`, relus à chaque fois : une cible ajoutée dans Profil est suivie).
+ */
 export function activeCriteria(p: Profile): SavedCriteria {
   const c = p.preferences?.criteria;
-  if (c?.roles?.length) return c;
+  if (c) return c.roles?.length ? c : { ...c, roles: profileRoles(p) };
   return {
-    roles: (p.targets ?? []).map((t) => t.title).filter(Boolean).slice(0, MAX_TARGET_ROLES),
+    roles: profileRoles(p),
     zone: p.preferences?.search_zone ?? null,
     contracts: [...new Set((p.preferences?.contracts ?? []).map((k) => CONTRACT_CODE[k]).filter(Boolean))],
     publishedWithin: "14",
@@ -155,7 +160,7 @@ async function pool(supabase: SupabaseClient, userId: string, profile: Profile, 
  */
 export async function buildDay(supabase: SupabaseClient, user: { id: string; email?: string | null }, profile: Profile, opts: { more?: boolean; noWeb?: boolean; page?: number; refill?: boolean } = {}): Promise<DayResult> {
   const crit = activeCriteria(profile);
-  if (!crit.roles.length) throw new HttpError(400, "Choisis au moins un poste, puis enregistre tes critères.");
+  if (!crit.roles.length) throw new HttpError(400, "Aucun poste saisi et ton profil n'en a pas : écris un poste dans Recherche, ou ajoute une cible dans Profil.");
   const quota = dailyQuota(profile);
   const d0 = profile.preferences?.day;
   const day: DayList = d0 && d0.date === today() ? d0 : { date: today(), ids: [], batches: 0 };
@@ -242,7 +247,8 @@ export async function buildDay(supabase: SupabaseClient, user: { id: string; ema
 /** Tâche du matin : la liste du jour est prête quand la personne ouvre l'app (seulement si elle a validé des critères dans Recherche). */
 export async function prepareDayAuto(supabase: SupabaseClient, userId: string): Promise<{ added: number } | { skipped: string }> {
   const profile = await getProfileById(supabase, userId);
-  if (!profile.preferences?.criteria?.roles?.length) return { skipped: "pas de critères validés" };
+  if (!profile.preferences?.criteria) return { skipped: "pas de critères validés" };
+  if (!activeCriteria(profile).roles.length) return { skipped: "aucun poste (ni saisi, ni dans le profil)" };
   if (profile.preferences.day?.date === today()) return { skipped: "liste déjà prête" };
   const r = await buildDay(supabase, { id: userId, email: null }, profile, { noWeb: true });
   return { added: r.added };

@@ -5,6 +5,7 @@ import { activeCriteria, dailyQuota, dayIsStale, sameCriteria, sanitizeSaved, to
 import { ensureFit } from "@/lib/fit-stock";
 import { DEFAULT_DAILY_QUOTA, MAX_DAILY_QUOTA } from "@/lib/onboarding";
 import { must } from "@/lib/db-must";
+import { profileRoles } from "@/lib/profile-roles";
 
 const SAVED_NAME = "Mes critères";
 
@@ -19,17 +20,19 @@ export async function POST(req: Request) {
     const { supabase, user } = await requireUser();
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const crit = sanitizeSaved(body);
-    if (!crit.roles.length) throw new HttpError(400, "Choisis au moins un poste.");
     const quota = typeof body.daily_quota === "number" && Number.isFinite(body.daily_quota) ? Math.max(1, Math.min(MAX_DAILY_QUOTA, Math.round(body.daily_quota))) : DEFAULT_DAILY_QUOTA;
 
     const profile = await getProfile(supabase, user);
+    // Aucun poste saisi (« rien en tête ») : la recherche suit les cibles du profil (`activeCriteria`) ; sans aucun poste nulle part, il n'y a rien à chercher
+    const fallback = crit.roles.length ? [] : profileRoles(profile);
+    if (!crit.roles.length && !fallback.length) throw new HttpError(400, "Aucun poste saisi et ton profil n'en a pas : écris un poste, ou ajoute une cible dans Profil.");
     const before = profile.preferences?.criteria ?? null;
     const changed = !sameCriteria(before, crit) && !(before == null && sameCriteria(activeCriteria(profile), crit));
     const reset = dayIsStale(changed, dailyQuota(profile), quota);
     await patchPreferences(supabase, user.id, { criteria: crit, daily_quota: quota, ...(reset ? { day: null } : {}) });
 
     // Recherche du matin : une seule recherche gérée par l'app, les autres en pause
-    const search = toSearchCriteria(crit);
+    const search = toSearchCriteria(fallback.length ? { ...crit, roles: fallback } : crit);
     const { data: mine } = await supabase.from("searches").select("id").eq("user_id", user.id).eq("name", SAVED_NAME).limit(1);
     let id = mine?.[0]?.id as string | undefined;
     if (id) must(await supabase.from("searches").update({ criteria: search, auto: true }).eq("id", id), "Ta recherche du matin");
@@ -39,6 +42,6 @@ export async function POST(req: Request) {
     // Les offres déjà reçues sont revues avec les nouveaux postes
     const fresh = await getProfile(supabase, user);
     await ensureFit(supabase, user.id, fresh).catch(() => null);
-    return { ok: true, changed, reset, paused: paused?.length ?? 0, saved_at: crit.saved_at };
+    return { ok: true, changed, reset, paused: paused?.length ?? 0, saved_at: crit.saved_at, from_profile: fallback };
   });
 }

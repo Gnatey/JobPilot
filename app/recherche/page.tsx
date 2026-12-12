@@ -14,6 +14,7 @@ import { fmtDate, plural, today } from "@/lib/format";
 import { deptName } from "@/lib/departements";
 import { CONTRACT_CODE, DEFAULT_DAILY_QUOTA, MAX_DAILY_QUOTA, zoneDepartments } from "@/lib/onboarding";
 import { JOB_OPTIONS, MAX_ROLES, splitRoles } from "@/lib/job-families";
+import { profileRoles } from "@/lib/profile-roles";
 import { Combobox, type Opt } from "@/components/ui/combobox";
 import { ZonePicker } from "@/components/zone-picker";
 import { ChipGroup } from "@/components/ui/chip-group";
@@ -53,6 +54,8 @@ export default function Recherche() {
   const router = useRouter();
   const { toast, confirm } = useFeedback();
   const [targets, setTargets] = useState<string[]>([]);
+  const [fallback, setFallback] = useState<string[]>([]); // postes cherchés quand aucun n'est saisi : les cibles du profil (`profileRoles`)
+  const [fromProfile, setFromProfile] = useState<string[]>([]); // postes du profil réellement utilisés par le dernier aperçu (vide : des postes étaient saisis)
   const [sectors, setSectors] = useState<string[]>([]); // secteurs du profil : ils orientent l'annuaire d'entreprises
   const [c, setC] = useState<SearchCriteria>(DEFAULT);
   const [zone, setZone] = useState<SearchZone | null>(FRANCE);
@@ -88,6 +91,7 @@ export default function Recherche() {
   const auto = (sources?.length ?? 0) > 0;
 
   const roles = splitRoles(c.keywords);
+  const searchRoles = roles.length ? roles : fallback; // les postes réellement cherchés : ceux saisis, sinon ceux du profil
   const setRoles = (xs: string[]) => setC((x) => ({ ...x, keywords: xs.join(", ") }));
   /** Critères envoyés à l'API de recherche : la zone choisie devient une liste de départements */
   const criteriaNow = (): SearchCriteria => ({ ...c, departments: zoneDepartments(zone), cities: zone?.scope === "ville" ? zone.cities.map((x) => x.name) : [] });
@@ -111,17 +115,18 @@ export default function Recherche() {
     sb.from("profiles").select("data").maybeSingle().then(({ data }) => {
       const p = data?.data as Profile | undefined;
       setTargets(p?.targets?.map((x) => x.title).filter(Boolean) ?? []);
+      setFallback(profileRoles(p));
       const pref = p?.preferences;
       setSectors(pref?.sectors ?? []);
       const q0 = Math.max(1, Math.min(MAX_DAILY_QUOTA, pref?.daily_quota ?? DEFAULT_DAILY_QUOTA));
       setQuota(q0);
       setSavedQuota(q0);
       const crit = pref?.criteria;
-      if (crit?.roles?.length) {
-        // Les critères validés, tels que tu les as laissés
-        setC({ ...DEFAULT, keywords: crit.roles.join(", "), contracts: crit.contracts, publishedWithin: crit.publishedWithin, remoteOnly: crit.remoteOnly, exclude: crit.exclude ?? "", maxYears: crit.maxYears ?? null });
+      if (crit) {
+        // Les critères validés, tels que tu les as laissés (sans poste : « d'après mon profil »)
+        setC({ ...DEFAULT, keywords: (crit.roles ?? []).join(", "), contracts: crit.contracts, publishedWithin: crit.publishedWithin, remoteOnly: crit.remoteOnly, exclude: crit.exclude ?? "", maxYears: crit.maxYears ?? null });
         setZone(crit.zone ?? pref?.search_zone ?? FRANCE);
-        setSavedSig(sig({ roles: crit.roles, zone: crit.zone ?? pref?.search_zone ?? FRANCE, contracts: crit.contracts, publishedWithin: crit.publishedWithin, remoteOnly: !!crit.remoteOnly, exclude: crit.exclude ?? "", maxYears: crit.maxYears ?? null }));
+        setSavedSig(sig({ roles: crit.roles ?? [], zone: crit.zone ?? pref?.search_zone ?? FRANCE, contracts: crit.contracts, publishedWithin: crit.publishedWithin, remoteOnly: !!crit.remoteOnly, exclude: crit.exclude ?? "", maxYears: crit.maxYears ?? null }));
         setSavedAt(crit.saved_at);
       } else {
         // Première visite : ce que tu as répondu au questionnaire
@@ -141,7 +146,6 @@ export default function Recherche() {
 
   /** Bouton 1 : enregistre les critères (ils remplacent les précédents). Renvoie true si c'est fait. */
   async function saveCriteria(quiet = false): Promise<boolean> {
-    if (!roles.length) { setErr("Choisis au moins un poste."); return false; }
     setErr(null);
     const form = formCriteria();
     const r = await fetch("/api/criteria", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, daily_quota: quota }) })
@@ -154,7 +158,8 @@ export default function Recherche() {
     refreshBadges();
     if (r.changed || r.reset) setDay(null);
     if (!quiet) {
-      toast(r.paused ? `Critères enregistrés. ${plural(r.paused, "ancienne recherche automatique est", "anciennes recherches automatiques sont")} en pause.` : "Critères enregistrés : ils remplacent les précédents.");
+      const ofProfile = !form.roles.length && r.from_profile?.length ? ` Sans poste saisi, je cherche d'après ton profil : ${(r.from_profile as string[]).join(", ")}.` : "";
+      toast((r.paused ? `Critères enregistrés. ${plural(r.paused, "ancienne recherche automatique est", "anciennes recherches automatiques sont")} en pause.` : "Critères enregistrés : ils remplacent les précédents.") + ofProfile);
       loadSaved();
     }
     return true;
@@ -231,7 +236,6 @@ export default function Recherche() {
 
   async function run(given?: SearchCriteria) {
     const criteria = { ...(given ?? criteriaNow()), page: 1 };
-    if (!splitRoles(criteria.keywords).length) return setErr("Choisis au moins un poste.");
     setBusy(true);
     setErr(null);
     const r = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(criteria) }).then((r) => r.json()).catch(() => ({ error: "Connexion interrompue, réessaie." }));
@@ -243,7 +247,10 @@ export default function Recherche() {
     setDropped(r.dropped ?? NO_DROP);
     setVariants(r.variants ?? []);
     setPages(1);
-    setLastCrit(criteria);
+    // Rien n'était saisi : le serveur a cherché les postes du profil, la suite (« Voir la suite ») les reprend tels quels
+    const used = (r.roles as string[] | undefined) ?? [];
+    setFromProfile(r.from_profile ? used : []);
+    setLastCrit(r.from_profile && used.length ? { ...criteria, keywords: used.join(", ") } : criteria);
     setExhausted(!(r.sources ?? []).some((s: SourceReport) => s.ok && s.count > 0));
     setDone({});
     setShowFar(false);
@@ -356,9 +363,18 @@ export default function Recherche() {
             <legend className="heading">Quel poste cherches-tu ?</legend>
             <p className="mt-0.5 text-sm text-muted">Choisis dans la liste ou écris le tien. {MAX_ROLES} postes au maximum.</p>
             <div className="mt-2">
-              <Combobox label="Postes recherchés" placeholder="Ex : Data Analyst, Business Analyst…" options={JOB_OPTIONS} allowCustom max={MAX_ROLES} maxMessage={`${MAX_ROLES} postes au maximum par recherche.`}
+              <Combobox label="Postes recherchés" placeholder="Ex : Data Analyst, Business Analyst… ou rien" options={JOB_OPTIONS} allowCustom max={MAX_ROLES} maxMessage={`${MAX_ROLES} postes au maximum par recherche.`}
                 value={roles.map(toOpt)} onChange={(v) => setRoles(v.map((o) => o.label))} />
             </div>
+            {loaded && (roles.length ? fallback.length > 0 : true) && (
+              <p className="mt-2 text-sm text-muted" id="no-role-hint">
+                {roles.length
+                  ? "Rien en tête ? Retire tes postes : je cherche d'après ton profil."
+                  : fallback.length
+                    ? `Aucun poste saisi : je cherche d'après ton profil (${fallback.join(", ")}).`
+                    : "Aucun poste saisi, et ton profil n'a pas encore de cible : écris un poste, ou ajoute une cible dans Profil."}
+              </p>
+            )}
             {targets.length > 0 && (
               <div className="mt-3">
                 <p className="label">Tes cibles</p>
@@ -453,9 +469,9 @@ export default function Recherche() {
         </p>
       )}
 
-      <OtherBoards roles={roles} zone={zone} days={c.publishedWithin} auto={auto} />
+      <OtherBoards roles={searchRoles} zone={zone} days={c.publishedWithin} auto={auto} />
 
-      <CompanyDirectory roles={roles} sectors={sectors} />
+      <CompanyDirectory roles={searchRoles} sectors={sectors} />
 
       {auto && (
         <Section title="Explorer le web">
@@ -470,6 +486,9 @@ export default function Recherche() {
         <p className="mb-3 rounded-xl bg-marigold/10 p-3 text-sm" role="status">
           {report.filter((r) => !r.ok).map((r) => `${r.label} n'a pas répondu (${r.error}).`).join(" ")} Les autres sources ont répondu.
         </p>
+      )}
+      {results && fromProfile.length > 0 && (
+        <p className="mb-3 text-sm text-muted" role="note">Aucun poste saisi : j'ai cherché d'après ton profil ({fromProfile.join(", ")}).</p>
       )}
       {results && (
         <Section title={`${shown.length} offre${shown.length > 1 ? "s" : ""}`}
