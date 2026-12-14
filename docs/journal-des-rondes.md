@@ -622,3 +622,11 @@ Signalé par Juliana avec son PDF (exporté depuis Chrome sur iPhone) : « les C
 - **Non vérifié** : vraie base (le nombre de doublons réels de Juliana n'est pas connu), écran en navigateur derrière la connexion.
 - **À proposer, non fait** : empêcher les doublons à l'entrée (une annonce déjà connue par « poste + entreprise » ne devrait pas être rangée de nouveau dans Recommandées) ; lire aussi les lieux sans code.
 
+### 14 décembre 2026, 16 h : paquet 49, synchro Gmail : ordre de lecture et attente de la limite de débit (branche `paquet-49-synchro-prioritaire`, PAS livré)
+- **Demande** (Juliana, veille d'un entretien) : « Aujourd'hui › Tout synchroniser : 36 mails lus, 0 maj, 2 fois d'affilée ».
+- **Cause prouvée par les journaux Vercel** (50 min, 26 lignes) : Groq à 8 000 jetons par minute (3 400 à 5 300 par paquet de 12), Gemini « quota du jour atteint » ; pas d'erreur de base. Les e-mails étaient lus du plus récent au plus ancien, alertes comprises ; reproduit avant correction (`tests/sync-priority.test.ts`).
+- **Fait** : `lib/mail-priority.ts` (entreprises de Suivi d'abord, puis réponses probables, puis le reste) ; en-têtes lus jusqu'à 300 ; `left` dans le bilan et message du bouton ; option `rateWait` de `structured` (attente unique du délai « réessaie dans N s », seulement pour le tri des e-mails) ; `tests/mail-priority.test.ts`, `tests/sync-priority.test.ts`, `tests/llm-rate-wait.test.ts`.
+- **Vérifié** : `npm run typecheck`, `npm test` (114 fichiers), `npm run build` passent.
+- **Non vérifié** : vrai Gmail, vrai Groq, sa base (l'e-mail de son entretien n'est pas retrouvé : s'il a déjà été rangé sans carte par une synchro d'avant, il n'est pas relu).
+- **À proposer, non fait** : rattrapage sans IA des e-mails de recruteurs déjà rangés sans carte (30 derniers jours) ; écran « e-mails reçus non rattachés ».
+

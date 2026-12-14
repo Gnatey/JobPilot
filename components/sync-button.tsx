@@ -7,7 +7,7 @@ import { refreshBadges } from "@/components/nav";
 import { isExpiredMessage } from "@/lib/gmail-errors";
 
 type Result = {
-  gmail?: { scanned?: number; updated?: number; skipped?: string; partial?: boolean; stopped?: string };
+  gmail?: { scanned?: number; updated?: number; left?: number; skipped?: string; partial?: boolean; stopped?: string };
   prep?: { prepared: number; stopped?: string };
   partial?: boolean;
   error?: string;
@@ -48,9 +48,14 @@ export function SyncButton({ label = "Tout synchroniser", primary = false }: { l
     else parts.push(`${scanned} emails lus, ${updated} statuts mis à jour`);
     if (prepared) parts.push(`${prepared} analysée${prepared > 1 ? "s" : ""}`);
     let msg = parts.join(", ") + ".";
+    // Combien d'e-mails restent à lire, et dans quel ordre : sans cela « 36 lus, 0 mis à jour » ne dit pas si la réponse attendue a été vue
+    const left = last.gmail?.left ?? 0;
+    const more = !skipped && !last.error && left > 0 ? ` ${left} e-mail${left > 1 ? "s" : ""} restent à lire (ceux qui citent une entreprise de ton Suivi passent en premier).` : "";
+    const iaStopped = last.gmail?.stopped === "ia" || last.prep?.stopped === "ia";
     if (last.error) msg += ` ${last.error}`;
-    else if (last.partial) msg += last.gmail?.stopped === "ia" || last.prep?.stopped === "ia" ? " L'IA de Google est saturée : relance dans quelques minutes, ça reprendra là où c'est resté." : " Il en reste : relance pour continuer.";
-    toast(msg, { tone: skipped ? "info" : last.error || last.partial ? "info" : "ok", ms: 7000 });
+    else if (last.partial) msg += iaStopped ? `${more} Les IA gratuites sont à leur limite : relance dans quelques minutes, ça reprendra là où c'est resté.` : more ? `${more} Relance pour continuer.` : " Il en reste : relance pour continuer.";
+    else msg += more;
+    toast(msg, { tone: skipped ? "info" : last.error || last.partial ? "info" : "ok", ms: 10000 });
     refreshBadges();
     router.refresh();
   }

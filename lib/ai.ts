@@ -293,6 +293,7 @@ export async function classifyEmails(emails: EmailInput[], companies: string[]):
   const r = await structured<{ items: EmailClass[] }>({
     fast: true,
     noTraining: true, // contenu Gmail : jamais chez un fournisseur qui entraîne ses modèles avec l'offre gratuite
+    rateWait: 40, // Groq (8 000 jetons par minute) dit « réessaie dans N s » : mieux vaut attendre que laisser des e-mails non lus
     // Place de réponse proportionnée au paquet (≈ 60 jetons par e-mail) : 8 000 fixes + la réflexion dépassaient à eux seuls la limite de Groq (8 000 jetons par minute)
     maxTokens: Math.min(8000, 600 + emails.length * 90),
     system: `Tu tries des emails de recherche d'emploi.

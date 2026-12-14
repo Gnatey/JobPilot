@@ -19,6 +19,7 @@ import { recoText } from "./reco-text";
 import { markRecoGone } from "./offer-ops";
 import { planStore, type StoreStats } from "./search-store";
 import { applyEmail } from "./email-apply";
+import { prioritize } from "./mail-priority";
 import { must } from "./db-must";
 
 /* ---------- 1. Gmail : statuts des candidatures ----------
@@ -28,6 +29,17 @@ import { must } from "./db-must";
 /** Identifiants lus dans Gmail (sans contenu, 100 par page), e-mails lus par passage, e-mails envoyés à l'IA en un paquet.
  *  Paquet de 12 : à 40, la demande dépassait la limite de débit du palier gratuit de Groq (8 000 jetons par minute) et tombait chez Gemini, déjà saturé. */
 const LIST_MAX = 600, READ_MAX = 120, CLASSIFY_BATCH = 12;
+/** En-têtes (expéditeur, objet, extrait : pas de contenu) lus par passage pour choisir QUOI envoyer à l'IA, par paquets de 50 requêtes en parallèle (paquet 49). */
+const META_MAX = 300, META_CHUNK = 50;
+
+async function fetchMetas(token: string, ids: { id: string }[]) {
+  const out: NonNullable<Awaited<ReturnType<typeof fetchMeta>>>[] = [];
+  for (let i = 0; i < ids.length; i += META_CHUNK) {
+    const part = await Promise.all(ids.slice(i, i + META_CHUNK).map((m) => fetchMeta(token, m.id)));
+    for (const m of part) if (m) out.push(m);
+  }
+  return out;
+}
 
 export async function syncGmail(supabase: SupabaseClient, userId: string) {
   const { data: acc } = await supabase.from("gmail_accounts").select("*").eq("user_id", userId).maybeSingle();
@@ -49,15 +61,24 @@ export async function syncGmail(supabase: SupabaseClient, userId: string) {
     for (const k of known ?? []) knownSet.add(k.gmail_id);
   }
   const unread = listed.filter((m) => !knownSet.has(m.id));
-  const fresh = unread.slice(0, READ_MAX);
-  const fetched = (await Promise.all(fresh.map((m) => fetchMeta(token, m.id)))).filter((m) => m !== null);
+  // Les IA gratuites ne classent que quelques e-mails par passage (Groq : 8 000 jetons par minute ; Gemini : quota du jour) : l'ORDRE décide de ce qui est lu
+  // aujourd'hui. Avant, du plus récent au plus ancien, alertes comprises : une réponse de recruteur pouvait attendre derrière des dizaines d'alertes
+  // (14 décembre : « 36 e-mails lus, 0 mis à jour », deux fois de suite, la veille d'un entretien). Maintenant on lit d'abord les en-têtes (sans IA),
+  // puis ce qui cite une entreprise de Suivi, puis ce qui ressemble à une réponse, puis le reste (lib/mail-priority.ts). Rien n'est écarté.
+  const peek = unread.slice(0, META_MAX);
+  const fetched = await fetchMetas(token, peek);
 
   // Mes propres messages (envoyés, brouillons, écrits depuis mon adresse) ne sont jamais des réponses de recruteurs : rangés sans IA, sans toucher au suivi
   const own = (acc.email || (await gmailEmail(token).catch(() => null)) || "").toLowerCase();
-  const metas = fetched.filter((m) => !isOwnMail(m, own));
+  const others = fetched.filter((m) => !isOwnMail(m, own));
   const mine = fetched.filter((m) => isOwnMail(m, own));
+
+  const { data: apps } = await fetchAll((a, b) => supabase.from("applications").select("id, company, title, status, applied_at").eq("user_id", userId).order("id").range(a, b));
+  const companies = [...new Set((apps ?? []).map((a) => a.company).filter(Boolean))]; // chaque entreprise une fois : la liste part avec chaque paquet d'e-mails
+  const metas = prioritize(others, apps ?? []).slice(0, READ_MAX);
+
   // Il reste des e-mails à lire après ce passage : la date de dernière synchro n'avance pas, le prochain passage reprend là
-  let partial = unread.length > fresh.length, stopped: "ia" | undefined, read = 0;
+  let partial = unread.length > peek.length || others.length > metas.length, stopped: "ia" | undefined, read = 0;
   if (mine.length) {
     const { error } = await supabase.from("emails").upsert(
       mine.map((m) => ({ user_id: userId, gmail_id: m.id, thread_id: m.threadId, from_addr: m.from, subject: m.subject, snippet: m.snippet, received_at: m.date, category: "autre", application_id: null })),
@@ -65,9 +86,6 @@ export async function syncGmail(supabase: SupabaseClient, userId: string) {
     );
     if (error) partial = true; // pas rangés : la date de synchro n'avance pas, ils seront relus
   }
-
-  const { data: apps } = await fetchAll((a, b) => supabase.from("applications").select("id, company, title, status, applied_at").eq("user_id", userId).order("id").range(a, b));
-  const companies = [...new Set((apps ?? []).map((a) => a.company).filter(Boolean))]; // chaque entreprise une fois : la liste part avec chaque paquet d'e-mails
 
   // Étapes courtes et reprenables : si le temps ou l'IA manque, on garde ce qui est lu, on le dit (`partial`) et la synchro suivante reprend là
   // (les emails déjà rangés sont ignorés, la date de dernière synchro n'avance pas tant que tout n'est pas lu).
@@ -133,7 +151,9 @@ export async function syncGmail(supabase: SupabaseClient, userId: string) {
   }
 
   if (!partial) await supabase.from("gmail_accounts").update({ last_sync_at: new Date().toISOString() }).eq("user_id", userId);
-  return { scanned: read, stored, updated, ...(partial ? { partial: true } : {}), ...(stopped ? { stopped } : {}) };
+  // E-mails encore à lire (indicatif) : ceux que ce passage n'a ni rangés comme miens, ni classés
+  const left = Math.max(0, unread.length - mine.length - stored - noise.length);
+  return { scanned: read, stored, updated, left, ...(partial ? { partial: true } : {}), ...(stopped ? { stopped } : {}) };
 }
 
 /** Quota atteint ou IA saturée : inutile d'insister auprès de l'IA pour la suite. */

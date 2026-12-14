@@ -93,6 +93,14 @@ type Opts = {
   /** Interne : un autre fournisseur peut prendre le relais, donc inutile d'insister sur celui-ci quand il est saturé */
   failover?: boolean;
   /**
+   * Secondes qu'on accepte d'attendre quand TOUS les fournisseurs ont refusé et que l'un d'eux a dit « réessaie dans N secondes » (limite de débit par minute
+   * du palier gratuit, N petit). Sans cela l'appel abandonne alors que quelques secondes auraient suffi (14 décembre : Groq « try again in 2 s à 33 s »
+   * pendant que Gemini avait épuisé son quota du jour). Absent = pas d'attente ; un seul nouvel essai.
+   */
+  rateWait?: number;
+  /** Interne : l'attente ci-dessus a déjà eu lieu. */
+  rateRetried?: boolean;
+  /**
    * Contenu venu de Gmail (permission « restreinte » de Google) : jamais envoyé à un fournisseur dont l'offre gratuite peut entraîner
    * ses modèles avec les requêtes (règle « Limited Use » de Google : pas d'entraînement de modèles d'IA avec les données Gmail).
    */
@@ -111,6 +119,14 @@ class Busy extends HttpError {
 }
 /** Message du fournisseur, raccourci et sans identifiant d'organisation : pour le test des clés et les journaux, jamais pour l'écran des utilisateurs. */
 const clean = (s: string) => s.replace(/org_\w+/g, "org_…").replace(/\s+/g, " ").slice(0, 220);
+
+/** « Please try again in 2.4375s » ou « in 450ms » : le délai que Groq donne dans son message quand l'en-tête retry-after manque (secondes, arrondi au-dessus). */
+export function retryFromMessage(msg: string): number | undefined {
+  const m = /try again in\s+(\d+(?:\.\d+)?)\s*(ms|s)\b/i.exec(msg);
+  if (!m) return undefined;
+  const sec = m[2].toLowerCase() === "ms" ? Number(m[1]) / 1000 : Number(m[1]);
+  return Number.isFinite(sec) ? Math.max(1, Math.ceil(sec)) : undefined;
+}
 
 const BUSY_ALL = "Toutes les IA configurées sont saturées ou ont atteint leur limite du jour. Réessaie dans quelques minutes : rien n'est perdu.";
 /** Pourquoi chaque fournisseur n'a pas pu répondre, en mots simples (« Google (saturée) »). */
@@ -142,6 +158,7 @@ export async function structured<T>(opts: Opts): Promise<T> {
   const chain = [...all.filter((id) => !cooling(id)), ...all.filter(cooling)];
   let busy = 0;
   const trace: string[] = [];
+  let shortest: number | undefined; // plus court délai « réessaie dans N s » annoncé par un fournisseur
   let geminiPassed = false; // Gemini a seulement « passé son tour » (saturation passagère, 503) pour laisser la main au suivant
   for (let i = 0; i < chain.length; i++) {
     const rest = chain.length - i - 1;
@@ -151,10 +168,17 @@ export async function structured<T>(opts: Opts): Promise<T> {
       const status = e instanceof HttpError ? e.status : (e as { status?: number })?.status;
       trace.push(whyNot(chain[i], e));
       if (status === 429) coolDown(chain[i], e instanceof Busy && e.retryAfter ? e.retryAfter * 1000 : 60_000);
+      if (status === 429 && e instanceof Busy && e.retryAfter) shortest = Math.min(shortest ?? Infinity, e.retryAfter);
       if (e instanceof Busy || (status && [429, 503, 504].includes(status))) busy++; // saturé, limite atteinte, clé ou modèle refusé : ce fournisseur est indisponible
       if (chain[i] === "gemini" && status === 503 && rest > 0) geminiPassed = true;
       // Dernier fournisseur, ou plus assez de temps pour en essayer un autre : l'erreur remonte
       if (!rest || timeLeft() < 9_000) {
+        // Tout le monde a refusé, mais l'un d'eux a dit « réessaie dans quelques secondes » : on attend ce délai, une seule fois, puis on refait le tour
+        if (opts.rateWait && !opts.rateRetried && shortest !== undefined && shortest <= opts.rateWait && timeLeft() > shortest * 1000 + 25_000) {
+          console.warn(`[ia] limite de débit : attente de ${shortest} s, puis un nouvel essai`);
+          await sleep(shortest * 1000 + 500);
+          return structured<T>({ ...opts, rateRetried: true });
+        }
         // Les autres n'ont pas pu aider (clé refusée, demande trop grosse pour leur palier gratuit…) alors que Gemini n'était que saturé :
         // on lui redonne sa chance avec sa patience habituelle (attente, puis modèle léger) plutôt que d'abandonner.
         if (!rest && geminiPassed && timeLeft() > 25_000) {
@@ -416,7 +440,7 @@ async function compat<T>(id: "groq" | "mistral", opts: Opts, st: CState = {}): P
       }
     }
     if (res.status === 429) {
-      const wait = Number(res.headers?.get?.("retry-after")) || undefined;
+      const wait = Number(res.headers?.get?.("retry-after")) || retryFromMessage(msg) || undefined;
       // Dernier recours (aucun autre fournisseur) et attente courte : on patiente une fois
       if (!opts.failover && wait && wait <= 6 && timeLeft() > wait * 1000 + 15_000 && !st.attempt) {
         await sleep(wait * 1000);
