@@ -10,6 +10,7 @@
  * - `hand` n'est jamais envoyé aux IA (`forPrompt`).
  */
 import type { OfferExtract } from "./types";
+import { cleanKeywords } from "./offer-keywords";
 
 export type TextKey = "title" | "company" | "location" | "contract" | "remote" | "seniority" | "salary" | "domain" | "company_context";
 export type ListKey = "missions" | "must_have" | "nice_to_have" | "soft_skills" | "keywords" | "red_flags";
@@ -145,9 +146,13 @@ export function mergeReread(old: unknown, fresh: OfferExtract, cols: Parameters<
 /** L'extrait tel qu'on le donne aux IA : sans la mémoire de ce que la personne a rempli ni celle des écarts traités (ces derniers passent par `refusedLine`). */
 export function forPrompt<T extends object>(x: T): Omit<T, "hand" | "gaps"> {
   const { hand, gaps, spontaneous, ...rest } = x as T & { hand?: unknown; gaps?: unknown; spontaneous?: unknown };
-  void hand; void gaps;
+  void gaps;
+  // Mots-clés : jamais le nom de l'entreprise, un lieu ni une disponibilité, les plus importants d'abord (lib/offer-keywords.ts) ; une liste écrite à la main n'est pas touchée.
+  // Sert aussi aux offres déjà analysées : leurs anciens mots-clés sont nettoyés au moment d'écrire le CV, la lettre ou l'analyse.
+  const kw = (rest as { keywords?: unknown }).keywords;
+  const base = Array.isArray(kw) && !(Array.isArray(hand) && hand.includes("keywords")) ? { ...rest, keywords: cleanKeywords(kw, rest) } : rest;
   // Candidature spontanée : les IA savent seulement qu'il n'y a pas d'annonce (ni le contact, ni l'adresse de la page : la lettre et le CV n'en ont pas besoin)
-  return (spontaneous && typeof spontaneous === "object" ? { ...rest, spontaneous: true } : rest) as unknown as Omit<T, "hand" | "gaps">;
+  return (spontaneous && typeof spontaneous === "object" ? { ...base, spontaneous: true } : base) as unknown as Omit<T, "hand" | "gaps">;
 }
 
 /** Les écarts traités d'un extrait (tel quel), ou rien. */

@@ -10,8 +10,9 @@ import { fresh } from "@/lib/skills";
 import { OfferActions } from "@/components/offer-actions";
 import { statusLabel, templateLabel, TEMPLATES, type OfferAnalysis, type OfferExtract } from "@/lib/types";
 import { pickApplication } from "@/lib/app-pick";
-import { ficheOf } from "@/lib/offer-fiche";
-import { offerGaps } from "@/lib/offer-gaps";
+import { ficheOf, withColumns } from "@/lib/offer-fiche";
+import { offerGaps, notASkill } from "@/lib/offer-gaps";
+import { keywordStatus } from "@/lib/offer-keywords";
 import { OfferGaps } from "@/components/offer-gaps";
 import { isSpontaneous } from "@/lib/spontaneous";
 import { httpUrlOrNull } from "@/lib/fetch-offer";
@@ -89,10 +90,12 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
     : [];
   const emails = findEmails(offer.raw_text);
   const missions = arr(x.missions), must = arr(x.must_have), flags = arr(x.red_flags);
-  const matched = arr(a.matched_keywords), missing = arr(a.missing_keywords);
+  // Mots-clés : sans nom d'entreprise, lieu ni disponibilité, les plus importants d'abord (lib/offer-keywords.ts) ; l'extrait complété par les colonnes de l'offre (entreprise, lieu)
+  const fx = withColumns(offer.extracted, offer);
+  const keywords = keywordStatus(a.matched_keywords, a.missing_keywords, fx, offer.raw_text);
   const strengths = arr(a.strengths);
   const gaps = (Array.isArray(a.gaps) ? a.gaps : []).filter((g) => g && str(g.gap));
-  const asked = analysed ? offerGaps(offer.extracted as Partial<OfferExtract> | null, profile) : []; // ce que l'annonce demande et que le profil ne dit pas
+  const asked = analysed ? offerGaps(fx, profile, undefined, offer.raw_text) : []; // ce que l'annonce demande et que le profil ne dit pas, le plus important d'abord
   const questions = arr(a.questions_to_expect);
 
   return (
@@ -192,20 +195,21 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
                   {tpl && <p className="mt-1 text-sm text-muted">Habituel pour : {tpl.for.toLowerCase()}.</p>}
                 </Section>
               )}
-              {(matched.length > 0 || missing.length > 0) && (
+              {keywords.length > 0 && (
                 <Section title="Mots-clés de l'offre">
                   <div className="flex flex-wrap gap-1.5">
-                    {matched.map((k) => <span key={k} className="tag tag-good"><Check size={12} /> {k}</span>)}
-                    {missing.map((k) => <span key={k} className="tag border border-dashed border-bad/50 bg-transparent text-bad">{k}</span>)}
+                    {keywords.map((k) => k.have
+                      ? <span key={k.term} className="tag tag-good"><Check size={12} /> {k.term}</span>
+                      : <span key={k.term} className="tag border border-dashed border-bad/50 bg-transparent text-bad">{k.term}</span>)}
                   </div>
-                  <p className="mt-2 text-xs text-muted">Vert : déjà dans ton profil. Pointillés : absents, à ajouter seulement si tu les maîtrises vraiment.</p>
+                  <p className="mt-2 text-xs text-muted">Les plus importants d'abord. Vert : déjà dans ton profil. Pointillés : absents, à ajouter seulement si tu les maîtrises vraiment.</p>
                 </Section>
               )}
             </div>
           </div>
 
           <SkillSuggestions
-            initial={fresh(profile, a.skill_suggestions)}
+            initial={fresh(profile, a.skill_suggestions).filter((sg) => !notASkill(sg.skill, fx))}
             title="Mots-clés absents que tu connais peut-être"
             intro="L'offre les demande et ton profil ne les cite pas, mais ce que tu as déjà fait les rend probables. Confirme : ils seront ajoutés à ton profil et utilisés dans le CV." />
 

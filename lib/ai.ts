@@ -14,6 +14,7 @@ import { alignHeadline } from "./cv-title";
 import { spontaneousCvBlock, spontaneousGreeting, spontaneousLetterPrompt, spontaneousSubject } from "./spontaneous";
 import { budgetNote, fitToPage } from "./cv-budget";
 import { refusedLine } from "./offer-gaps";
+import { cleanKeywords } from "./offer-keywords";
 import { dropVagueOfferGaps } from "./analysis-gaps";
 import { forPrompt } from "./offer-fiche";
 import { cleanCvText, pinProjects } from "./cv-edit";
@@ -36,13 +37,14 @@ export const forAi = (p: Profile): Profile => ({ ...p, settled: undefined, exper
 /* ---------- 1. Extraction d'une offre ---------- */
 
 export async function extractOffer(text: string, url?: string): Promise<OfferExtract> {
-  return structured<OfferExtract>({
+  const extracted = await structured<OfferExtract>({
     fast: true,
     system: `Tu extrais les informations d'une offre d'emploi française. Si une info est absente, mets une chaîne vide ou un tableau vide. N'invente rien.
 Le texte peut commencer par un bandeau (contrat, salaire, expérience, études, lieu) : lis-le, il prime sur le reste.
 - "seniority" : recopie le niveau ou les années d'expérience écrits dans l'annonce. S'ils ne sont écrits nulle part, mets « Non précisé » : ne déduis jamais la séniorité du titre ni du ton de l'annonce.
 - "salary" : recopie la rémunération telle qu'écrite (fourchette, k€, €/mois, brut/net). Vide seulement si aucune rémunération n'apparaît nulle part dans le texte.
-- "company_context" : si l'annonce est publiée par une agence d'intérim, un cabinet de recrutement ou une ESN pour le compte d'un client, dis-le.`,
+- "company_context" : si l'annonce est publiée par une agence d'intérim, un cabinet de recrutement ou une ESN pour le compte d'un client, dis-le.
+- "keywords" : 12 à 20 mots-clés de COMPÉTENCE (outils, logiciels, méthodes, savoir-faire, domaine fonctionnel demandé), écrits comme dans l'annonce, du PLUS important au MOINS important : d'abord ce que disent l'intitulé du poste, les missions et les exigences. Jamais le nom de l'entreprise ou du groupe (même une partie : « Crédit Agricole »), un lieu, une ville, un campus ou un site (« SQY Park »), une disponibilité (« disponible immédiatement »), un contrat, une durée, un salaire, un avantage, un diplôme, ni une phrase de présentation de l'entreprise (« banque de financement »).`,
     prompt: `URL : ${url ?? "aucune"}\n\nTexte de l'offre :\n"""\n${text.slice(0, 18000)}\n"""`,
     schema: {
       properties: {
@@ -55,12 +57,14 @@ Le texte peut commencer par un bandeau (contrat, salaire, expérience, études, 
         company_context: str("2-3 phrases sur l'entreprise et l'équipe, d'après l'offre uniquement"),
         missions: list, must_have: arr(S, "Compétences/exigences indispensables"),
         nice_to_have: list, soft_skills: list,
-        keywords: arr(S, "15-25 mots-clés ATS exacts tels qu'écrits dans l'offre"),
+        keywords: arr(S, "12-20 mots-clés de compétence du poste, du plus important au moins important, jamais l'entreprise ni un lieu"),
         red_flags: arr(S, "Points de vigilance éventuels (exigences irréalistes, flou, etc.)"),
       },
       required: ["title", "company", "location", "contract", "remote", "seniority", "salary", "domain", "company_context", "missions", "must_have", "nice_to_have", "soft_skills", "keywords", "red_flags"],
     },
   });
+  // Le code rattrape ce que l'IA laisse passer : nom de l'entreprise, lieu, disponibilité retirés, mots-clés classés par importance (lib/offer-keywords.ts)
+  return { ...extracted, keywords: cleanKeywords(extracted.keywords, extracted, text, 20) };
 }
 
 /* ---------- 2. Score de compatibilité ---------- */
@@ -100,8 +104,8 @@ ${HONESTY}`,
         recommended_template: { type: "string", enum: ["classique", "moderne", "esn", "compact", "colonnes", "timeline", "elegant", "bandeau"] },
         template_reason: str("1 phrase"),
         breakdown: obj({ hard_skills: block, experience: block, domain: block, education: block, soft_skills: block, logistics: block }),
-        matched_keywords: arr(S, "mots-clés de l'offre réellement couverts par le profil"),
-        missing_keywords: arr(S, "mots-clés de l'offre absents du profil"),
+        matched_keywords: arr(S, "mots-clés de compétence de l'offre réellement couverts par le profil, du plus important au moins important"),
+        missing_keywords: arr(S, "mots-clés de compétence de l'offre absents du profil, du plus important au moins important (jamais l'entreprise, un lieu ni une disponibilité)"),
         strengths: arr(S, "3-5 arguments forts à mettre en avant"),
         gaps: arr(obj({ gap: str("ce que l'annonce demande et que le profil n'a pas ; jamais un manque de détail de l'annonce"), how_to_address: str("comment le traiter honnêtement en CV/lettre/entretien") })),
         should_apply: { type: "string", enum: ["oui", "oui_avec_effort", "non"] },

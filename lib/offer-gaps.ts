@@ -9,7 +9,8 @@
  * Rien n'est inventé : un écart n'est qu'une question posée à la personne.
  */
 import type { OfferExtract, Profile } from "./types";
-import { STOP } from "./fit";
+import { fold, key, normConcepts, isOfferNoise, distinctive } from "./offer-noise";
+import { rankTerms } from "./offer-importance";
 
 export type Gap = { term: string; from: "keyword" | "must_have" };
 export type GapKind = "yes" | "no";
@@ -18,21 +19,9 @@ const MAX_GAPS = 8;
 const MAX_TERM = 90;
 const MAX_MARKED = 40;
 
-const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const words = (s: string) => fold(s).split(/[^a-z0-9]+/).filter((w) => w.length >= 2);
-/** Forme comparable d'un mot : pluriel retiré, cinq lettres au plus (« nomenclatures » = « nomenclature », « bases » = « base »). */
-const key = (w: string) => {
-  const s = w.length > 4 && /[sx]$/.test(w) ? w.slice(0, -1) : w;
-  return s.length <= 4 ? s : s.slice(0, 5);
-};
+/** Mots d'un texte (deux lettres au moins), concepts ramenés à un mot : « intelligence artificielle » = « ia », « IA générative » = « genai ». */
+const words = (s: string) => normConcepts(s).split(" ").filter((w) => w.length >= 2);
 
-/** Mots d'une exigence qui ne disent rien de la compétence demandée (« bonne maîtrise de… », « première expérience »). */
-const GENERIC_ASK = new Set([
-  "maitrise", "maitriser", "connaissance", "connaissances", "bonne", "bon", "bonnes", "avancee", "avance", "avancees", "solide", "solides", "experience", "experiences",
-  "premiere", "premier", "capacite", "aptitude", "sens", "esprit", "niveau", "minimum", "annee", "annees", "atout", "apprecie", "appreciee", "souhaite", "souhaitee",
-  "requis", "requise", "necessaire", "notion", "notions", "familiarite", "comprehension", "autonomie", "rigueur", "domaine", "environnement", "equipe", "equipes",
-  "poste", "mission", "missions", "profil", "plus", "tres", "bien", "une", "etre", "avoir", "faire", "gerer", "assurer", "realiser", "participer", "veiller",
-]);
 /** Une exigence de diplôme ou d'années d'expérience n'est pas une compétence à raconter : le profil la montre par la formation ou les dates. */
 const NOT_A_SKILL = /\bbac\b|\bbts\b|\bdut\b|\bbachelor\b|\bmba\b|\blicence\b|\bmiage\b|diplom|\bmaster\b(?!\s+data)|\bdoctorat\b|\d+\s*(?:[-–/]\s*\d+\s*)?(?:ans?|annees?|mois)\b|\ban(s|nees?)? d.?exp|experience de \d/i;
 /** Un montant, une fourchette de salaire. */
@@ -55,11 +44,13 @@ export function notASkill(term: string, x: Partial<OfferExtract> | null | undefi
   if (/^[\d\s.,/+\-–()%€]+$/.test(term)) return true;
   const w = words(term);
   if (w.length && w.every((k) => NON_SKILL_WORDS.has(k))) return true;
-  if (!x) return false;
+  if (!x) return isOfferNoise(term, null);
   for (const f of [x.location, x.contract, x.remote, x.seniority, x.salary]) {
     if (typeof f === "string" && f.trim() && containsSeq(words(f), w)) return true;
   }
-  return typeof x.company === "string" && !!x.company.trim() && sameTerm(x.company, term);
+  if (typeof x.company === "string" && !!x.company.trim() && sameTerm(x.company, term)) return true;
+  // nom de l'entreprise (même une partie : « Crédit Agricole » pour « Crédit Agricole CIB »), lieu ou campus (« SQY Park »), disponibilité, présentation de l'entreprise
+  return isOfferNoise(term, x);
 }
 
 /** Un point qu'un simple « Oui, je connais » peut ajouter aux compétences du profil : un mot-clé court, jamais une phrase d'exigence. */
@@ -84,12 +75,7 @@ export function profileKeys(p: Profile): Set<string> {
   return new Set(words(parts.join(" ")).map(key));
 }
 
-/** Mots distinctifs d'une exigence (sans mots vides ni mots génériques), sous leur forme comparable. */
-function distinctive(term: string): string[] {
-  return [...new Set(words(term).filter((w) => !STOP.has(w) && !GENERIC_ASK.has(w)).map(key))];
-}
-
-const sameTerm = (a: string, b: string) => fold(a).replace(/[^a-z0-9]+/g, " ").trim() === fold(b).replace(/[^a-z0-9]+/g, " ").trim();
+export const sameTerm = (a: string, b: string) => fold(a).replace(/[^a-z0-9]+/g, " ").trim() === fold(b).replace(/[^a-z0-9]+/g, " ").trim();
 
 /** Écarts déjà traités sur cette offre (listes nettoyées). */
 export function gapsState(extracted: unknown): { yes: string[]; no: string[] } {
@@ -102,36 +88,49 @@ export function gapsState(extracted: unknown): { yes: string[]; no: string[] } {
 export const refusedTerms = (extracted: unknown): string[] => gapsState(extracted).no;
 
 /**
- * Les écarts de l'offre : mots-clés d'abord (dans l'ordre de l'annonce), puis exigences de « Indispensable ».
+ * Les écarts de l'offre : mots-clés d'abord, DU PLUS IMPORTANT AU MOINS IMPORTANT (`rankTerms` : intitulé, exigences, missions, texte de l'annonce), puis exigences de « Indispensable ».
  * Un mot-clé est couvert quand tous ses mots distinctifs sont dans le profil (les deux tiers à partir de trois mots) ;
- * une phrase d'exigence quand la moitié l'est. Les écarts déjà traités (`gaps.yes` / `gaps.no`) ne reviennent pas. 8 au plus.
+ * une phrase d'exigence quand la moitié l'est. Les écarts déjà traités (`gaps.yes` / `gaps.no`) ne reviennent pas, ni ce qui n'est pas une compétence (`notASkill`). 8 au plus.
+ * `text` = le texte de l'annonce (facultatif) : il affine le classement.
  */
-export function offerGaps(extracted: Partial<OfferExtract> | null | undefined, profile: Profile, max = MAX_GAPS): Gap[] {
+export function offerGaps(extracted: Partial<OfferExtract> | null | undefined, profile: Profile, max = MAX_GAPS, text?: string | null): Gap[] {
   if (!extracted) return [];
   const have = profileKeys(profile);
   const done = gapsState(extracted);
   const handled = (t: string) => [...done.yes, ...done.no].some((d) => sameTerm(d, t));
-  const out: Gap[] = [];
   const listed = new Set<string>();
 
-  const consider = (raw: unknown, from: Gap["from"]) => {
-    if (typeof raw !== "string") return;
+  /** Le terme est-il un écart (pas déjà traité, pas un doublon de `into`, une vraie compétence que le profil ne dit pas) ? */
+  const gapOf = (raw: unknown, from: Gap["from"], into: Gap[]): Gap | null => {
+    if (typeof raw !== "string") return null;
     const term = raw.replace(/\s+/g, " ").trim().replace(/^[-–•*·]\s+/, "").slice(0, MAX_TERM);
-    if (term.length < 2 || handled(term) || out.some((g) => sameTerm(g.term, term))) return;
-    if (notASkill(term, extracted)) return;
+    if (term.length < 2 || handled(term) || into.some((g) => sameTerm(g.term, term))) return null;
+    if (notASkill(term, extracted)) return null;
     const ks = distinctive(term);
-    if (!ks.length) return;
+    if (!ks.length) return null;
     const found = ks.filter((k) => have.has(k)).length;
     const need = from === "keyword" ? (ks.length >= 3 ? Math.ceil(ks.length * 0.67) : ks.length) : Math.ceil(ks.length * 0.5);
-    if (found >= need) return;
-    if (from === "must_have" && ks.every((k) => listed.has(k))) return; // déjà couvert par un mot-clé listé
-    ks.forEach((k) => listed.add(k));
-    out.push({ term, from });
+    return found >= need ? null : { term, from };
   };
 
   // l'extrait vient d'une IA : un champ qui n'est pas une liste est ignoré (jamais d'erreur sur la page de l'offre)
-  for (const k of Array.isArray(extracted.keywords) ? extracted.keywords : []) consider(k, "keyword");
-  for (const m of Array.isArray(extracted.must_have) ? extracted.must_have : []) consider(m, "must_have");
+  const kws: Gap[] = [];
+  for (const k of Array.isArray(extracted.keywords) ? extracted.keywords : []) {
+    const g = gapOf(k, "keyword", kws);
+    if (g) kws.push(g);
+  }
+  const byTerm = new Map(kws.map((g) => [g.term, g]));
+  const out: Gap[] = rankTerms(kws.map((g) => g.term), extracted, text).map((t) => byTerm.get(t)!);
+  for (const g of out) distinctive(g.term).forEach((k) => listed.add(k));
+
+  for (const m of Array.isArray(extracted.must_have) ? extracted.must_have : []) {
+    const g = gapOf(m, "must_have", out);
+    if (!g) continue;
+    const ks = distinctive(g.term);
+    if (ks.every((k) => listed.has(k))) continue; // déjà couvert par un mot-clé listé
+    ks.forEach((k) => listed.add(k));
+    out.push(g);
+  }
   return out.slice(0, max);
 }
 

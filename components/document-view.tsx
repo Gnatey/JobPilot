@@ -12,7 +12,8 @@ import { LetterPicker } from "./letter-picker";
 import { LetterSheet } from "./letter-templates";
 import { MarkSentButton } from "@/components/app-actions";
 import { useFeedback } from "@/components/ui/feedback";
-import { TEMPLATES, type CvDoc, type LetterDoc, type MessageDoc, type PrepDoc, type Profile } from "@/lib/types";
+import { TEMPLATES, type CvDoc, type LetterDoc, type MessageDoc, type OfferExtract, type PrepDoc, type Profile } from "@/lib/types";
+import { cleanKeywords } from "@/lib/offer-keywords";
 import { wordCount } from "@/lib/direct-message";
 import { docFileName } from "@/lib/cv-format";
 import { photoForCv, setShowPhoto } from "@/lib/photo";
@@ -116,7 +117,10 @@ export function DocumentView({ doc, identity, reusedFrom, recommended, sibling =
   // Couverture des mots-clés de l'offre, recalculée à chaque modification
   const coverage = useMemo(() => {
     if (doc.kind !== "cv") return null;
-    const kws = Array.isArray(doc.offers?.extracted?.keywords) ? (doc.offers!.extracted!.keywords as unknown[]).filter((k): k is string => typeof k === "string" && !!k.trim()) : [];
+    // seulement les mots-clés de poste : ni le nom de l'entreprise, ni un lieu, ni une disponibilité (lib/offer-keywords.ts)
+    const raw = doc.offers?.extracted as Partial<OfferExtract> | null | undefined;
+    const ex = { ...raw, title: raw?.title || doc.offers?.title, company: raw?.company || doc.offers?.company };
+    const kws = cleanKeywords(ex.keywords, ex);
     if (!kws.length) return null;
     const text = norm(JSON.stringify(content));
     const missing = kws.filter((k) => !text.includes(norm(k)));
