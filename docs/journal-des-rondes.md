@@ -645,4 +645,4 @@ Signalé par Juliana avec son PDF (exporté depuis Chrome sur iPhone) : « les C
 - **Vérifié** : `npm run typecheck`, `npm test` (116 fichiers), `npm run build` passent ; rendu côté serveur de `SearchAlerts` et `OtherBoards` (3 alertes = 6 liens préremplis, « Créée » à bascule).
 - **Non vérifié** : écran dans un vrai navigateur derrière la connexion, vrais Indeed et LinkedIn, vrai Gmail, sa base ; avec beaucoup de postes, seuls les premiers tiennent dans le budget de requêtes des sites.
 - **À proposer, non fait** : « Déjà dans ton Gmail » (alertes déjà reçues) ; relire les alertes reçues depuis la dernière synchro sans passer par « Tout synchroniser » ; tourner entre les postes d'un jour à l'autre quand il y en a beaucoup ; liste des anciennes recherches enregistrées si elle les veut.
-
+- **Livraison** (16 décembre, « Push tout en prod direct ») : poussé sur `main` (commit `42284e7`) après `npm run typecheck`, `npm test` (116 fichiers) et `npm run build` ; `get_alias jobpilot-ashy.vercel.app` : `deploymentId` `dpl_ExkE4Wu7ZSchXr1qf3QYZMVzQzcb`, READY, `githubCommitSha` = `42284e7`.
