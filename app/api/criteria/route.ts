@@ -31,7 +31,8 @@ export async function POST(req: Request) {
     const before = profile.preferences?.criteria ?? null;
     const changed = !sameCriteria(before, crit) && !(before == null && sameCriteria(activeCriteria(profile), crit));
     const reset = dayIsStale(changed, dailyQuota(profile), quota);
-    await patchPreferences(supabase, user.id, { criteria: crit, daily_quota: quota, ...(reset ? { day: null } : {}) });
+    // `max_years` suit « Adaptées à mon expérience » de Recherche (16 décembre 2026 : une seule place pour ce réglage, plus dans Réglages) : le pré-score « trop senior » et l'empreinte du tri l'ont toujours lu
+    await patchPreferences(supabase, user.id, { criteria: crit, daily_quota: quota, max_years: crit.maxYears, ...(reset ? { day: null } : {}) });
 
     // Recherche du matin : une seule recherche gérée par l'app, les autres en pause
     const search = toSearchCriteria(fallback.length ? { ...crit, roles: fallback } : crit);

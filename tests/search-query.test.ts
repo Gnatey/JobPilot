@@ -1,6 +1,7 @@
 // Recherche (11 novembre, Juliana) : « gestionnaire de base de données » ne trouvait aucune offre, même sur 1 mois ; et « Publiées depuis » ne se décochait pas.
 // Testé sans réseau : requêtes envoyées aux sources (mots utiles, intitulés voisins, deux temps), pluriels, période décochée.
 // Limite : aucune vraie réponse d'Adzuna ni de Jooble n'est lue ici ; le comportement réel des sources reste une hypothèse (voir lib/sources/query.ts).
+import { SITES, sinceDays as siteSince } from "../lib/job-sites";
 import { readFileSync } from "node:fs";
 import { ok, done } from "./helpers";
 import { roleAffinity, titleMatchesRoles, titleTokens } from "../lib/fit";
@@ -163,8 +164,13 @@ ok("message de la liste du jour : dit qu'elle ne remonte pas plus loin que 1 moi
   const periode = page.slice(page.indexOf('legend className="heading">Publiées depuis'), page.indexOf("</fieldset>", page.indexOf('legend className="heading">Publiées depuis')));
   ok("la période n'est plus verrouillée (pas de keepOne) et se décoche vers « 0 »", !periode.includes("keepOne") && periode.includes('"0"'));
   ok("la page transmet les variantes à l'encadré", page.includes("variants,") && page.includes("setVariants"));
-  const boards = readFileSync("components/other-boards.tsx", "utf8");
-  ok("autres sites : Indeed et LinkedIn n'ajoutent pas de limite de date quand la période est décochée", boards.includes('days === "0" ? ""') && boards.includes('${d ? `&fromage=${d}` : ""}') && boards.includes('${d ? `&f_TPR='));
+  // Les adresses des sites vivent dans lib/job-sites.ts (partagées avec les Alertes, 16 décembre 2026) : on les essaie plutôt que de lire le source
+  const indeed = SITES.find((x) => x.name === "Indeed")!.url("data analyst", "Paris", siteSince("0"));
+  const linkedin = SITES.find((x) => x.name === "LinkedIn")!.url("data analyst", "Paris", siteSince("0"));
+  const indeed7 = SITES.find((x) => x.name === "Indeed")!.url("data analyst", "Paris", siteSince("7"));
+  const linkedin7 = SITES.find((x) => x.name === "LinkedIn")!.url("data analyst", "Paris", siteSince("7"));
+  ok("autres sites : Indeed et LinkedIn n'ajoutent pas de limite de date quand la période est décochée", siteSince("0") === "" && !indeed.includes("fromage") && !linkedin.includes("f_TPR"), `${indeed} ${linkedin}`);
+  ok("autres sites : avec une période, Indeed et LinkedIn la portent (7 jours)", indeed7.includes("fromage=7") && linkedin7.includes(`f_TPR=r${7 * 86400}`), `${indeed7} ${linkedin7}`);
 }
 
 done();

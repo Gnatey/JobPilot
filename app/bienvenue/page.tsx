@@ -18,7 +18,7 @@ export default async function Bienvenue() {
     if (p.onboarded || profile.experiences.length) {
       const maxYears = p.max_years;
       initial = {
-        target_roles: profile.targets.map((x) => x.title).filter(Boolean).slice(0, 4),
+        target_roles: profile.targets.map((x) => x.title).filter(Boolean),
         contracts: (p.contracts ?? []).filter((c) => CONTRACT_OPTIONS.includes(c)),
         remote: (p.remote ?? "").split(",").map((x) => x.trim()).filter((x) => REMOTE_OPTIONS.includes(x)),
         sectors: p.sectors ?? [],

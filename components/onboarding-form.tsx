@@ -122,9 +122,9 @@ export function OnboardingForm({ initial }: { initial?: Partial<OnboardingAnswer
       {step === 1 ? (
         <form className="mt-8 space-y-9" onSubmit={next} noValidate>
           <Block title={t("Ce que tu cherches")}>
-            <Q id="target_roles" required title={t("Quels postes vises-tu ?")} hint="Choisis dans la liste, rangée par familles de métiers, ou écris le tien. 5 postes au maximum." error={err("target_roles")}>
+            <Q id="target_roles" required title={t("Quels postes vises-tu ?")} hint="Choisis dans la liste, rangée par familles de métiers, ou écris le tien. Autant de postes que tu veux." error={err("target_roles")}>
               <div className="mt-3">
-                <Combobox label={t("Postes visés")} placeholder={t("Cherche un poste : Data Analyst…")} options={JOBS} allowCustom max={5} maxMessage="5 postes au maximum : retire-en un pour en ajouter un autre."
+                <Combobox label={t("Postes visés")} placeholder={t("Cherche un poste : Data Analyst…")} options={JOBS} allowCustom
                   invalid={!!err("target_roles")} value={toOpts(a.target_roles)} onChange={(v) => set("target_roles")(v.map((o) => o.label))} />
               </div>
             </Q>

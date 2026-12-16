@@ -116,7 +116,13 @@ export function flattenFamilies(families: Family[]): { id: string; label: string
 export const JOB_OPTIONS = flattenFamilies(JOB_FAMILIES);
 export const SECTOR_OPTIONS = flattenFamilies(SECTOR_FAMILIES);
 
-/** Postes saisis dans une recherche : séparés par des virgules, 5 au maximum. */
-export const MAX_ROLES = 5;
+/**
+ * Postes saisis dans une recherche : séparés par des virgules. Plus de limite d'usage depuis le 16 décembre 2026 (Juliana : « enlever la limite de 5 ») ;
+ * ce plafond n'est qu'un garde-fou technique (taille d'une requête, d'une ligne de la base), très au-dessus de ce qu'une personne saisit.
+ * Le nombre de requêtes envoyées aux sites, lui, reste borné par `maxRequests` (lib/sources/query.ts) : voir `ROLES_PER_RUN`.
+ */
+export const MAX_ROLES = 40;
+/** Postes qu'une préparation de journée a le budget de chercher à coup sûr (10 requêtes par site, dont des titres voisins) : au-delà, les derniers de la liste risquent d'attendre. */
+export const ROLES_PER_RUN = 5;
 export const splitRoles = (keywords: string): string[] =>
   [...new Set(keywords.split(/[,;\n]/).map((s) => s.trim()).filter(Boolean))].slice(0, MAX_ROLES);

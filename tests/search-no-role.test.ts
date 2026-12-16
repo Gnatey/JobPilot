@@ -20,7 +20,7 @@ const read = (p: string) => readFileSync(p, "utf8"); // les tests tournent depui
 // ---------- profileRoles : logique pure ----------
 const t = (...titles: string[]) => titles.map((title, i) => ({ id: `t${i}`, title, pitch: "" }));
 ok("les cibles du profil, dans l'ordre du profil", profileRoles({ targets: t("Data Analyst", "BI Analyst", "Analytics Engineer"), experiences: [] }).join("|") === "Data Analyst|BI Analyst|Analytics Engineer");
-ok("5 postes au plus (comme une recherche saisie), doublons et vides écartés sans tenir compte de la casse",
+ok("5 postes au plus quand rien n'est saisi (la limite ne vaut plus pour une recherche saisie), doublons et vides écartés sans tenir compte de la casse",
   profileRoles({ targets: t("A1", "a1", " ", "B2", "C3", "D4", "E5", "F6"), experiences: [] }).join("|") === "A1|B2|C3|D4|E5");
 ok("sans cible : les intitulés des expériences les plus récentes, la base d'abord, 3 au plus", (() => {
   const exp = (role: string, start: string, end: string, base?: string) => ({ id: role, company: "X", role, role_base: base, start, end, achievements: [] });

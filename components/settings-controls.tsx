@@ -105,15 +105,12 @@ export function LogoutButton() {
   return <button className="btn" onClick={async () => { await supabaseBrowser().auth.signOut(); router.replace("/"); router.refresh(); }}><LogOut size={16} /> {t("Se déconnecter")}</button>;
 }
 
-/** Objectif de la semaine et ancienneté maximale demandée : enregistrés dès que tu quittes le champ. */
-export function Prefs({ maxYears, weeklyGoal, dailyQuota }: { maxYears: number | null; weeklyGoal: number; dailyQuota: number }) {
+/** Objectif de la semaine : enregistré dès que tu quittes le champ. La taille de la liste du jour et la limite d'années d'expérience se règlent dans Recherche (16 décembre 2026 : une seule place pour chaque réglage). */
+export function Prefs({ weeklyGoal }: { weeklyGoal: number }) {
   const t = useT();
   const sb = useMemo(() => supabaseBrowser(), []);
   const { toast } = useFeedback();
-  const [years, setYears] = useState(maxYears ?? 3);
-  const [limited, setLimited] = useState(maxYears != null);
   const [goal, setGoal] = useState(weeklyGoal);
-  const [quota, setQuota] = useState(dailyQuota);
   async function save(patch: Partial<Profile["preferences"]>) {
     const id = await myId(sb);
     const { data } = await sb.from("profiles").select("data").maybeSingle();
@@ -121,7 +118,7 @@ export function Prefs({ maxYears, weeklyGoal, dailyQuota }: { maxYears: number |
     const { error } = await sb.from("profiles").upsert({ user_id: id, data: { ...p, preferences: { ...p.preferences, ...patch } }, updated_at: new Date().toISOString() });
     toast(error ? t("Réglage non enregistré.") : t("Enregistré."), { tone: error ? "err" : "ok", ms: 1800 });
   }
-  const num = (v: number, set: (n: number) => void, key: "max_years" | "weekly_goal" | "daily_quota", min: number, max: number) => ({
+  const num = (v: number, set: (n: number) => void, key: "weekly_goal", min: number, max: number) => ({
     type: "number" as const, min, max, className: "field !w-20 text-center", value: v,
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(Number(e.target.value)),
     onBlur: () => { const n = Math.max(min, Math.min(max, Math.round(v) || min)); set(n); save({ [key]: n }); },
@@ -133,25 +130,6 @@ export function Prefs({ maxYears, weeklyGoal, dailyQuota }: { maxYears: number |
         <input aria-label={t("Candidatures par semaine")} {...num(goal, setGoal, "weekly_goal", 1, 50)} />
         <span>{t("candidatures par semaine")}</span>
       </label>
-      <label className="flex flex-wrap items-center gap-3">
-        <span>{t("Ma liste du jour (page Recherche) :")} </span>
-        <input aria-label={t("Candidatures visées par jour")} {...num(quota, setQuota, "daily_quota", 1, 50)} />
-        <span>{t("offres par jour")}</span>
-      </label>
-      <div className="space-y-2">
-        <label className="flex items-center gap-2">
-          <input type="checkbox" className="h-4 w-4 accent-[var(--color-marigold)]" checked={!limited}
-            onChange={(e) => { setLimited(!e.target.checked); save({ max_years: e.target.checked ? null : years }); }} />
-          {t("Pas de limite d'expérience : aucune offre n'est écartée pour ça")}
-        </label>
-        {limited && (
-          <label className="flex flex-wrap items-center gap-3">
-            <span>{t("Écarter ou pénaliser les offres qui demandent plus de")}</span>
-            <input aria-label={t("Années d'expérience maximum")} {...num(years, setYears, "max_years", 0, 15)} />
-            <span>{t("ans d'expérience")}</span>
-          </label>
-        )}
-      </div>
     </div>
   );
 }

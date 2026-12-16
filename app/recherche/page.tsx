@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, X, Bookmark, Trash2, ExternalLink, Search as SearchIcon, Loader2, CalendarCheck, Inbox, Plus } from "lucide-react";
+import { Check, X, Bookmark, ExternalLink, Search as SearchIcon, Loader2, CalendarCheck, Inbox, Plus, Bell, Compass } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { PageTitle, Section, Empty } from "@/components/ui/page-title";
 import { ScorePill, isClose } from "@/components/ui/score";
@@ -12,8 +12,10 @@ import { MAX_PAGE, type SearchCriteria } from "@/lib/sources/types";
 import { explainSearch } from "@/lib/search-why";
 import { fmtDate, plural, today } from "@/lib/format";
 import { deptName } from "@/lib/departements";
+import { alertSuggestions, pendingCount, sanitizeMade, toggleMade, type AlertSite, type AlertsMade } from "@/lib/alerts";
+import { searchWhere } from "@/lib/job-sites";
 import { CONTRACT_CODE, DEFAULT_DAILY_QUOTA, MAX_DAILY_QUOTA, zoneDepartments } from "@/lib/onboarding";
-import { JOB_OPTIONS, MAX_ROLES, splitRoles } from "@/lib/job-families";
+import { JOB_OPTIONS, MAX_ROLES, ROLES_PER_RUN, splitRoles } from "@/lib/job-families";
 import { profileRoles } from "@/lib/profile-roles";
 import { loadAppliedRoles } from "@/lib/applied-roles-db";
 import { Combobox, type Opt } from "@/components/ui/combobox";
@@ -21,6 +23,7 @@ import { ZonePicker } from "@/components/zone-picker";
 import { ChipGroup } from "@/components/ui/chip-group";
 import { OtherBoards } from "@/components/other-boards";
 import { CompanyDirectory } from "@/components/company-directory";
+import { SearchAlerts } from "@/components/search-alerts";
 import { useFeedback } from "@/components/ui/feedback";
 import { refreshBadges } from "@/components/nav";
 import { prepareLoop, shortfallNote } from "@/lib/day-loop";
@@ -32,7 +35,6 @@ type Result = {
   date: string; url: string; description: string; quick_score: number; matched: string[]; penalties: string[]; offer_id: string | null; decision: string | null;
   fit_reason?: string | null;
 };
-type Saved = { id: string; name: string; criteria: SearchCriteria; auto: boolean };
 type SourceReport = { id: string; label: string; ok: boolean; count: number; error?: string };
 type Dropped = { exclude: number; remote: number; years: number; contract: number; old: number };
 const NO_DROP: Dropped = { exclude: 0, remote: 0, years: 0, contract: 0, old: 0 };
@@ -44,8 +46,6 @@ const SINCE = [{ id: "1", label: "24 h" }, { id: "3", label: "3 jours" }, { id: 
 // Aucun poste n'est présélectionné : les critères viennent de ceux que tu as validés, à défaut du questionnaire
 const DEFAULT: SearchCriteria = { keywords: "", departments: [], contracts: [], experience: "", publishedWithin: "14", maxYears: null, exclude: "" };
 const FRANCE: SearchZone = { scope: "france", departments: [], cities: [] };
-/** Zone à partir d'une liste de départements (recherches sauvegardées avant la liste déroulante) */
-const zoneOf = (depts: string[]): SearchZone => (depts.length ? { scope: "departement", departments: depts.map((code) => ({ code, name: deptName(code) })), cities: [] } : FRANCE);
 const toOpt = (x: string): Opt => ({ id: x, label: x });
 const sig = (c: Pick<SavedCriteria, "roles" | "zone" | "contracts" | "publishedWithin" | "remoteOnly" | "exclude" | "maxYears">) =>
   JSON.stringify([c.roles, c.zone, [...c.contracts].sort(), c.publishedWithin, !!c.remoteOnly, c.exclude ?? "", c.maxYears ?? null]);
@@ -53,7 +53,7 @@ const sig = (c: Pick<SavedCriteria, "roles" | "zone" | "contracts" | "publishedW
 export default function Recherche() {
   const sb = useMemo(() => supabaseBrowser(), []);
   const router = useRouter();
-  const { toast, confirm } = useFeedback();
+  const { toast } = useFeedback();
   const [targets, setTargets] = useState<string[]>([]);
   const [fallback, setFallback] = useState<string[]>([]); // postes cherchés quand aucun n'est saisi : ceux postulés, puis les cibles du profil (`profileRoles`)
   const [appliedNow, setAppliedNow] = useState<string[]>([]); // parmi eux, ceux tirés de tes candidatures (vide : le profil seul)
@@ -77,7 +77,8 @@ export default function Recherche() {
   const [showFar, setShowFar] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [saved, setSaved] = useState<Saved[]>([]);
+  const [view, setView] = useState<"chercher" | "alertes">("chercher"); // les deux boutons du haut de la page ; « #alertes » ouvre directement les Alertes
+  const [made, setMade] = useState<AlertsMade>({}); // alertes que la personne dit avoir créées sur les sites (preferences.alerts_made)
   const [rowBusy, setRowBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [done, setDone] = useState<Record<string, string>>({});
@@ -109,11 +110,6 @@ export default function Recherche() {
     setDay({ total: ids.length, left: st.filter((s) => s === "new" || s === "analyzed").length, yes: st.filter((s) => s === "accepted").length, no: st.filter((s) => s === "rejected").length });
   }, [sb]);
 
-  async function loadSaved() {
-    const { data } = await sb.from("searches").select("*").order("created_at", { ascending: false });
-    setSaved((data ?? []) as Saved[]);
-  }
-
   useEffect(() => {
     sb.from("profiles").select("data").maybeSingle().then(({ data }) => {
       const p = data?.data as Profile | undefined;
@@ -123,6 +119,7 @@ export default function Recherche() {
       loadAppliedRoles(sb).then((a) => { if (a.length) { setAppliedNow(a); setFallback(profileRoles(p, a)); } });
       const pref = p?.preferences;
       setSectors(pref?.sectors ?? []);
+      setMade(sanitizeMade(pref?.alerts_made));
       const q0 = Math.max(1, Math.min(MAX_DAILY_QUOTA, pref?.daily_quota ?? DEFAULT_DAILY_QUOTA));
       setQuota(q0);
       setSavedQuota(q0);
@@ -145,7 +142,6 @@ export default function Recherche() {
       setLoaded(true);
     });
     fetch("/api/sources").then((r) => r.json()).then((j) => setSources(j.sources ?? [])).catch(() => setSources([]));
-    loadSaved();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sb]);
 
@@ -165,7 +161,6 @@ export default function Recherche() {
     if (!quiet) {
       const ofProfile = !form.roles.length && r.from_profile?.length ? ` Sans poste saisi, je cherche d'après ${r.applied?.length ? "ce que tu as postulé et ton profil" : "ton profil"} : ${(r.from_profile as string[]).join(", ")}.` : "";
       toast((r.paused ? `Critères enregistrés. ${plural(r.paused, "ancienne recherche automatique est", "anciennes recherches automatiques sont")} en pause.` : "Critères enregistrés : ils remplacent les précédents.") + ofProfile);
-      loadSaved();
     }
     return true;
   }
@@ -309,18 +304,6 @@ export default function Recherche() {
     } else setDone((d) => ({ ...d, [o.key]: "Écartée" }));
   }
 
-  async function storeTop() {
-    if (!results) return;
-    const top = results.filter((r) => r.quick_score >= 50 && !r.fit_reason && !done[r.key]);
-    if (!top.length) return;
-    setBusy(true);
-    await store(top);
-    setBusy(false);
-    refreshBadges();
-    toast(`${plural(top.length, "offre rangée", "offres rangées")} dans Recommandées.`);
-    setDone((d) => ({ ...d, ...Object.fromEntries(top.map((t) => [t.key, "Rangée dans Recommandées"])) }));
-  }
-
   const far = results?.filter((r) => r.fit_reason).length ?? 0;
   const shown = results ? results.filter((r) => showFar || !r.fit_reason) : [];
   // Encadré « Pourquoi si peu d'offres ? » : les comptes réels de la recherche et les réglages qu'elle portait
@@ -332,262 +315,306 @@ export default function Recherche() {
       })
     : [];
 
+  // Alertes proposées : postes postulés, cibles du profil, puis postes saisis ici ; le lieu est celui de la recherche
+  const suggestions = useMemo(() => alertSuggestions({ applied: appliedNow, targets, typed: roles }), [appliedNow, targets, roles.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pending = pendingCount(suggestions, made);
+  const where = searchWhere(zone);
+
+  useEffect(() => { if (window.location.hash === "#alertes") setView("alertes"); }, []);
+  function show(v: "chercher" | "alertes") {
+    setView(v);
+    window.history.replaceState(null, "", v === "alertes" ? "#alertes" : window.location.pathname + window.location.search);
+  }
+
+  /** « Créée » coché ou décoché : affiché tout de suite, enregistré sur le compte, remis comme avant si l'enregistrement échoue. */
+  async function toggleAlert(key: string, site: AlertSite, on: boolean) {
+    const before = made;
+    setMade(toggleMade(before, key, site, on));
+    const r = await fetch("/api/alerts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, site, made: on }) })
+      .then((x) => x.json()).catch(() => ({ error: "Connexion interrompue, réessaie." }));
+    if (r.error) { setMade(before); toast(`Alerte non enregistrée : ${r.error}`, { tone: "err" }); }
+  }
+
+  const years = c.maxYears;
+  const summary = [
+    c.contracts.length ? c.contracts.map((id) => CONTRACTS.find((x) => x.id === id)?.label ?? id).join(", ") : "Tous contrats (hors stages et alternances)",
+    c.publishedWithin === "0" ? "sans limite de date" : SINCE.find((x) => x.id === c.publishedWithin)?.label ?? "",
+    years != null ? `${years} an${years > 1 ? "s" : ""} max` : "sans limite d'années",
+    c.remoteOnly ? "télétravail" : "",
+    `${quota} par jour`,
+  ].filter(Boolean).join(" · ");
+
+  const pill = (active: boolean) => `inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-base font-semibold transition-colors ${active ? "bg-ink text-paper" : "bg-surface text-ink hover:bg-line"}`;
+
   return (
     <>
-      <PageTitle title="Recherche" sub="Dis ce que tu cherches aujourd'hui. Valide tes critères (ils remplacent les précédents), puis prépare ta journée : l'app lit tes alertes e-mail, cherche sur les sites d'emploi, vérifie les annonces, choisit tes meilleures offres et ouvre Recommandées." />
+      <PageTitle title="Recherche" sub="Choisis un poste et une zone, puis prépare ta journée." />
 
-      {day && (
-        <section className="mb-6 rounded-2xl border border-line bg-surface p-4 md:p-5" aria-label="Ma journée">
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <div className="min-w-0">
-              <p className="heading flex items-center gap-2"><CalendarCheck size={18} className="text-marigold-deep" /> Ma journée</p>
-              <p className="mt-0.5 text-sm text-muted">
-                {plural(day.total, "offre préparée", "offres préparées")}, {day.yes} retenue{day.yes > 1 ? "s" : ""} sur {quota} visée{quota > 1 ? "s" : ""}
-                {day.no ? `, ${day.no} écartée${day.no > 1 ? "s" : ""}` : ""}, {day.left} à trancher.
-              </p>
-            </div>
-            <div className="ml-auto flex flex-wrap gap-2">
-              {day.left > 0 && <Link href="/recommandees" className="btn btn-primary btn-sm"><Inbox size={15} /> Voir mes offres</Link>}
-              <button type="button" className="btn btn-sm" disabled={working !== null} onClick={() => prepareDay(true)}>
-                {working === "more" ? <><Loader2 size={15} className="animate-spin" /> Recherche…</> : <><Plus size={15} /> Voir d'autres offres du même type</>}
-              </button>
-            </div>
-          </div>
-        </section>
-      )}
+      <div className="mb-6 flex flex-wrap gap-2" role="group" aria-label="Section de la page">
+        <button type="button" className={pill(view === "chercher")} aria-pressed={view === "chercher"} onClick={() => show("chercher")}>
+          <Compass size={18} aria-hidden /> Chercher
+        </button>
+        <button type="button" className={pill(view === "alertes")} aria-pressed={view === "alertes"} onClick={() => show("alertes")}>
+          <Bell size={18} aria-hidden /> Alertes
+          {pending > 0 && <span className="grid min-w-6 place-items-center rounded-full bg-marigold px-1.5 text-xs font-bold text-chrome">{pending}<span className="sr-only"> à créer</span></span>}
+        </button>
+      </div>
 
-      <form onSubmit={(e) => e.preventDefault()} className="card mb-10 space-y-7 p-5 md:p-6">
-        <div>
-          <h2 className="heading">Mes critères</h2>
-          <p className="mt-0.5 text-sm text-muted">
-            {fromQuestionnaire ? "Repris de ton questionnaire : change ce que tu veux pour aujourd'hui." : "Change ce que tu veux pour aujourd'hui."} Les nouveaux critères remplacent les anciens.{!fromQuestionnaire && savedAt ? ` Dernier enregistrement : ${fmtDate(savedAt)}` : ""}
-          </p>
-        </div>
-
-        <div className="grid gap-x-12 gap-y-7 lg:grid-cols-2">
-          <fieldset>
-            <legend className="heading">Quel poste cherches-tu ?</legend>
-            <p className="mt-0.5 text-sm text-muted">Choisis dans la liste ou écris le tien. {MAX_ROLES} postes au maximum.</p>
-            <div className="mt-2">
-              <Combobox label="Postes recherchés" placeholder="Ex : Data Analyst, Business Analyst… ou rien" options={JOB_OPTIONS} allowCustom max={MAX_ROLES} maxMessage={`${MAX_ROLES} postes au maximum par recherche.`}
-                value={roles.map(toOpt)} onChange={(v) => setRoles(v.map((o) => o.label))} />
+      {view === "alertes" ? (
+        <SearchAlerts suggestions={suggestions} made={made} where={where} onToggle={toggleAlert} />
+      ) : (
+        <>
+          <form onSubmit={(e) => e.preventDefault()} className="card mb-6 space-y-6 p-5 md:p-6">
+            <div>
+              <h2 className="heading">Ma recherche</h2>
+              {fromQuestionnaire && <p className="mt-0.5 text-sm text-muted">Repris de ton questionnaire : change ce que tu veux pour aujourd'hui.</p>}
             </div>
-            {loaded && (roles.length ? fallback.length > 0 : true) && (
-              <p className="mt-2 text-sm text-muted" id="no-role-hint">
-                {roles.length
-                  ? `Rien en tête ? Retire tes postes : je cherche d'après ${appliedNow.length ? "ce que tu as postulé et ton profil" : "ton profil"}.`
-                  : fallback.length
-                    ? `Aucun poste saisi : je cherche d'après ${appliedNow.length ? "ce que tu as postulé et ton profil" : "ton profil"} (${fallback.join(", ")}).`
-                    : "Aucun poste saisi, et ton profil n'a pas encore de cible : écris un poste, ou ajoute une cible dans Profil."}
-              </p>
-            )}
-            {targets.length > 0 && (
-              <div className="mt-3">
-                <p className="label">Tes cibles</p>
-                <ChipGroup multi label="Tes cibles" className="mt-1.5" options={targets} value={roles.filter((r) => targets.includes(r))}
-                  onChange={(v) => { if (v.length > roles.filter((r) => targets.includes(r)).length && roles.length >= MAX_ROLES) return setErr(`${MAX_ROLES} postes au maximum par recherche.`); setErr(null); setRoles([...roles.filter((r) => !targets.includes(r)), ...v]); }} />
+
+            <div className="grid gap-x-12 gap-y-7 lg:grid-cols-2">
+              <fieldset>
+                <legend className="heading">Quel poste cherches-tu ?</legend>
+                <p className="mt-0.5 text-sm text-muted">Choisis dans la liste ou écris le tien, autant que tu veux.</p>
+                <div className="mt-2">
+                  <Combobox label="Postes recherchés" placeholder="Ex : Data Analyst, Business Analyst… ou rien" options={JOB_OPTIONS} allowCustom
+                    value={roles.map(toOpt)} onChange={(v) => setRoles(v.map((o) => o.label))} />
+                </div>
+                {loaded && (roles.length ? fallback.length > 0 : true) && (
+                  <p className="mt-2 text-sm text-muted" id="no-role-hint">
+                    {roles.length
+                      ? `Rien en tête ? Retire tes postes : je cherche d'après ${appliedNow.length ? "ce que tu as postulé et ton profil" : "ton profil"}.`
+                      : fallback.length
+                        ? `Aucun poste saisi : je cherche d'après ${appliedNow.length ? "ce que tu as postulé et ton profil" : "ton profil"} (${fallback.join(", ")}).`
+                        : "Aucun poste saisi, et ton profil n'a pas encore de cible : écris un poste, ou ajoute une cible dans Profil."}
+                  </p>
+                )}
+                {roles.length > ROLES_PER_RUN && (
+                  <p className="mt-2 text-sm text-muted" role="note">
+                    Au-delà de {ROLES_PER_RUN} postes, « Préparer ma journée » ne peut pas tous les chercher à chaque fois : elle envoie une dizaine de requêtes aux sites (titres voisins compris) et prend les postes dans l'ordre de la liste. Mets en premier ceux qui comptent le plus.
+                  </p>
+                )}
+                {targets.length > 0 && (
+                  <div className="mt-3">
+                    <p className="label">Tes cibles</p>
+                    <ChipGroup multi label="Tes cibles" className="mt-1.5" options={targets} value={roles.filter((r) => targets.includes(r))}
+                      onChange={(v) => { setErr(null); setRoles([...roles.filter((r) => !targets.includes(r)), ...v]); }} />
+                  </div>
+                )}
+              </fieldset>
+
+              <fieldset>
+                <legend className="heading">Où ?</legend>
+                <div className="mt-2"><ZonePicker value={zone} onChange={setZone} /></div>
+              </fieldset>
+            </div>
+
+            <div className="border-t border-line pt-6">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+                <button type="button" className="btn btn-primary btn-xl justify-center max-sm:w-full" onClick={() => prepareDay(false)} disabled={working !== null}>
+                  {working === "day" ? <><Loader2 size={18} className="animate-spin" /> {phase ?? "Je prépare ta liste…"}</> : <>Préparer ma journée ({quota})</>}
+                </button>
+                <button type="button" className="link text-sm" onClick={onSave} disabled={working !== null}>
+                  {working === "save" ? "Enregistrement…" : "Enregistrer sans chercher"}
+                </button>
+                <span className="text-sm text-muted" aria-live="polite">
+                  {dirty || fromQuestionnaire ? "Modifications non enregistrées : « Préparer ma journée » les enregistre." : savedAt ? `Critères enregistrés le ${fmtDate(savedAt)}.` : ""}
+                </span>
               </div>
-            )}
-          </fieldset>
-
-          <fieldset>
-            <legend className="heading">Où ?</legend>
-            <div className="mt-2"><ZonePicker value={zone} onChange={setZone} /></div>
-          </fieldset>
-        </div>
-
-        <div className="grid gap-x-12 gap-y-7 lg:grid-cols-2">
-          <fieldset>
-            <legend className="heading">Contrat</legend>
-            <ChipGroup multi className="mt-2" label="Types de contrat" options={CONTRACTS.map((x) => x.label)}
-              value={c.contracts.map((id) => CONTRACTS.find((x) => x.id === id)?.label ?? "")}
-              onChange={(v) => setC({ ...c, contracts: v.map((l) => CONTRACTS.find((x) => x.label === l)?.id ?? "") })} />
-            <p className="mt-1.5 text-sm text-muted">{c.contracts.length ? "Clique à nouveau pour retirer un choix. Les stages et alternances n'apparaissent que si tu les coches." : "Aucun choix : tous les contrats sont proposés, sauf stages et alternances."}</p>
-          </fieldset>
-          <fieldset>
-            <legend className="heading">Publiées depuis</legend>
-            <ChipGroup className="mt-2" label="Période" options={SINCE.map((x) => x.label)} value={SINCE.filter((x) => x.id === c.publishedWithin).map((x) => x.label)}
-              onChange={(v) => { const id = SINCE.find((x) => x.label === v[0])?.id; setC({ ...c, publishedWithin: (id ?? "0") as SearchCriteria["publishedWithin"] }); }} />
-            <p className="mt-1.5 text-sm text-muted">
-              {c.publishedWithin === "0"
-                ? "Aucune période : les sites renvoient les offres les plus récentes d'abord, quelle que soit leur date. « Préparer ma journée » regarde au plus 1 mois."
-                : "Clique à nouveau sur la période choisie pour la retirer."}
-            </p>
-          </fieldset>
-        </div>
-
-        <div className="grid gap-x-12 gap-y-7 lg:grid-cols-2">
-          <fieldset className="space-y-2">
-            <legend className="heading">Filtres</legend>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" className="h-4 w-4 accent-[var(--color-marigold)]" checked={c.maxYears != null} onChange={(e) => setC({ ...c, maxYears: e.target.checked ? 3 : null })} />
-              Adaptées à mon expérience (pas plus de {c.maxYears ?? 3} ans demandés)
-            </label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" className="h-4 w-4 accent-[var(--color-marigold)]" checked={!!c.remoteOnly} onChange={(e) => setC({ ...c, remoteOnly: e.target.checked })} />
-              Télétravail possible uniquement
-            </label>
-            <label className="block max-w-xl">
-              <span className="label">Mots à exclure, séparés par des virgules</span>
-              <input className="field mt-1" value={c.exclude ?? ""} onChange={(e) => setC({ ...c, exclude: e.target.value })} />
-            </label>
-          </fieldset>
-          <fieldset>
-            <legend className="heading">Candidatures par jour</legend>
-            <p className="mt-0.5 text-sm text-muted">La taille de ta liste du jour.</p>
-            <input aria-label="Candidatures visées par jour" type="number" min={1} max={MAX_DAILY_QUOTA} className="field mt-2 !w-24 text-center" value={quota}
-              onChange={(e) => setQuota(Number(e.target.value))}
-              onBlur={() => setQuota((q) => Math.max(1, Math.min(MAX_DAILY_QUOTA, Math.round(q) || DEFAULT_DAILY_QUOTA)))} />
-          </fieldset>
-        </div>
-
-        <div className="grid gap-4 border-t border-line pt-6 md:grid-cols-2">
-          <div>
-            <button type="button" className="btn btn-xl w-full justify-center" onClick={onSave} disabled={working !== null}>
-              {working === "save" ? <><Loader2 size={18} className="animate-spin" /> Enregistrement…</> : <><span className="grid h-6 w-6 place-items-center rounded-full bg-ink text-xs font-bold text-paper" aria-hidden>1</span> Valider mes critères</>}
-            </button>
-            <p className="mt-2 text-sm text-muted">{dirty || fromQuestionnaire ? "Garde ces critères à la place des précédents." : "Critères enregistrés."}</p>
-          </div>
-          <div>
-            <button type="button" className="btn btn-primary btn-xl w-full justify-center" onClick={() => prepareDay(false)} disabled={working !== null}>
-              {working === "day" ? <><Loader2 size={18} className="animate-spin" /> {phase ?? "Je prépare ta liste…"}</> : <><span className="grid h-6 w-6 place-items-center rounded-full bg-chrome text-xs font-bold text-marigold" aria-hidden>2</span> Préparer ma journée ({quota})</>}
-            </button>
-            <p className="mt-2 text-sm text-muted">Lit tes alertes e-mail, cherche sur les sites d'emploi, vérifie les annonces (disparues, trop d'années demandées, phrases refusées dans Réglages : écartées) et complète avec les pages suivantes jusqu'à {quota} offres, puis ouvre Recommandées. Les offres ne se cherchent plus toutes seules le matin : c'est ici qu'elles arrivent. L'IA ne lit que tes e-mails ; l'analyse complète d'une offre se lance quand tu prépares son CV.</p>
-          </div>
-        </div>
-
-        {err && (
-          <p className="rounded-xl bg-bad/10 p-3 text-sm text-bad" role="alert">
-            {err}
-          </p>
-        )}
-        {notice && (
-          <p className="rounded-xl bg-marigold/10 p-3 text-sm" role="status">
-            {notice}
-          </p>
-        )}
-      </form>
-
-      {sources && !auto && (
-        <p className="mb-8 max-w-[65ch] rounded-xl bg-surface p-4 text-sm" role="note">
-          <strong>Pas de recherche automatique ici.</strong> Les offres arrivent autrement : le favori « Envoyer à JobPilot » (elles se rangent dans <Link href="/recommandees" className="link">Recommandées</Link>) et le copier-coller ci-dessous.
-          Pour brancher une source automatique, voir <Link href="/parametres#sources" className="link">Réglages, Sources d'offres</Link>.
-        </p>
-      )}
-
-      <OtherBoards roles={searchRoles} zone={zone} days={c.publishedWithin} auto={auto} />
-
-      <CompanyDirectory roles={searchRoles} sectors={sectors} />
-
-      {auto && (
-        <Section title="Explorer le web">
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="button" className="btn" disabled={busy} onClick={() => run()}>{busy ? <><Loader2 size={16} className="animate-spin" /> Recherche…</> : <><SearchIcon size={16} /> Voir les offres trouvées avec ces critères</>}</button>
-            <p className="text-sm text-muted">Un aperçu pour parcourir à la main. Pour gagner du temps, « Préparer ma journée » fait le tri pour toi.</p>
-          </div>
-        </Section>
-      )}
-
-      {results && report.some((r) => !r.ok) && (
-        <p className="mb-3 rounded-xl bg-marigold/10 p-3 text-sm" role="status">
-          {report.filter((r) => !r.ok).map((r) => `${r.label} n'a pas répondu (${r.error}).`).join(" ")} Les autres sources ont répondu.
-        </p>
-      )}
-      {results && fromProfile.length > 0 && (
-        <p className="mb-3 text-sm text-muted" role="note">Aucun poste saisi : j'ai cherché d'après {fromApplied ? "ce que tu as postulé et ton profil" : "ton profil"} ({fromProfile.join(", ")}).</p>
-      )}
-      {results && (
-        <Section title={`${shown.length} offre${shown.length > 1 ? "s" : ""}`}
-          aside={shown.some((r) => r.quick_score >= 50) && <button className="btn btn-sm" onClick={storeTop} disabled={busy}><Bookmark size={15} /> Ranger les bonnes pistes et celles à regarder</button>}>
-          {far > 0 && (
-            <label className="mb-3 flex items-start gap-2 text-sm">
-              <input type="checkbox" checked={showFar} onChange={(e) => setShowFar(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-marigold)]" />
-              <span>Afficher aussi {plural(far, "offre éloignée", "offres éloignées")} de mes postes {!showFar && <span className="text-muted">(masquée{far > 1 ? "s" : ""})</span>}</span>
-            </label>
-          )}
-          {!shown.length ? (
-            far > 0 ? (
-              <Empty action={<button type="button" className="btn btn-sm" onClick={() => setShowFar(true)}>{far > 1 ? `Afficher les ${far} offres éloignées` : "Afficher l'offre éloignée"}</button>}>
-                Aucune offre proche de tes postes, mais {plural(far, "offre éloignée est masquée", "offres éloignées sont masquées")}.
-              </Empty>
-            ) : <Empty>Aucune offre. Élargis la zone, la période ou les mots-clés, ou lis la suite des sources.</Empty>
-          ) : (
-            <ul className="list">
-              {shown.map((o) => (
-                <li key={o.key} className="px-4 py-3">
-                  <div className="flex items-start gap-3">
-                    {isClose(o.quick_score) && <div className="w-[5.6rem] shrink-0 pt-0.5 text-center"><ScorePill value={o.quick_score} estimate /></div>}
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold leading-snug">{o.title}</p>
-                      <p className="text-sm text-muted">{[o.company, o.location, o.contract, o.salary].filter(Boolean).join(", ")}</p>
-                      <p className="text-xs text-muted">{[o.experience, o.date ? `publiée le ${fmtDate(o.date)}` : "", `via ${o.source}`].filter(Boolean).join(", ")}</p>
-                      {o.matched.length > 0 && <div className="mt-1.5 flex flex-wrap gap-1">{o.matched.map((m) => <span key={m} className="tag tag-good">{m}</span>)}</div>}
-                      {o.penalties.length > 0 && <p className="mt-1 text-xs text-bad">{o.penalties.join(" ; ")}</p>}
-                      {o.fit_reason && <p className="mt-1 text-xs text-muted">{o.fit_reason === "fit_phrase" ? "Contient une phrase que tu refuses (Réglages)." : "Éloignée de tes postes visés."}</p>}
-                    </div>
-                  </div>
-                  <div className={`mt-2 flex flex-wrap gap-2 ${isClose(o.quick_score) ? "md:pl-[6.5rem]" : ""}`}>
-                    {done[o.key] ? <p className="py-2 text-sm font-semibold">{done[o.key]}</p> : o.decision === "accepted" ? <p className="py-2 text-sm font-semibold">Déjà dans ton suivi</p> : (
-                      <>
-                        <button className="btn btn-sm btn-primary" disabled={rowBusy === o.key} onClick={() => decide(o, "accept")}><Check size={15} /> Je candidate</button>
-                        <button className="btn btn-sm" onClick={() => setRejecting(rejecting === o.key ? null : o.key)}><X size={15} /> Pas pour moi</button>
-                        <button className="btn btn-sm btn-ghost" disabled={rowBusy === o.key} onClick={() => decide(o, "store")}><Bookmark size={15} /> Ranger</button>
-                      </>
-                    )}
-                    {o.offer_id && <Link href={`/offres/${o.offer_id}`} className="btn btn-sm btn-ghost">Analyse</Link>}
-                    <a href={o.url} target="_blank" rel="noreferrer" className="btn btn-sm btn-ghost"><ExternalLink size={15} /> Annonce</a>
-                  </div>
-                  {rejecting === o.key && (
-                    <ReasonChips className={`mt-2 ${isClose(o.quick_score) ? "md:pl-[6.5rem]" : ""}`} disabled={rowBusy === o.key} onPick={(reason) => decide(o, "reject", reason)} />
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {lastCrit && (
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              {!exhausted ? (
-                <>
-                  <button type="button" className="btn" disabled={moreBusy || busy} onClick={runMore}>
-                    {moreBusy ? <><Loader2 size={16} className="animate-spin" /> Lecture…</> : <><Plus size={16} /> Voir la suite des offres</>}
-                  </button>
-                  <p className="text-sm text-muted">Lit la page suivante de chaque source (page {pages + 1} sur {MAX_PAGE} au plus).</p>
-                </>
-              ) : (
-                <p className="text-sm text-muted">Les sources n'ont rien d'autre pour ces critères{pages >= MAX_PAGE ? ` (${MAX_PAGE} pages lues, c'est le maximum)` : ""}.</p>
-              )}
+              <p className="mt-3 max-w-[70ch] text-sm text-muted">
+                Lit tes alertes e-mail, cherche sur les sites d'emploi, vérifie les annonces (disparues, trop d'années demandées, phrases refusées dans Réglages : écartées), puis range les meilleures dans Recommandées, jusqu'à {quota} offres. Rien ne se lance tout seul le matin.{" "}
+                <button type="button" className="link" onClick={() => show("alertes")}>Pas encore d'alertes ? Crée-les dans l'onglet Alertes.</button>
+              </p>
             </div>
+
+            {err && <p className="rounded-xl bg-bad/10 p-3 text-sm text-bad" role="alert">{err}</p>}
+            {notice && <p className="rounded-xl bg-marigold/10 p-3 text-sm" role="status">{notice}</p>}
+          </form>
+
+          {day && (
+            <section className="mb-6 rounded-2xl border border-line bg-surface p-4 md:p-5" aria-label="Ma journée">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                <div className="min-w-0">
+                  <p className="heading flex items-center gap-2"><CalendarCheck size={18} className="text-marigold-deep" /> Ma journée</p>
+                  <p className="mt-0.5 text-sm text-muted">
+                    {plural(day.total, "offre préparée", "offres préparées")}, {day.yes} retenue{day.yes > 1 ? "s" : ""} sur {quota} visée{quota > 1 ? "s" : ""}
+                    {day.no ? `, ${day.no} écartée${day.no > 1 ? "s" : ""}` : ""}, {day.left} à trancher.
+                  </p>
+                </div>
+                <div className="ml-auto flex flex-wrap gap-2">
+                  {day.left > 0 && <Link href="/recommandees" className="btn btn-primary btn-sm"><Inbox size={15} /> Voir mes offres</Link>}
+                  <button type="button" className="btn btn-sm" disabled={working !== null} onClick={() => prepareDay(true)}>
+                    {working === "more" ? <><Loader2 size={15} className="animate-spin" /> Recherche…</> : <><Plus size={15} /> Voir d'autres offres du même type</>}
+                  </button>
+                </div>
+              </div>
+            </section>
           )}
-          {why.length > 0 && shown.length < 20 && (
-            <details className="mt-4 rounded-xl bg-surface p-4 text-sm" open={!shown.length}>
-              <summary className="cursor-pointer font-semibold">Pourquoi si peu d'offres ?</summary>
-              <ul className="mt-2 list-disc space-y-1 pl-5">{why.map((l) => <li key={l}>{l}</li>)}</ul>
-              <p className="mt-2 text-muted">Pour en voir plus : retire un de ces réglages, choisis « Afficher aussi… », ou clique sur « Voir la suite des offres ».</p>
+
+          <details className="card group mb-8">
+            <summary className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 p-5 md:px-6">
+              <span className="heading">Réglages de la recherche</span>
+              <span className="min-w-0 text-sm text-muted">{summary}</span>
+            </summary>
+            <div className="space-y-7 border-t border-line p-5 md:p-6">
+              <div className="grid gap-x-12 gap-y-7 lg:grid-cols-2">
+                <fieldset>
+                  <legend className="heading">Contrat</legend>
+                  <ChipGroup multi className="mt-2" label="Types de contrat" options={CONTRACTS.map((x) => x.label)}
+                    value={c.contracts.map((id) => CONTRACTS.find((x) => x.id === id)?.label ?? "")}
+                    onChange={(v) => setC({ ...c, contracts: v.map((l) => CONTRACTS.find((x) => x.label === l)?.id ?? "") })} />
+                  <p className="mt-1.5 text-sm text-muted">{c.contracts.length ? "Clique à nouveau pour retirer un choix. Les stages et alternances n'apparaissent que si tu les coches." : "Aucun choix : tous les contrats sont proposés, sauf stages et alternances."}</p>
+                </fieldset>
+                <fieldset>
+                  <legend className="heading">Publiées depuis</legend>
+                  <ChipGroup className="mt-2" label="Période" options={SINCE.map((x) => x.label)} value={SINCE.filter((x) => x.id === c.publishedWithin).map((x) => x.label)}
+                    onChange={(v) => { const id = SINCE.find((x) => x.label === v[0])?.id; setC({ ...c, publishedWithin: (id ?? "0") as SearchCriteria["publishedWithin"] }); }} />
+                  <p className="mt-1.5 text-sm text-muted">
+                    {c.publishedWithin === "0"
+                      ? "Aucune période : les sites renvoient les offres les plus récentes d'abord, quelle que soit leur date. « Préparer ma journée » regarde au plus 1 mois."
+                      : "Clique à nouveau sur la période choisie pour la retirer."}
+                  </p>
+                </fieldset>
+              </div>
+
+              <div className="grid gap-x-12 gap-y-7 lg:grid-cols-2">
+                <fieldset className="space-y-2">
+                  <legend className="heading">Filtres</legend>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" className="h-4 w-4 accent-[var(--color-marigold)]" checked={c.maxYears != null} onChange={(e) => setC({ ...c, maxYears: e.target.checked ? 3 : null })} />
+                      Adaptées à mon expérience : pas plus de
+                    </label>
+                    <input aria-label="Années d'expérience maximum" type="number" min={0} max={15} disabled={c.maxYears == null} className="field !w-20 text-center"
+                      value={c.maxYears ?? 3} onChange={(e) => setC({ ...c, maxYears: Math.max(0, Math.min(15, Math.round(Number(e.target.value)) || 0)) })} />
+                    <span>ans demandés</span>
+                  </div>
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" className="h-4 w-4 accent-[var(--color-marigold)]" checked={!!c.remoteOnly} onChange={(e) => setC({ ...c, remoteOnly: e.target.checked })} />
+                    Télétravail possible uniquement
+                  </label>
+                  <label className="block max-w-xl">
+                    <span className="label">Mots à exclure, séparés par des virgules</span>
+                    <input className="field mt-1" value={c.exclude ?? ""} onChange={(e) => setC({ ...c, exclude: e.target.value })} />
+                  </label>
+                </fieldset>
+                <fieldset>
+                  <legend className="heading">Candidatures par jour</legend>
+                  <p className="mt-0.5 text-sm text-muted">La taille de ta liste du jour.</p>
+                  <input aria-label="Candidatures visées par jour" type="number" min={1} max={MAX_DAILY_QUOTA} className="field mt-2 !w-24 text-center" value={quota}
+                    onChange={(e) => setQuota(Number(e.target.value))}
+                    onBlur={() => setQuota((q) => Math.max(1, Math.min(MAX_DAILY_QUOTA, Math.round(q) || DEFAULT_DAILY_QUOTA)))} />
+                </fieldset>
+              </div>
+            </div>
+          </details>
+
+          <section className="mb-8" aria-labelledby="elsewhere">
+            <h2 id="elsewhere" className="heading text-xl">Chercher ailleurs</h2>
+            {sources && !auto && (
+              <p className="mt-2 max-w-[65ch] rounded-xl bg-surface p-4 text-sm" role="note">
+                <strong>Pas de recherche automatique ici.</strong> Les offres arrivent autrement : le favori « Envoyer à JobPilot » (elles se rangent dans <Link href="/recommandees" className="link">Recommandées</Link>) et le copier-coller ci-dessous.
+                Pour brancher une source automatique, voir <Link href="/parametres#sources" className="link">Réglages, Sources d'offres</Link>.
+              </p>
+            )}
+            <div className="mt-3"><OtherBoards roles={searchRoles} zone={zone} days={c.publishedWithin} /></div>
+          </section>
+
+          <CompanyDirectory roles={searchRoles} sectors={sectors} />
+
+          {auto && (
+            <details className="card mb-8">
+              <summary className="cursor-pointer p-5 md:px-6">
+                <span className="heading">Aperçu des offres trouvées</span>
+                <span className="ml-3 text-sm text-muted">Parcourir à la main avec ces critères, sans rien ranger.</span>
+              </summary>
+              <div className="border-t border-line p-5 md:p-6">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button type="button" className="btn" disabled={busy} onClick={() => run()}>{busy ? <><Loader2 size={16} className="animate-spin" /> Recherche…</> : <><SearchIcon size={16} /> Voir les offres trouvées avec ces critères</>}</button>
+                  <p className="text-sm text-muted">Pour gagner du temps, « Préparer ma journée » fait le tri pour toi.</p>
+                </div>
+              {results && report.some((r) => !r.ok) && (
+                <p className="mb-3 rounded-xl bg-marigold/10 p-3 text-sm" role="status">
+                  {report.filter((r) => !r.ok).map((r) => `${r.label} n'a pas répondu (${r.error}).`).join(" ")} Les autres sources ont répondu.
+                </p>
+              )}
+              {results && fromProfile.length > 0 && (
+                <p className="mb-3 text-sm text-muted" role="note">Aucun poste saisi : j'ai cherché d'après {fromApplied ? "ce que tu as postulé et ton profil" : "ton profil"} ({fromProfile.join(", ")}).</p>
+              )}
+              {results && (
+                <Section title={`${shown.length} offre${shown.length > 1 ? "s" : ""}`}>
+                  {far > 0 && (
+                    <label className="mb-3 flex items-start gap-2 text-sm">
+                      <input type="checkbox" checked={showFar} onChange={(e) => setShowFar(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-marigold)]" />
+                      <span>Afficher aussi {plural(far, "offre éloignée", "offres éloignées")} de mes postes {!showFar && <span className="text-muted">(masquée{far > 1 ? "s" : ""})</span>}</span>
+                    </label>
+                  )}
+                  {!shown.length ? (
+                    far > 0 ? (
+                      <Empty action={<button type="button" className="btn btn-sm" onClick={() => setShowFar(true)}>{far > 1 ? `Afficher les ${far} offres éloignées` : "Afficher l'offre éloignée"}</button>}>
+                        Aucune offre proche de tes postes, mais {plural(far, "offre éloignée est masquée", "offres éloignées sont masquées")}.
+                      </Empty>
+                    ) : <Empty>Aucune offre. Élargis la zone, la période ou les mots-clés, ou lis la suite des sources.</Empty>
+                  ) : (
+                    <ul className="list">
+                      {shown.map((o) => (
+                        <li key={o.key} className="px-4 py-3">
+                          <div className="flex items-start gap-3">
+                            {isClose(o.quick_score) && <div className="w-[5.6rem] shrink-0 pt-0.5 text-center"><ScorePill value={o.quick_score} estimate /></div>}
+                            <div className="min-w-0 flex-1">
+                              <p className="font-semibold leading-snug">{o.title}</p>
+                              <p className="text-sm text-muted">{[o.company, o.location, o.contract, o.salary].filter(Boolean).join(", ")}</p>
+                              <p className="text-xs text-muted">{[o.experience, o.date ? `publiée le ${fmtDate(o.date)}` : "", `via ${o.source}`].filter(Boolean).join(", ")}</p>
+                              {o.matched.length > 0 && <div className="mt-1.5 flex flex-wrap gap-1">{o.matched.map((m) => <span key={m} className="tag tag-good">{m}</span>)}</div>}
+                              {o.penalties.length > 0 && <p className="mt-1 text-xs text-bad">{o.penalties.join(" ; ")}</p>}
+                              {o.fit_reason && <p className="mt-1 text-xs text-muted">{o.fit_reason === "fit_phrase" ? "Contient une phrase que tu refuses (Réglages)." : "Éloignée de tes postes visés."}</p>}
+                            </div>
+                          </div>
+                          <div className={`mt-2 flex flex-wrap gap-2 ${isClose(o.quick_score) ? "md:pl-[6.5rem]" : ""}`}>
+                            {done[o.key] ? <p className="py-2 text-sm font-semibold">{done[o.key]}</p> : o.decision === "accepted" ? <p className="py-2 text-sm font-semibold">Déjà dans ton suivi</p> : (
+                              <>
+                                <button className="btn btn-sm btn-primary" disabled={rowBusy === o.key} onClick={() => decide(o, "accept")}><Check size={15} /> Je candidate</button>
+                                <button className="btn btn-sm" onClick={() => setRejecting(rejecting === o.key ? null : o.key)}><X size={15} /> Pas pour moi</button>
+                                <button className="btn btn-sm btn-ghost" disabled={rowBusy === o.key} onClick={() => decide(o, "store")}><Bookmark size={15} /> Ranger</button>
+                              </>
+                            )}
+                            {o.offer_id && <Link href={`/offres/${o.offer_id}`} className="btn btn-sm btn-ghost">Analyse</Link>}
+                            <a href={o.url} target="_blank" rel="noreferrer" className="btn btn-sm btn-ghost"><ExternalLink size={15} /> Annonce</a>
+                          </div>
+                          {rejecting === o.key && (
+                            <ReasonChips className={`mt-2 ${isClose(o.quick_score) ? "md:pl-[6.5rem]" : ""}`} disabled={rowBusy === o.key} onPick={(reason) => decide(o, "reject", reason)} />
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {lastCrit && (
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                      {!exhausted ? (
+                        <>
+                          <button type="button" className="btn" disabled={moreBusy || busy} onClick={runMore}>
+                            {moreBusy ? <><Loader2 size={16} className="animate-spin" /> Lecture…</> : <><Plus size={16} /> Voir la suite des offres</>}
+                          </button>
+                          <p className="text-sm text-muted">Lit la page suivante de chaque source (page {pages + 1} sur {MAX_PAGE} au plus).</p>
+                        </>
+                      ) : (
+                        <p className="text-sm text-muted">Les sources n'ont rien d'autre pour ces critères{pages >= MAX_PAGE ? ` (${MAX_PAGE} pages lues, c'est le maximum)` : ""}.</p>
+                      )}
+                    </div>
+                  )}
+                  {why.length > 0 && shown.length < 20 && (
+                    <details className="mt-4 rounded-xl bg-surface p-4 text-sm" open={!shown.length}>
+                      <summary className="cursor-pointer font-semibold">Pourquoi si peu d'offres ?</summary>
+                      <ul className="mt-2 list-disc space-y-1 pl-5">{why.map((l) => <li key={l}>{l}</li>)}</ul>
+                      <p className="mt-2 text-muted">Pour en voir plus : retire un de ces réglages, choisis « Afficher aussi… », ou clique sur « Voir la suite des offres ».</p>
+                    </details>
+                  )}
+                </Section>
+              )}
+
+              </div>
             </details>
           )}
-        </Section>
+        </>
       )}
-
-      <Section title="Recherche enregistrée">
-        {!saved.length ? <Empty>Aucune. « Valider mes critères » enregistre ta recherche ; « Préparer ma journée » la lance à la demande.</Empty> : (
-          <ul className="list">
-            {saved.map((s) => (
-              <li key={s.id} className="flex items-center gap-3 px-4 py-3">
-                <button className="min-w-0 flex-1 text-left" onClick={() => { setC({ ...DEFAULT, ...s.criteria }); setZone(s.criteria.cities?.length ? zone : zoneOf(s.criteria.departments ?? [])); if (auto) run(s.criteria); }}>
-                  <p className="truncate font-semibold">{s.name}</p>
-                  <p className="text-sm text-muted">{s.auto ? "Enregistrée" : "En pause"}{s.criteria.keywords ? `, ${s.criteria.keywords}` : ""}</p>
-                </button>
-                <button className="btn btn-ghost btn-icon text-bad" aria-label={`Supprimer ${s.name}`} onClick={async () => {
-                  if (!(await confirm({ title: "Supprimer cette recherche ?", body: s.name, confirmLabel: "Supprimer", danger: true }))) return;
-                  const { error } = await sb.from("searches").delete().eq("id", s.id);
-                  if (error) toast("La recherche n'a pas été supprimée.", { tone: "err" });
-                  loadSaved();
-                }}><Trash2 size={16} /></button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
     </>
   );
 }

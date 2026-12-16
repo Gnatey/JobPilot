@@ -59,6 +59,7 @@ export type Profile = {
     fit_sig?: string;           // empreinte du dernier tri « offres adaptées à mon profil » (voir lib/fit.ts)
     refused_phrases?: string[]; // phrases refusées (Réglages) : une offre dont le texte en contient une est masquée (voir lib/refused-phrases.ts)
     refused_dismissed?: string[]; // phrases que la personne a retirées de sa liste : jamais reprises toutes seules depuis ses notes « Autre »
+    alerts_made?: Record<string, ("Indeed" | "LinkedIn")[]>; // alertes e-mail que la personne dit avoir créées sur les sites (Recherche › Alertes) : alerte → sites (voir lib/alerts.ts)
   };
   rules: string[];
   todo: string[];

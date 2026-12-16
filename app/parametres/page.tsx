@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { rich } from "@/lib/i18n/rich";
 import { ShieldCheck } from "lucide-react";
 import { requireUser } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/profile";
@@ -95,7 +96,10 @@ export default async function Parametres({ searchParams }: { searchParams: Promi
       )}
 
       <Section title={t("Mes objectifs")}>
-        <Prefs maxYears={profile.preferences.max_years ?? null} weeklyGoal={profile.preferences.weekly_goal ?? 5} dailyQuota={profile.preferences.daily_quota ?? 10} />
+        <Prefs weeklyGoal={profile.preferences.weekly_goal ?? 5} />
+        <p className="mt-4 max-w-[65ch] text-sm text-muted">
+          {rich(t("La taille de ta liste du jour et la limite d'années d'expérience se règlent dans {1}."), [<Link key="search" href="/recherche" className="link">{t("Recherche")}</Link>])}
+        </p>
       </Section>
 
       <Section title={t("Phrases refusées")}>

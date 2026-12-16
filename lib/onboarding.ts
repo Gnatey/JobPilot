@@ -1,4 +1,5 @@
 import type { OnboardingAnswers, Profile, SearchZone, Target } from "./types";
+import { MAX_ROLES } from "./job-families";
 
 /* Choix proposés par le questionnaire (importés aussi par les routes API) */
 export const CONTRACT_OPTIONS = ["CDI", "CDD", "Freelance", "Alternance", "Stage", "Intérim"];
@@ -20,8 +21,8 @@ export const MAX_DAILY_QUOTA = 50;
 /** Contrats du questionnaire → codes des sources d'offres (Recherche). */
 export const CONTRACT_CODE: Record<string, string> = { CDI: "CDI", CDD: "CDD", "Intérim": "MIS", Freelance: "LIB", Alternance: "ALT", Stage: "STG" };
 export const RESPONSES = ["Aucune réponse", "Des refus, pas d'entretien", "Des entretiens, pas d'offre", "Ça avance"];
-/** Postes visés : 5 au maximum (questionnaire et page Recherche). */
-export const MAX_TARGET_ROLES = 5;
+/** Postes visés (questionnaire et page Recherche) : plus de limite d'usage depuis le 16 décembre 2026, seulement le garde-fou technique de `MAX_ROLES`. */
+export const MAX_TARGET_ROLES = MAX_ROLES;
 /** Une recherche par lieu : on plafonne la zone à 5 pour garder des recherches rapides. */
 export const MAX_ZONE = 5;
 
