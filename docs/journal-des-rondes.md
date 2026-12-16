@@ -646,3 +646,11 @@ Signalé par Juliana avec son PDF (exporté depuis Chrome sur iPhone) : « les C
 - **Non vérifié** : écran dans un vrai navigateur derrière la connexion, vrais Indeed et LinkedIn, vrai Gmail, sa base ; avec beaucoup de postes, seuls les premiers tiennent dans le budget de requêtes des sites.
 - **À proposer, non fait** : « Déjà dans ton Gmail » (alertes déjà reçues) ; relire les alertes reçues depuis la dernière synchro sans passer par « Tout synchroniser » ; tourner entre les postes d'un jour à l'autre quand il y en a beaucoup ; liste des anciennes recherches enregistrées si elle les veut.
 - **Livraison** (16 décembre, « Push tout en prod direct ») : poussé sur `main` (commit `42284e7`) après `npm run typecheck`, `npm test` (116 fichiers) et `npm run build` ; `get_alias jobpilot-ashy.vercel.app` : `deploymentId` `dpl_ExkE4Wu7ZSchXr1qf3QYZMVzQzcb`, READY, `githubCommitSha` = `42284e7`.
+
+### 17 décembre 2026 : modèle ESN refait, plus lisible et plus court (paquet 51, branche `paquet-51-esn`, PAS livré)
+- **Demande** : Juliana compare ses trois PDF « Business Analyst » (2 colonnes, Chronologique, ESN) : « ESN n'est pas le mieux… il ne donne pas assez d'éléments », puis « on devrait revoir le cv ESN pour le rendre plus attractif ». Lecture des PDF : le texte est identique, seule la présentation change ; je l'ai redit avant de coder.
+- **Fait** : `Esn` (`components/cv-templates.tsx`) : encadré « Profil », liens sous l'en-tête, dates et lieu à droite de la ligne du poste, Formation à part et colonne « Langues, certifications, intérêts », barres bleu nuit avec carré jaune ; `TEMPLATE_FACTOR.esn` 1,114 → 1,066 (`lib/cv-budget.ts`), `tests/cv-budget.test.ts` (ESN mesuré 319,6 mm).
+- **Vérifié** : banc Chrome (reproduit Classique 299,9 / Compact 270,5 / Moderne 307,3 mm comme avant), PDF de son CV : une page, avec et sans photo ; `npm run typecheck`, `npm test` (116 fichiers), `npm run build` passent.
+- **Non vérifié** : son navigateur sous Windows, l'écran de modification en navigateur, la vraie base ; facteur mesuré sur un seul CV.
+- **Hors sujet noté** : pop-up McAfee WebAdvisor imprimé dans son PDF Chronologique (extension du navigateur) ; 2 puces par poste dans ses trois PDF (cause non prouvée).
+

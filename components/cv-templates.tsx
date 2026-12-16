@@ -177,26 +177,39 @@ export function Moderne({ cv, id, upd, photo }: Props) {
 
 /* ---------- ESN / Conseil : format dossier de compétences ---------- */
 export function Esn({ cv, id, upd, photo }: Props) {
+  /** Barre de rubrique : bleu nuit, petit carré jaune devant le titre. */
   const H = ({ children }: { children: React.ReactNode }) => (
-    <h2 className="mt-4 bg-[#1b2340] px-2 py-0.5 text-[10.5pt] font-bold text-white print:bg-[#1b2340]">{children}</h2>
+    <h2 className="mt-4 flex items-center gap-2 bg-[#1b2340] px-2.5 py-0.5 text-[10.5pt] font-bold text-white print:bg-[#1b2340]">
+      <span aria-hidden className="h-[7px] w-[7px] shrink-0 rounded-[1px] bg-[#f2b705]" />{children}
+    </h2>
   );
+  const edu = educationEntries(cv);
+  const tail = tailLines(cv);
+  /** « Langues, certifications, intérêts » : le titre dit ce que la colonne contient vraiment. */
+  const tailName = tail.map((l) => (l.field === "languages" ? "Langues" : l.field === "certifications" ? "Certifications" : "Intérêts")).join(", ");
+  const links = linkItems(id, 4, cv.links);
   return (
-    <div className="font-sans text-[9.6pt] leading-[1.42] text-black">
-      <div className={`flex justify-between gap-4 border-b border-black pb-2 ${photo ? "items-center" : "items-end"}`}>
+    <div className="font-sans text-[9.6pt] leading-[1.42] text-[#1d2433]">
+      <div className={`flex justify-between gap-4 pb-2 ${photo ? "items-center" : "items-end"}`}>
         <Photo src={photo} />
-        <div>
-          <h1 className="text-[18pt] font-bold">{id.name}</h1>
-          <E as="p" v={cv.headline} on={(s) => upd((c) => { c.headline = s; })} className="text-[12pt] font-semibold" />
+        <div className="min-w-0">
+          <h1 className="font-display text-[21pt] font-extrabold leading-none text-[#1b2340]">{id.name}</h1>
+          <E as="p" v={cv.headline} on={(s) => upd((c) => { c.headline = s; })} className="mt-1.5 text-[12pt] font-semibold text-[#4a5270]" />
         </div>
-        <div className="ml-auto text-right text-[8.6pt]">{contactItems(id).map((c, k) => <p key={k}><A it={c} /></p>)}</div>
+        <div className="ml-auto shrink-0 text-right text-[8.6pt] leading-[1.45]">{contactItems(id).map((c, k) => <p key={k}><A it={c} /></p>)}</div>
       </div>
-      <E as="p" v={cv.summary} on={(s) => upd((c) => { c.summary = s; })} className="mt-2" />
+      <div className="h-[2px] bg-[#1b2340] print:bg-[#1b2340]" />
+      <Items items={links} className="mt-1.5 gap-x-5 text-[8.6pt] text-[#1b2340]" />
+      <div className="mt-2.5 flex gap-3 rounded-[2px] border-l-[3px] border-[#1b2340] bg-[#eef1f8] px-3 py-2 print:bg-[#eef1f8]">
+        <p className="w-[11mm] shrink-0 font-bold text-[#1b2340]">Profil</p>
+        <E as="p" v={cv.summary} on={(s) => upd((c) => { c.summary = s; })} className="min-w-0 flex-1" />
+      </div>
       <H>Compétences clés</H>
       <table className="mt-1 w-full border-collapse text-left">
         <tbody>
           {cv.skills.map((s, i) => (
-            <tr key={i} className="border-b border-gray-300 align-top">
-              <th className="w-40 py-1 pr-3 font-semibold"><F v={s.label} on={sf(upd, i, "label")} /></th>
+            <tr key={i} className="border-b border-[#d5daea] align-top">
+              <th className="w-40 py-1 pr-3 font-semibold text-[#1b2340]"><F v={s.label} on={sf(upd, i, "label")} /></th>
               <td className="py-1"><F v={s.items} on={sf(upd, i, "items")} /></td>
             </tr>
           ))}
@@ -204,17 +217,34 @@ export function Esn({ cv, id, upd, photo }: Props) {
       </table>
       <H>Expériences</H>
       {experiencesRecentFirst(cv).map(({ x, i }) => (
-        <div key={i} className="mt-2 break-inside-avoid border-l-2 border-gray-300 pl-3">
-          <p className="font-bold"><F v={x.company} on={xf(upd, i, "company")} /> : <F v={x.role} on={xf(upd, i, "role")} /></p>
-          <p className="text-[8.8pt] text-gray-700"><F v={x.dates} on={xf(upd, i, "dates")} /><Loc x={x} i={i} upd={upd} /></p>
-          <Bullets cv={cv} upd={upd} i={i} className="mt-1 list-disc pl-5" />
+        <div key={i} className="mt-2.5 break-inside-avoid border-l-2 border-[#c9d0e6] pl-3">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="min-w-0"><strong className="text-[#1b2340]"><F v={x.company} on={xf(upd, i, "company")} /></strong> <span className="text-[#8a93b0]">·</span> <span className="font-semibold"><F v={x.role} on={xf(upd, i, "role")} /></span></p>
+            <p className="shrink-0 text-right text-[8.6pt] text-[#4a5270]"><span className="font-semibold text-[#1b2340]"><F v={x.dates} on={xf(upd, i, "dates")} /></span><Loc x={x} i={i} upd={upd} sep=" · " /></p>
+          </div>
+          <Bullets cv={cv} upd={upd} i={i} className="mt-1 list-disc pl-5 marker:text-[#1b2340]" />
         </div>
       ))}
-      {cv.projects.length > 0 && <><H>Projets</H>{cv.projects.map((p, i) => <p key={i} className="mt-0.5"><strong><F v={p.name} on={pf(upd, i, "name")} /> :</strong> <F v={p.description} on={pf(upd, i, "description")} /><ProjLink link={p.link} /></p>)}</>}
-      <H>Formation, langues, certifications</H>
-      {educationEntries(cv).map(({ e, i }) => <p key={i} className="mt-0.5"><strong><F v={e.dates} on={ef(upd, i, "dates")} /></strong> : <F v={e.degree} on={ef(upd, i, "degree")} />, <F v={e.school} on={ef(upd, i, "school")} /></p>)}
-      <Tail cv={cv} upd={upd} className="mt-0.5" />
-      <Items items={linkItems(id, 4, cv.links)} className="mt-2 text-[8.6pt]" />
+      {cv.projects.length > 0 && <><H>Projets</H>{cv.projects.map((p, i) => <p key={i} className="mt-1"><strong className="text-[#1b2340]"><F v={p.name} on={pf(upd, i, "name")} /> :</strong> <F v={p.description} on={pf(upd, i, "description")} /><ProjLink link={p.link} /></p>)}</>}
+      <div className={`grid gap-x-6 ${edu.length > 0 && tail.length > 0 ? "grid-cols-[1.15fr_1fr]" : "grid-cols-1"}`}>
+        {edu.length > 0 && (
+          <div className="break-inside-avoid">
+            <H>Formation</H>
+            {edu.map(({ e, i }) => (
+              <div key={i} className="mt-1.5">
+                <p className="font-semibold text-[#1b2340]"><F v={e.degree} on={ef(upd, i, "degree")} /></p>
+                <div className="flex items-baseline justify-between gap-3"><p className="min-w-0 text-[#4a5270]"><F v={e.school} on={ef(upd, i, "school")} /></p><p className="shrink-0 text-[8.6pt] font-semibold text-[#1b2340]"><F v={e.dates} on={ef(upd, i, "dates")} /></p></div>
+              </div>
+            ))}
+          </div>
+        )}
+        {tail.length > 0 && (
+          <div className="break-inside-avoid">
+            <H>{tailName.charAt(0).toUpperCase() + tailName.slice(1).toLowerCase()}</H>
+            <Tail cv={cv} upd={upd} labelClass="font-semibold text-[#1b2340]" className="mt-1.5" />
+          </div>
+        )}
+      </div>
     </div>
   );
 }
