@@ -33,6 +33,22 @@ export const titleKey = (t: string) => norm(t).replace(/\(?\b[hf]\s*\/\s*[hf]\b\
 export type RoleTitle = { key: string; place: string; contract: string };
 
 const alnum = (s: string) => s.replace(/[^a-z0-9]/g, "");
+
+/**
+ * Mots qui ne disent RIEN du poste : ce sont ceux d'une page ou d'un repère, jamais d'un métier (« Carrieres offre » pour …/carrieres-offre?ref=12, « Offre d'emploi »,
+ * « Poste ? », « Annonce à analyser »). Un intitulé fait seulement de ces mots ne sert jamais à rapprocher deux lignes (17 décembre 2026 : six offres distinctes d'une
+ * même entreprise, toutes intitulées « Carrieres offre », étaient proposées comme doublons).
+ */
+const GENERIC_WORDS = new Set([
+  "carriere", "carrieres", "career", "careers", "offre", "offres", "offer", "offers", "emploi", "emplois", "job", "jobs", "annonce", "annonces", "recrutement", "recruitment",
+  "poste", "postes", "position", "positions", "vacancy", "vacancies", "detail", "details", "voir", "view", "postuler", "apply", "candidature", "candidatures", "page", "analyser",
+  "a", "au", "aux", "d", "de", "des", "du", "en", "et", "l", "la", "le", "les", "un", "une", "the", "of", "and", "for", "to",
+]);
+/** Cet intitulé est-il fait seulement de mots génériques (page de carrière, repère) ? Il ne dit alors rien du poste. */
+export function isGenericTitle(raw: string): boolean {
+  const words = norm(raw).split(/[^a-z0-9]+/).filter(Boolean);
+  return words.length > 0 && words.every((w) => GENERIC_WORDS.has(w));
+}
 const SEPARATOR = /\s+[-–—|]\s+/;
 const CONTRACT = /^(?:cdi|cdd|interim|freelance|stage|alternance|apprentissage|temps (?:plein|partiel)|full ?time|part ?time)(?:\s+(?:de\s+)?\d+\s*(?:mois|ans?))?$/;
 const REMOTE = /^(?:full remote|remote|teletravail|hybride|ile[- ]de[- ]france|idf|france)$/;
@@ -57,7 +73,9 @@ export function roleTitle(raw: string, location?: string | null): RoleTitle {
   // d'abord le morceau ENTIER (« Lyon (69) » est un lieu), puis ses parenthèses (« Data Analyst (Paris 75) »)
   const strip = (seg: string) => seg.replace(/\(([^()]*)\)/g, (m, inner: string) => (noise(inner) ? " " : m));
   const kept = s.split(SEPARATOR).map((x) => x.trim()).filter((x, i) => x && (i === 0 || !noise(x))).map(strip);
-  return { key: alnum(kept.join(" ")), place, contract };
+  const joined = kept.join(" ");
+  // Un intitulé qui ne dit rien du poste n'a pas de clé : deux lignes ne s'y rapprochent jamais (comme un intitulé vide)
+  return { key: isGenericTitle(joined) ? "" : alnum(joined), place, contract };
 }
 
 const within = (a: string, b: string) => !a || !b || a.includes(b) || b.includes(a);

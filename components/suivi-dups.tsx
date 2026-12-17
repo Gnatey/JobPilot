@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Copy, ExternalLink } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useFeedback } from "@/components/ui/feedback";
@@ -15,7 +16,7 @@ import { fmtDate, plural } from "@/lib/format";
  * autres sont cochées d'office SEULEMENT si elles ne portent aucun travail (note, contact, salaire, entretien, e-mail, document). Suppression avec
  * confirmation, jamais automatique. Les documents ne sont pas supprimés : ils restent, détachés de la ligne.
  */
-export function SuiviDups({ apps, onOpen, onChanged }: { apps: Application[]; onOpen: (a: Application) => void; onChanged: () => void | Promise<void> }) {
+export function SuiviDups({ apps, onChanged }: { apps: Application[]; onChanged: () => void | Promise<void> }) {
   const sb = useMemo(() => supabaseBrowser(), []);
   const { toast, confirm } = useFeedback();
   const [open, setOpen] = useState(false);
@@ -122,12 +123,12 @@ export function SuiviDups({ apps, onOpen, onChanged }: { apps: Application[]; on
                           onChange={(e) => setOver((o) => ({ ...o, [l.id]: e.target.checked }))} aria-label={`Supprimer ce doublon : ${label}`}
                         />
                       )}
-                      <button type="button" className="min-w-0 flex-1 basis-56 break-words text-left text-ink hover:underline" onClick={() => a && onOpen(a)}>
+                      <Link href={`/suivi/${l.id}`} prefetch={false} className="min-w-0 flex-1 basis-56 break-words text-left text-ink hover:underline">
                         {statusLabel(l.status)}
                         <span className="text-muted">
                           {l.score != null ? ` · ${l.score} %` : ""}{l.applied_at ? ` · postulée le ${fmtDate(l.applied_at)}` : ` · ajoutée le ${fmtDate(l.created_at)}`}{l.location ? ` · ${l.location}` : ""}
                         </span>
-                      </button>
+                      </Link>
                       {keep && <span className="shrink-0 rounded-full bg-paper px-2 py-0.5 text-xs font-semibold text-ink">À garder</span>}
                       {t.length > 0 && <span className="shrink-0 text-xs text-muted">porte {t.join(", ")}</span>}
                       {link && (

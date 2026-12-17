@@ -6,6 +6,7 @@
  */
 import { httpUrlOrNull, normalizeJobUrl, detectSource } from "./fetch-offer";
 import { tidyText } from "./reco-text";
+import { isGenericTitle } from "./offer-dups";
 
 /** Longueur minimale d'un texte collé pour qu'il serve plus tard (même seuil que l'analyse). */
 export const MIN_TEXT = 150;
@@ -32,10 +33,10 @@ export type KeepPlan = {
 const clip = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
 
 /**
- * Un intitulé lisible tiré de la fin d'une adresse (« …/jobs/junior-data-engineer_paris » donne « Junior data engineer paris »), sinon "".
- * Seulement quand l'adresse porte vraiment des mots : un numéro (« …/emplois/12345.html ») ne dit rien. Un repère de lecture, jamais un fait.
+ * Les mots de la fin d'une adresse (« …/jobs/junior-data-engineer_paris » donne « Junior data engineer paris »), sinon "". Seulement quand l'adresse porte vraiment
+ * des mots : un numéro (« …/emplois/12345.html ») ne dit rien. Sert à reconnaître un titre DEVINÉ (`looksGuessed`) ; pour en proposer un, voir `titleFromUrl`.
  */
-export function titleFromUrl(raw: string | null | undefined): string {
+function slugTitle(raw: string | null | undefined): string {
   if (!raw) return "";
   let last = "";
   try {
@@ -48,6 +49,22 @@ export function titleFromUrl(raw: string | null | undefined): string {
   // Des mots (pas un identifiant) : au moins deux mots, au moins 8 lettres, et peu de chiffres
   if (slug.split(" ").length < 2 || letters.length < 8 || /\d{3,}/.test(slug)) return "";
   return slug.charAt(0).toUpperCase() + slug.slice(1);
+}
+
+/**
+ * Un intitulé lisible tiré de la fin d'une adresse, sinon "". Un repère de lecture, jamais un fait. **Pas quand ces mots sont ceux d'une page et non d'un poste**
+ * (17 décembre 2026 : un site de carrières sert toutes ses offres sur la même page « …/carrieres-offre?ref=… », donc six offres distinctes s'appelaient toutes
+ * « Carrieres offre ») : la ligne garde alors « Annonce à analyser », que l'analyse remplace par le vrai poste.
+ */
+export function titleFromUrl(raw: string | null | undefined): string {
+  const t = slugTitle(raw);
+  return t && !isGenericTitle(t) ? t : "";
+}
+
+/** Ce titre de ligne est-il celui qu'on avait DEVINÉ d'après l'adresse de la ligne (donc jamais écrit par la personne) ? */
+export function looksGuessed(title: string | null | undefined, url: string | null | undefined): boolean {
+  const guess = slugTitle(url);
+  return !!guess && !!title && guess.trim().toLowerCase() === title.trim().toLowerCase();
 }
 
 /** Prépare l'enregistrement : vérifie qu'il y a de quoi garder (un lien, ou un texte assez long) et nettoie les champs. */

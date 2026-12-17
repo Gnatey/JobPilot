@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Download, LayoutGrid, List, CalendarDays, X, FileText, Search, Archive, Sparkles, Pencil } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -111,7 +112,6 @@ export function SuiviBoard({ initial, calendarUrl = null }: { initial: Applicati
     } } });
   }
 
-  const openApp = (a: Application) => router.push(`/suivi/${a.id}`);
   const filtered = apps.filter((a) => (!q || `${a.company} ${a.title} ${a.notes ?? ""}`.toLowerCase().includes(q.toLowerCase())));
   const shownStatuses = STATUSES.filter((s) => scope === "all" || !DONE.includes(s.id));
   const doneCount = filtered.filter((a) => DONE.includes(a.status)).length;
@@ -168,14 +168,14 @@ export function SuiviBoard({ initial, calendarUrl = null }: { initial: Applicati
         </div>
       )}
 
-      <SuiviDups apps={apps} onOpen={openApp} onChanged={reload} />
+      <SuiviDups apps={apps} onChanged={reload} />
 
       {!apps.length ? (
         <Empty icon={<FileText />} action={<button className="btn btn-primary" onClick={() => setEditing({ ...blank })}><Plus size={16} /> Ajouter une candidature</button>}>
           Aucune candidature pour l'instant. Quand tu cliques sur « Je candidate », l'offre arrive ici.
         </Empty>
       ) : view === "calendar" ? (
-        <SuiviCalendar apps={filtered.filter((a) => shownStatuses.some((s) => s.id === a.status))} onOpen={openApp} />
+        <SuiviCalendar apps={filtered.filter((a) => shownStatuses.some((s) => s.id === a.status))} />
       ) : view === "list" ? (
         <div className="space-y-7">
           {shownStatuses.map((s) => {
@@ -190,7 +190,7 @@ export function SuiviBoard({ initial, calendarUrl = null }: { initial: Applicati
                   <span className={`h-2.5 w-2.5 rounded-full ${s.color}`} /> {s.label} <span className="font-normal">{rows.length}</span>
                 </h2>
                 <ul className="list">
-                  {shown.map((a) => <Row key={a.id} a={a} onOpen={() => openApp(a)} onStatus={(st) => setStatus(a, st)} />)}
+                  {shown.map((a) => <Row key={a.id} a={a} onStatus={(st) => setStatus(a, st)} />)}
                 </ul>
                 {rows.length > LIST_PREVIEW + 5 && (
                   <button type="button" className="link mt-2 text-sm text-muted" aria-expanded={full}
@@ -211,7 +211,7 @@ export function SuiviBoard({ initial, calendarUrl = null }: { initial: Applicati
             return (
               <div key={s.id} className="min-w-[15rem] flex-1 shrink-0 snap-start"
                 onDragOver={(e) => { e.preventDefault(); setOver(s.id); }} onDragLeave={() => setOver((o) => (o === s.id ? null : o))}
-                onDrop={() => { const a = apps.find((x) => x.id === dragId); if (a && a.status !== s.id) setStatus(a, s.id); setDragId(null); setOver(null); }}>
+                onDrop={(e) => { e.preventDefault(); const a = apps.find((x) => x.id === dragId); if (a && a.status !== s.id) setStatus(a, s.id); setDragId(null); setOver(null); }}>
                 <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold">
                   <span className={`h-2.5 w-2.5 rounded-full ${s.color}`} /> {s.label} <span className="font-normal text-muted">{rows.length}</span>
                 </h2>
@@ -220,7 +220,7 @@ export function SuiviBoard({ initial, calendarUrl = null }: { initial: Applicati
                     const late = followupDue(a);
                     const on = followupOn(a);
                     return (
-                      <button key={a.id} draggable onDragStart={() => setDragId(a.id)} onDragEnd={() => { setDragId(null); setOver(null); }} onClick={() => openApp(a)}
+                      <Link key={a.id} href={`/suivi/${a.id}`} prefetch={false} draggable onDragStart={() => setDragId(a.id)} onDragEnd={() => { setDragId(null); setOver(null); }}
                         className={`block w-full rounded-xl border bg-surface p-3 text-left shadow-sm transition-shadow hover:shadow-lift ${late ? "border-bad/50" : "border-line"}`}>
                         <div className="flex items-start justify-between gap-2">
                           <p className="text-sm font-semibold leading-snug">{a.title}</p>
@@ -229,7 +229,7 @@ export function SuiviBoard({ initial, calendarUrl = null }: { initial: Applicati
                         <p className="mt-1 flex items-center gap-1.5 text-sm text-muted"><Origin a={a} /> <span className="min-w-0 truncate">{a.company}</span></p>
                         {a.interview_at && ["entretien", "test"].includes(a.status) && <p className="mt-1 text-xs font-semibold text-marigold-deep">{a.interview_kind === "contact" ? "Contact, " : ""}{new Date(a.interview_at).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p>}
                         {on && <p className={`mt-1 text-xs ${late ? "font-semibold text-bad" : "text-muted"}`}>Relance {until(on)}</p>}
-                      </button>
+                      </Link>
                     );
                   })}
                 </div>
@@ -244,11 +244,11 @@ export function SuiviBoard({ initial, calendarUrl = null }: { initial: Applicati
   );
 }
 
-function Row({ a, onOpen, onStatus }: { a: Application; onOpen: () => void; onStatus: (s: StatusId) => void }) {
+function Row({ a, onStatus }: { a: Application; onStatus: (s: StatusId) => void }) {
   const late = followupDue(a);
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-      <button onClick={onOpen} className="min-w-0 flex-1 basis-48 text-left">
+      <Link href={`/suivi/${a.id}`} prefetch={false} className="min-w-0 flex-1 basis-48 text-left">
         <p className="truncate font-semibold">{a.title}</p>
         <p className="flex items-center gap-1.5 truncate text-sm text-muted">
           <Origin a={a} />
@@ -257,7 +257,7 @@ function Row({ a, onOpen, onStatus }: { a: Application; onOpen: () => void; onSt
           {a.interview_at && ["entretien", "test"].includes(a.status) ? <span className="font-semibold text-marigold-deep">, {a.interview_kind === "contact" ? "contact " : ""}{new Date(a.interview_at).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span> : null}
           {late ? <span className="font-semibold text-bad">, à relancer</span> : null}</span>
         </p>
-      </button>
+      </Link>
       <ScorePill value={a.offer_id ? a.score : null} />
       {a.status === "a_postuler" && <MarkSentButton id={a.id} />}
       {late && <FollowupButton id={a.id} contact={a.contact} compact />}

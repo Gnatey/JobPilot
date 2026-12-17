@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Application } from "@/lib/types";
 import { today } from "@/lib/format";
@@ -19,7 +20,7 @@ const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.ge
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Calendrier du mois : entretiens, relances à faire et candidatures envoyées, un clic ouvre la fiche. */
-export function SuiviCalendar({ apps, onOpen }: { apps: Application[]; onOpen: (a: Application) => void }) {
+export function SuiviCalendar({ apps }: { apps: Application[] }) {
   const now = new Date();
   const [cursor, setCursor] = useState(() => new Date(now.getFullYear(), now.getMonth(), 1));
   const [picked, setPicked] = useState<string>(today());
@@ -113,14 +114,14 @@ export function SuiviCalendar({ apps, onOpen }: { apps: Application[]; onOpen: (
           <ul className="list mt-2">
             {pickedEvents.map((e, i) => (
               <li key={i}>
-                <button onClick={() => onOpen(e.app)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-paper">
+                <Link href={`/suivi/${e.app.id}`} prefetch={false} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-paper">
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${e.late ? "bg-bad" : KINDS[e.kind].dot}`} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{e.app.title}</span>
                     <span className="block truncate text-sm text-muted">{e.app.company}</span>
                   </span>
                   <span className={`shrink-0 text-sm ${e.late ? "font-semibold text-bad" : "text-muted"}`}>{e.time ? `${e.time} · ` : ""}{e.late ? "Relance en retard" : KINDS[e.kind].label}</span>
-                </button>
+                </Link>
               </li>
             ))}
           </ul>
