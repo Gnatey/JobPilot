@@ -1,5 +1,5 @@
 // « Vérifier les annonces » dans Recommandées : sans IA, adresses lues dans la base, on ne conclut « disparue » que sur une preuve.
-import { checkCandidates, goneIds, rejectedMessage } from "../lib/reco-check";
+import { cannotBeChecked, checkCandidates, goneIds, rejectedMessage } from "../lib/reco-check";
 import { runChecks, type FetchLike } from "../lib/check-run";
 import { CHECK_BATCH, type CheckResult } from "../lib/offer-check";
 import { GONE_REASON } from "../lib/analyze-skips";
@@ -76,4 +76,11 @@ ok("route : rien n'est écarté ni supprimé (seule la date de publication lue p
 const comp = src("components/check-recos.tsx");
 ok("écran : écarter passe par la raison « expiree » (jamais une suppression), avec « Annuler »", /bulkDecision\(ids, "reject", GONE_REASON\)/.test(comp) && /label: "Annuler"/.test(comp) && !/method: "DELETE"/.test(comp));
 ok("écran : le lien « Annonce » n'ouvre que du http(s) (linkOf) avec noopener", /linkOf\(g\.url\)/.test(comp) && /rel="noopener noreferrer"/.test(comp));
+
+// --- Paquet 53 : une annonce Indeed ne peut pas être vérifiée d'ici ; la ligne le dit au lieu de la laisser passer en silence
+ok("une adresse Indeed est signalée « non vérifiable »", cannotBeChecked("https://fr.indeed.com/viewjob?jk=abc123") === true);
+ok("une adresse d'entreprise ordinaire ne l'est pas", cannotBeChecked("https://exemple.fr/o/1") === false);
+ok("sans adresse (ou adresse qui n'est pas http), rien n'est signalé", cannotBeChecked(null) === false && cannotBeChecked("javascript:indeed()") === false);
+ok("Recommandées affiche le repère sur les offres à trier seulement", /tab === "todo" && cannotBeChecked\(r\.url\)/.test(src("components/reco-list.tsx")));
+
 done();

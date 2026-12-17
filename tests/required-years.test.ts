@@ -46,6 +46,32 @@ ok("« profil senior » dans le texte = 5", y("Nous cherchons un profil senior p
 ok("« niveau confirmé » dans le texte = 3", y("Vous avez un niveau confirmé en SQL") === 3);
 ok("« expertise » (le nom) n'est pas « expert »", requiredYears("", "Expertise data") === null);
 
+// --- Paquet 53 (17 décembre 2026) : formulations qui passaient à travers (années inconnues = l'offre était gardée)
+ok("« 5 années d'expérience minimum » = 5", y("5 années d'expérience minimum") === 5);
+ok("« justifiez de 5 années d'expérience » = 5", y("Vous justifiez de 5 années d'expérience en data") === 5);
+ok("« Expérience : 5 ans » = 5", y("Expérience : 5 ans") === 5);
+ok("« Expérience souhaitée : 3 à 5 ans » = 3", y("Expérience souhaitée : 3 à 5 ans") === 3);
+ok("« 3-5 ans » seul = 3", y("Profil 3-5 ans") === 3);
+ok("« au moins 4 ans dans la data » = 4", y("Vous avez au moins 4 ans dans la data") === 4);
+ok("« plus de 5 ans en tant que » = 5", y("Plus de 5 ans en tant que Data Analyst") === 5);
+ok("« expérience significative de 5 ans » = 5", y("Vous justifiez d'une expérience significative de 5 ans") === 5);
+ok("« expérience réussie d'au moins 5 ans » = 5", y("Une première expérience réussie d'au moins 5 ans") === 5);
+ok("« at least 4 years of experience » = 4", y("At least 4 years of experience in BI") === 4);
+ok("« 4 yrs experience » = 4", y("4 yrs experience required") === 4);
+ok("« 5 years' experience » = 5", y("5 years' experience in analytics") === 5);
+
+// --- ...sans lire de nouveau l'entreprise, un contrat ou une garantie comme une exigence
+ok("« Depuis plus de 10 ans dans la data, notre cabinet » : l'entreprise", y("Depuis plus de 10 ans dans la data, notre cabinet accompagne ses clients") === null);
+ok("« Avec plus de 10 ans dans la data, nous accompagnons » : l'entreprise", y("Avec plus de 10 ans dans la data, nous accompagnons nos clients") === null);
+ok("« Plus de 10 ans d'existence » n'est pas une exigence", y("Plus de 10 ans d'existence sur le marché") === null);
+ok("« Notre expérience de 12 ans » : l'entreprise", y("Notre expérience de 12 ans dans le conseil data") === null);
+ok("« Contrat d'une durée de 2 à 3 ans » : un contrat", y("Contrat d'une durée de 2 à 3 ans") === null);
+ok("« CDD de 1 à 2 ans » : un contrat", y("CDD de 1 à 2 ans") === null);
+ok("« Plus de 1 000 clients » n'est pas des années", y("Plus de 1 000 clients nous font confiance") === null);
+ok("« Mission de 6 à 12 mois » n'est pas des années", y("Mission de 6 à 12 mois renouvelable") === null);
+ok("« Type de contrat : CDI, 4 ans d'expérience » reste une exigence", y("Type de contrat : CDI, 4 ans d'expérience") === 4);
+ok("« Type de contrat : CDI, 3-5 ans » reste une exigence", y("Type de contrat : CDI, 3-5 ans") === 3);
+
 // --- Les deux filtres qui s'en servent
 const profile = { ...EMPTY_PROFILE, preferences: { ...EMPTY_PROFILE.preferences, max_years: 3 } };
 const pre = (text: string) => quickScore(profile, "Data Analyst", text);
@@ -63,8 +89,11 @@ const list = [
   offer("Data Analyst B", "Poste rattaché au Directeur des SI. Fort de 25 ans d'expérience, notre cabinet recrute."),
   offer("Data Analyst C", "5 ans d'expérience minimum en BI."),
   offer("Senior Data Analyst D", "Rejoignez-nous."),
+  offer("Data Analyst E", "Vous justifiez de 5 années d'expérience en data."),
+  offer("Data Analyst F", "Expérience : 4 ans minimum."),
+  offer("Data Analyst G", "CDD de 1 à 2 ans, ouvert aux jeunes profils."),
 ];
 const r = filterOffersWithReport(list, crit);
-ok("recherche : A et B restent, C (5 ans) et D (Senior) partent", r.kept.map((o) => o.title).join("|") === "Data Analyst A|Data Analyst B" && r.dropped.years === 2, JSON.stringify([r.kept.map((o) => o.title), r.dropped]));
+ok("recherche : A, B et G restent, C (5 ans), D (Senior), E (« 5 années ») et F (« Expérience : 4 ans ») partent", r.kept.map((o) => o.title).join("|") === "Data Analyst A|Data Analyst B|Data Analyst G" && r.dropped.years === 4, JSON.stringify([r.kept.map((o) => o.title), r.dropped]));
 
 done();

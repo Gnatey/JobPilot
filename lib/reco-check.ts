@@ -21,3 +21,10 @@ export const goneIds = (results: Pick<CheckResult, "id" | "verdict">[]): string[
 
 /** Phrase après « Écarter les N cochées ». */
 export const rejectedMessage = (n: number): string => `${n} annonce${n > 1 ? "s" : ""} disparue${n > 1 ? "s" : ""} écartée${n > 1 ? "s" : ""} (offre plus disponible).`;
+
+/**
+ * Annonce qu'aucune vérification ne peut ouvrir d'ici : Indeed refuse la lecture automatique (`NOT_READABLE_SITES`, `lib/analyze-queue.ts`, 19 lignes sur 19 illisibles
+ * le 7 novembre, même avec le lecteur de secours). La préparation de la journée la GARDE telle quelle (on n'écarte jamais sur un doute) : elle peut donc être disparue
+ * ou demander plus d'années sans que personne le sache. Le repère est tiré de l'adresse seule (sans base, sans réseau) ; `detectSource` n'est pas lisible par l'écran.
+ */
+export const cannotBeChecked = (url: string | null | undefined): boolean => linkOf(url) !== null && /indeed/i.test(url ?? "");

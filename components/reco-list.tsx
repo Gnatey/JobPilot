@@ -18,7 +18,7 @@ import { WHEN_HELP, recoWhen, whenLabel } from "@/lib/posted";
 import { fitLabel } from "@/lib/fit";
 import { OLD_LABEL, OLD_REASON } from "@/lib/reco-age";
 import { SORT_OPTIONS, sortRecos, type RecoSort } from "@/lib/reco-sort";
-import { checkCandidates } from "@/lib/reco-check";
+import { cannotBeChecked, checkCandidates } from "@/lib/reco-check";
 import { CheckRecos } from "./check-recos";
 import { GONE_REASON as GONE } from "@/lib/analyze-skips";
 
@@ -304,6 +304,9 @@ export function RecoList({ recos, rest = NO_REST, rules, decided, reasons }: { r
                     </div>
                   )}
                   {r.penalties.length > 0 && tab === "todo" && <p className="mt-1.5 text-xs text-bad">{r.penalties.join(" ; ")}</p>}
+                  {tab === "todo" && cannotBeChecked(r.url) && (
+                    <p className="mt-1.5"><span className="tag tag-warn" title="Indeed refuse la lecture automatique : JobPilot ne peut pas voir si l'annonce est encore en ligne ni les années demandées. Ouvre l'annonce pour le vérifier.">Non vérifiable (Indeed) : ouvre l'annonce</span></p>
+                  )}
                   {r.status === "rejected" && <p className="mt-1.5 text-sm">Raison : {rejectLabel(r.reject_reason)}</p>}
                   {r.status === "filtered" && <p className="mt-1.5 text-sm text-muted">Masquée : {fitLabel(r.reject_reason) ?? (r.reject_reason === OLD_REASON ? OLD_LABEL : "ne correspond pas à ton profil")}</p>}
                 </div>

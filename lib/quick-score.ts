@@ -17,13 +17,40 @@ export const words = (s: string) =>
  */
 const ABOUT_COMPANY = /(?:fort(?:e|s|es)?\s+d(?:e|['’]une?)|depuis|gr[âa]ce\s+[àa])\s+(?:plus\s+de\s+|pr[èe]s\s+de\s+)?$/;
 const MAX_ASKED = 15;
+/**
+ * Paquet 53 (17 décembre 2026 ; Juliana : « les offres que je récupère depuis Recherche sont la plupart supérieures à 3 ans »). `requiredYears` ne lisait ni « 5 années
+ * d'expérience » (seul « ans » existait), ni « Expérience : 5 ans », ni « at least 4 years of experience », ni « 4 yrs » : une offre dont les années n'étaient pas lues passait le
+ * filtre (années inconnues = on garde), et Adzuna / Jooble ne donnent qu'un extrait, donc la lecture est la seule barrière. L'unité est maintenant « an(s), année(s), year(s), yr(s) ».
+ */
+const UNIT = String.raw`(?:ans?|ann[ée]es?|years?|yrs?)`;
+const rx = (src: string) => new RegExp(src, "g");
 const NUMERIC: RegExp[] = [
-  /(\d{1,2})\s*(?:\+\s*(?:ans?|ann[ée]es?|years?|d['’ ]exp)|ans?\s+et\s+plus|ans?\s+(?:minimum|mini|min)\b)/g,
-  /minimum\s*(?:de\s*)?(\d{1,2})\s*ans?/g,
-  /(\d{1,2})\s*(?:à|-)\s*\d{1,2}\s*ans?\s*(?:d['’ ]exp|minimum|en|sur|dans)/g,
-  /(\d{1,2})\s*ans?\s*(?:d['’ ]exp[ée]rience|d['’ ]exp|of experience|years)/g,
-  /exp[ée]rience\s*(?:de|d['’ ]au moins|minimum)\s*(\d{1,2})\s*ans?/g,
+  rx(String.raw`(\d{1,2})\s*(?:\+\s*(?:${UNIT}|d['’ ]exp)|${UNIT}\s+et\s+plus|${UNIT}\s+(?:minimum|mini|min)\b)`),
+  rx(String.raw`minimum\s*(?:de\s*)?(\d{1,2})\s*${UNIT}`),
+  rx(String.raw`(\d{1,2})\s*(?:à|-|–)\s*\d{1,2}\s*${UNIT}\s*(?:d['’ ]exp|minimum|en|sur|dans|of)`),
+  rx(String.raw`(\d{1,2})\s*${UNIT}\s*(?:d['’ ]exp[ée]rience|d['’ ]exp|(?:of|in)\s+(?:\w+\s+){0,2}?exp(?:erience)?|['’]\s*exp(?:erience)?|exp[ée]rience|exp\b|en\s+tant\s+que|sur\s+un\s+poste)`),
+  rx(String.raw`exp[ée]rience\s*(?:de|d['’ ]au moins|minimum)\s*(\d{1,2})\s*${UNIT}`),
   /(\d{1,2})\s*an\(s\)/g,
+  // « Expérience : 5 ans », « Expérience souhaitée : 3 à 5 ans », « Expérience requise : minimum 4 ans »
+  rx(String.raw`exp[ée]rience(?:\s+(?:requise|souhait[ée]e?|demand[ée]e?|attendue|exig[ée]e|minimum|minimale|professionnelle))?\s*[:：]\s*(?:(?:de|d['’]au\s+moins|au\s+moins|minimum|plus\s+de)\s+)?(\d{1,2})\s*(?:(?:à|-|–)\s*\d{1,2}\s*)?${UNIT}`),
+];
+/** Un nombre d'années qui n'est pas une exigence : durée d'un contrat ou d'une mission, garantie, ancienneté ou âge de l'entreprise. */
+const NOT_YEARS_BEFORE = /(?:dur[ée]e|garantie|p[ée]riode|pendant|engagement|(?:cdd|contrat|mission|alternance|stage)\s+(?:de|d['’]une?))[^.;:,\n]{0,12}$/;
+const NOT_YEARS_AFTER = /^\s*(?:d['’]\s*(?:existence|histoire|activit[ée]|expertise|anciennet[ée]|garantie)|sur\s+le\s+march[ée]|de\s+(?:pr[ée]sence|garantie|contrat))/;
+/** « Notre expérience de 12 ans », « notre expertise… » : c'est l'entreprise qui parle. */
+const OUR_EXPERIENCE = /(?:notre|nos|leur|leurs)\s+(?:exp[ée]rience|expertise|savoir-faire|histoire)[^.;\n]{0,25}$/;
+/** Ce qui suit le nombre dit que l'expérience est demandée à la personne : « d'expérience », « en tant que », « dans la data »… */
+const EXPERIENCE_CUE = /^\s*(?:d['’]\s*exp|en\s+tant\s+que|sur\s+(?:un|ce)\s+poste|(?:dans|sur)\s+(?:la|le|les|un|une|ce)\s+(?:data|donn|bi\b|d[ée]cisionnel|domaine|m[ée]tier|secteur|analyse|gestion|pilotage|poste|fonction|r[ôo]le)|(?:de|en)\s+(?:data|bi\b|gestion|pilotage|analyse))/;
+/** « Avec plus de 10 ans dans la data, nous accompagnons… » : la phrase continue sur l'entreprise. */
+const COMPANY_AFTER = /^[^.;\n]{0,40},\s*(?:nous|notre|nos|le\s+groupe|la\s+soci[ée]t[ée])\b/;
+/**
+ * Formulations plus lâches : un nombre « seul » (« 3-5 ans », « au moins 4 ans dans la data », « une expérience significative de 5 ans »). Une durée de contrat ou
+ * l'âge d'une entreprise s'écrit pareil : chacune demande en plus un indice dans la phrase (`ok`).
+ */
+const WEAK: { re: RegExp; ok: (before: string, after: string) => boolean }[] = [
+  { re: rx(String.raw`(\d{1,2})\s*(?:à|-|–)\s*\d{1,2}\s*${UNIT}\b`), ok: (b, a) => !NOT_YEARS_BEFORE.test(b) && !NOT_YEARS_AFTER.test(a) },
+  { re: rx(String.raw`(?:au\s+moins|d['’]au\s+moins|plus\s+de|minimum(?:\s+de)?)\s*(\d{1,2})\s*${UNIT}\b`), ok: (b, a) => EXPERIENCE_CUE.test(a) && !NOT_YEARS_AFTER.test(a) && !COMPANY_AFTER.test(a) && !NOT_YEARS_BEFORE.test(b) },
+  { re: rx(String.raw`exp[ée]rience(?:\s+[a-zà-ÿ]+){1,3}?\s+(?:de|d['’]au\s+moins|au\s+moins|minimum(?:\s+de)?|plus\s+de)\s+(\d{1,2})\s*${UNIT}\b`), ok: (_b, a) => !NOT_YEARS_AFTER.test(a) },
 ];
 const SENIOR_WORD = /(^|[^a-z])(s[ée]nior|lead|head of|directeur|directrice|expert)(?![a-zà-ÿ])/;
 const SENIOR_PHRASE = /(?:profil|poste|niveau)\s+(?:s[ée]nior|expert)(?![a-zà-ÿ])/;
@@ -39,7 +66,20 @@ export function requiredYears(text: string, title = ""): number | null {
     for (const m of t.matchAll(re)) {
       const n = Number(m[1]);
       if (n > MAX_ASKED) continue;
-      if (ABOUT_COMPANY.test(t.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0))) continue;
+      const at = m.index ?? 0;
+      if (ABOUT_COMPANY.test(t.slice(Math.max(0, at - 40), at))) continue;
+      if (OUR_EXPERIENCE.test(t.slice(Math.max(0, at - 40), at + m[0].length))) continue;
+      return n;
+    }
+  }
+  for (const w of WEAK) {
+    for (const m of t.matchAll(w.re)) {
+      const n = Number(m[1]);
+      if (n > MAX_ASKED) continue;
+      const at = m.index ?? 0;
+      const end = at + m[0].length;
+      if (ABOUT_COMPANY.test(t.slice(Math.max(0, at - 40), at)) || OUR_EXPERIENCE.test(t.slice(Math.max(0, at - 40), end))) continue;
+      if (!w.ok(t.slice(Math.max(0, at - 30), at), t.slice(end, end + 60))) continue;
       return n;
     }
   }
