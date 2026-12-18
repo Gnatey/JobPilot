@@ -10,6 +10,10 @@ import { PageTitle, Section } from "@/components/ui/page-title";
 import { SyncButton } from "@/components/sync-button";
 import { ThemePicker } from "@/components/theme";
 import { LanguageSwitch } from "@/components/language-switch";
+import { ClaudeConnector, type McpLogRow } from "@/components/claude-connector";
+import { allowedClientIds } from "@/lib/mcp/auth";
+import { must } from "@/lib/db-must";
+import { siteUrl } from "@/lib/site";
 import { AccountCard, Bookmarklet, DataControls, GmailControls, Prefs, RecapControls } from "@/components/settings-controls";
 import { fmtDate } from "@/lib/format";
 import { isOwner, usedToday, dailyBudget, describeUsage } from "@/lib/quota";
@@ -43,6 +47,19 @@ export default async function Parametres({ searchParams }: { searchParams: Promi
   const pickedUp = await pickUpNotes(supabase, user.id, profile, loaded);
   const suggestions = noteSuggestions(loaded.notes, profile.preferences.refused_phrases, 12, profile.preferences.refused_dismissed);
 
+  // Connecteur Claude (propriétaire seulement) : journal des appels (60 jours gardés), état du verrou de la base
+  let mcpLog: McpLogRow[] | null = null;
+  let guard: "ok" | "absent" | "inconnu" = "inconnu";
+  if (admin) {
+    try { must(await supabase.from("mcp_log").delete().lt("at", new Date(Date.now() - 60 * 864e5).toISOString()), "Le journal du connecteur"); } catch { /* au mieux : la table peut manquer (mise à jour 10) */ }
+    const [logRes, guardRes] = await Promise.all([
+      supabase.from("mcp_log").select("id, at, tool, ok, detail").order("at", { ascending: false }).limit(30),
+      supabase.rpc("oauth_guard_ready"),
+    ]);
+    mcpLog = logRes.error ? null : ((logRes.data ?? []) as McpLogRow[]);
+    guard = guardRes.error ? "absent" : guardRes.data === true ? "ok" : "absent";
+  }
+
   const gmailIssue = profile.preferences.gmail_issue ?? null;
   const recapOn = !!profile.preferences.daily_recap && !!profile.preferences.recap_send_ok;
 
@@ -55,6 +72,12 @@ export default async function Parametres({ searchParams }: { searchParams: Promi
         <Section title={t("Administration")} id="administration">
           <p className="max-w-[62ch] text-muted">{t("Installation, test des IA, sources d'offres, comptes et usage : tout ce qui est réservé à l'admin est dans une page à part.")}</p>
           <Link className="btn btn-sm mt-3" href="/admin"><ShieldCheck size={15} aria-hidden /> {t("Ouvrir l'administration")}</Link>
+        </Section>
+      )}
+
+      {admin && (
+        <Section title="Connecteur Claude" id="claude">
+          <ClaudeConnector url={`${siteUrl()}/api/mcp`} configured={allowedClientIds(process.env).length > 0} guard={guard} log={mcpLog} />
         </Section>
       )}
 

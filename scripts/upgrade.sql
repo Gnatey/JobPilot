@@ -147,3 +147,91 @@ create table if not exists profile_photos (
 alter table profile_photos enable row level security;
 drop policy if exists "own rows" on profile_photos;
 create policy "own rows" on profile_photos for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- ===== Connecteur Claude : jetons OAuth restreints, journal des appels, profil sans lien secret (mise à jour 10) =====
+-- Le connecteur « JobPilot dans Claude » passe par le serveur OAuth de Supabase. Le jeton qu'il reçoit est un jeton ordinaire (même clé, même identifiant de personne)
+-- avec une revendication de plus, `client_id` : il ouvre donc, tel quel, TOUTES les tables par l'API publique de Supabase, pas seulement la route /api/mcp de JobPilot.
+-- Ce bloc ferme cette porte : des politiques RESTRICTIVES (elles s'ajoutent aux politiques « own rows », elles ne les remplacent pas) ne laissent passer un jeton
+-- portant `client_id` que là où lib/mcp/access.ts le permet. Une session normale (sans `client_id`) n'est jamais touchée : l'appli fonctionne exactement comme avant.
+--   rien du tout : profil brut (il porte le lien secret de l'agenda), Gmail, e-mails, photo, usage d'IA, diagnostics, analyses, recherches enregistrées ;
+--   lecture seule : offres, historique des étapes, documents, recommandations, textes d'annonces gardés ;
+--   candidatures : lecture, création, modification, jamais d'effacement ; éléments du dossier : lecture et ajout ;
+--   journal du connecteur : le jeton y écrit, sans pouvoir le lire, le corriger ni l'effacer.
+-- Additif et rejouable. Tant que ce bloc n'est pas lancé, le connecteur refuse de servir (oauth_guard_ready() renvoie faux ou n'existe pas).
+
+-- Journal : une ligne par appel d'outil (nom, réussite, une phrase courte ; jamais un texte d'annonce ni d'e-mail). Visible dans Réglages.
+create table if not exists mcp_log (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users on delete cascade default auth.uid(),
+  at timestamptz not null default now(),
+  tool text not null check (length(tool) <= 60),
+  ok boolean not null default true,
+  detail text check (length(detail) <= 200)
+);
+create index if not exists mcp_log_user_idx on mcp_log (user_id, at desc);
+alter table mcp_log enable row level security;
+drop policy if exists "own rows" on mcp_log;
+create policy "own rows" on mcp_log for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- Les politiques restrictives. `auth.jwt() ->> 'client_id'` est vide pour toute session normale et renseigné pour un jeton du serveur OAuth.
+do $$
+declare t text;
+begin
+  foreach t in array array['profiles', 'gmail_accounts', 'emails', 'insights', 'searches', 'diagnostics', 'ai_usage', 'profile_photos'] loop
+    execute format('drop policy if exists oauth_block on public.%I', t);
+    execute format('create policy oauth_block on public.%I as restrictive for all to authenticated using ((auth.jwt() ->> ''client_id'') is null) with check ((auth.jwt() ->> ''client_id'') is null)', t);
+  end loop;
+  foreach t in array array['mcp_log'] loop
+    execute format('drop policy if exists oauth_no_select on public.%I', t);
+    execute format('create policy oauth_no_select on public.%I as restrictive for select to authenticated using ((auth.jwt() ->> ''client_id'') is null)', t);
+  end loop;
+  foreach t in array array['offers', 'status_history', 'documents', 'recommendations', 'application_texts'] loop
+    execute format('drop policy if exists oauth_no_insert on public.%I', t);
+    execute format('create policy oauth_no_insert on public.%I as restrictive for insert to authenticated with check ((auth.jwt() ->> ''client_id'') is null)', t);
+  end loop;
+  foreach t in array array['offers', 'status_history', 'documents', 'recommendations', 'application_texts', 'application_entries', 'mcp_log'] loop
+    execute format('drop policy if exists oauth_no_update on public.%I', t);
+    execute format('create policy oauth_no_update on public.%I as restrictive for update to authenticated using ((auth.jwt() ->> ''client_id'') is null) with check ((auth.jwt() ->> ''client_id'') is null)', t);
+  end loop;
+  foreach t in array array['offers', 'status_history', 'documents', 'recommendations', 'application_texts', 'application_entries', 'applications', 'mcp_log'] loop
+    execute format('drop policy if exists oauth_no_delete on public.%I', t);
+    execute format('create policy oauth_no_delete on public.%I as restrictive for delete to authenticated using ((auth.jwt() ->> ''client_id'') is null)', t);
+  end loop;
+end $$;
+
+-- Le profil pour le connecteur : le profil brut lui est fermé (il contient le lien secret de l'agenda), cette fonction le rend sans ce lien.
+create or replace function oauth_profile() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select data #- '{preferences,ics_token}' from profiles where user_id = auth.uid()
+$$;
+revoke all on function oauth_profile() from public;
+grant execute on function oauth_profile() to authenticated;
+
+-- Le verrou est-il en place ? /api/mcp refuse de servir tant que cette fonction ne répond pas vrai : toutes les politiques ci-dessus existent, la sécurité par ligne est active
+-- sur ces tables, et AUCUNE table de la base n'est restée sans classement (une table ajoutée plus tard sans ses politiques éteint le connecteur au lieu de rester ouverte).
+create or replace function oauth_guard_ready() returns boolean
+language sql stable security definer set search_path = public, pg_catalog as $$
+  select
+    not exists (
+      select 1 from (values
+        ('profiles', 'oauth_block'), ('gmail_accounts', 'oauth_block'), ('emails', 'oauth_block'), ('insights', 'oauth_block'),
+        ('searches', 'oauth_block'), ('diagnostics', 'oauth_block'), ('ai_usage', 'oauth_block'), ('profile_photos', 'oauth_block'),
+        ('mcp_log', 'oauth_no_select'),
+        ('offers', 'oauth_no_insert'), ('status_history', 'oauth_no_insert'), ('documents', 'oauth_no_insert'), ('recommendations', 'oauth_no_insert'), ('application_texts', 'oauth_no_insert'),
+        ('offers', 'oauth_no_update'), ('status_history', 'oauth_no_update'), ('documents', 'oauth_no_update'), ('recommendations', 'oauth_no_update'), ('application_texts', 'oauth_no_update'), ('application_entries', 'oauth_no_update'), ('mcp_log', 'oauth_no_update'),
+        ('offers', 'oauth_no_delete'), ('status_history', 'oauth_no_delete'), ('documents', 'oauth_no_delete'), ('recommendations', 'oauth_no_delete'), ('application_texts', 'oauth_no_delete'), ('application_entries', 'oauth_no_delete'), ('applications', 'oauth_no_delete'), ('mcp_log', 'oauth_no_delete')
+      ) as want(t, p)
+      where not exists (
+        select 1 from pg_policies q
+        where q.schemaname = 'public' and q.tablename = want.t and q.policyname = want.p and q.permissive = 'RESTRICTIVE'
+      ) or not coalesce((select c.relrowsecurity from pg_class c where c.oid = to_regclass('public.' || want.t)), false)
+    )
+    and not exists (
+      select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relkind = 'r' and c.relname <> 'rate_hits'
+        and not exists (select 1 from pg_policies q where q.schemaname = 'public' and q.tablename = c.relname and q.policyname like 'oauth\_%' and q.permissive = 'RESTRICTIVE')
+    )
+    and to_regprocedure('public.oauth_profile()') is not null
+$$;
+revoke all on function oauth_guard_ready() from public;
+grant execute on function oauth_guard_ready() to authenticated;

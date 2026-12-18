@@ -3,7 +3,7 @@
 export type Row = Record<string, unknown>;
 
 /** `missing` : tables qui n'existent pas encore (mise à jour de la base pas lancée) : toute requête dessus répond l'erreur de PostgREST (PGRST205). */
-export function fakeSupabase(seed: Record<string, Row[]> = {}, unique: Record<string, string[]> = {}, opts: { missing?: string[] } = {}) {
+export function fakeSupabase(seed: Record<string, Row[]> = {}, unique: Record<string, string[]> = {}, opts: { missing?: string[]; /** Réponses de `rpc(nom, args)` : { data, error }. Sans entrée, la fonction répond « vrai » comme avant. */ rpc?: Record<string, (args: unknown) => { data: unknown; error: unknown }> } = {}) {
   const tables: Record<string, Row[]> = Object.fromEntries(Object.entries(seed).map(([k, v]) => [k, v.map((r) => ({ ...r }))]));
   let n = 0;
   const log: string[] = [];
@@ -85,6 +85,6 @@ export function fakeSupabase(seed: Record<string, Row[]> = {}, unique: Record<st
       return { data: rows, error: null, count };
     }
   }
-  const sb = { from: (t: string) => new Q(t), rpc: async () => ({ data: true, error: null }) };
+  const sb = { from: (t: string) => new Q(t), rpc: async (fn: string, args?: unknown) => (opts.rpc?.[fn] ? opts.rpc[fn](args) : { data: true, error: null }) };
   return { sb: sb as never, tables, log };
 }

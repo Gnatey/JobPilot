@@ -20,6 +20,10 @@ export const LIMITS = {
   photo: { max: 20, windowSec: 3600 },
   /** Candidature spontanée : chaque appel avec un lien lit une page d'un site d'entreprise. */
   spontaneous: { max: 30, windowSec: 3600 },
+  /** Connecteur Claude (/api/mcp) : chaque message (ouverture, liste des outils, appel) compte ; une conversation en fait quelques dizaines, une boucle folle en ferait des milliers. */
+  mcp: { max: 600, windowSec: 3600 },
+  /** Décision sur la page de consentement du connecteur (autoriser / refuser) : quelques essais suffisent. */
+  oauthDecision: { max: 20, windowSec: 600 },
 } as const;
 
 export type Bucket = keyof typeof LIMITS;

@@ -20,6 +20,7 @@ await db.exec(`
   create schema auth;
   create table auth.users (id uuid primary key);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb) $$;
   grant usage on schema auth to authenticated, anon;
   grant usage on schema public to authenticated, anon;
   alter default privileges in schema public grant all on tables to authenticated, anon;
@@ -42,6 +43,7 @@ for (const f of ["upgrade.sql", "migration-2-diagnostics.sql", "upgrade.sql"]) {
   const old = new PGlite();
   await old.exec(`create role authenticated nologin; create role anon nologin; create schema auth; create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb) $$;
     grant usage on schema auth to authenticated, anon; grant usage on schema public to authenticated, anon;`);
   await old.exec(schema.slice(0, schema.indexOf(marker)));
   const before = await old.query<{ n: number }>("select count(*)::int n from pg_proc where proname = 'rate_limit'");
@@ -62,9 +64,13 @@ ok(`${tables.length} tables trouvées`, tables.length >= 12, tables.map((t) => t
 
 // ---------- Texte des politiques ----------
 ok("RLS activée sur toutes les tables", tables.every((t) => t.rls), tables.filter((t) => !t.rls).map((t) => t.t).join(", "));
-const policies = (await db.query<{ t: string; q: string | null; w: string | null }>(`select tablename t, qual q, with_check w from pg_policies where schemaname = 'public'`)).rows;
+const policies = (await db.query<{ t: string; n: string; q: string | null; w: string | null }>(`select tablename t, policyname n, qual q, with_check w from pg_policies where schemaname = 'public'`)).rows;
 ok("aucune politique ouverte à tout le monde (using true)", !policies.some((p) => /^\(?true\)?$/i.test((p.q ?? "").trim()) || /^\(?true\)?$/i.test((p.w ?? "").trim())));
-ok("chaque politique est liée à la personne connectée (auth.uid())", policies.every((p) => /auth\.uid\(\)/.test(`${p.q} ${p.w}`)));
+// Les politiques RESTRICTIVES du connecteur (mise à jour 10) ne parlent pas d'une personne : elles ne regardent que la revendication `client_id` du jeton (auth.jwt()). Elles
+// s'ajoutent aux politiques « own rows », jamais à leur place : tests/oauth-rls.test.ts les vérifie une à une.
+const restrictive = new Set((await db.query<{ n: string }>(`select policyname n from pg_policies where schemaname = 'public' and permissive = 'RESTRICTIVE'`)).rows.map((r) => r.n));
+ok("chaque politique permissive est liée à la personne connectée (auth.uid())", policies.every((p) => restrictive.has(p.n) ? true : /auth\.uid\(\)/.test(`${p.q} ${p.w}`)));
+ok("toute politique restrictive ne regarde que le client du jeton (auth.jwt() ->> 'client_id')", policies.filter((p) => /^oauth_/.test(p.n)).every((p) => restrictive.has(p.n) && /auth\.jwt\(\)/.test(`${p.q} ${p.w}`)));
 const without = tables.filter((t) => !policies.some((p) => p.t === t.t)).map((t) => t.t);
 ok("seules les tables prévues n'ont aucune politique", JSON.stringify(without) === JSON.stringify(NO_POLICY), without.join(", "));
 

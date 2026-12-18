@@ -7,9 +7,9 @@
 
 type Env = Record<string, string | undefined>;
 
-export type KeyGroup = "Indispensables" | "IA" | "Tâche du matin et Gmail" | "Sources d'offres" | "Pages légales" | "Lecture des annonces";
+export type KeyGroup = "Indispensables" | "IA" | "Tâche du matin et Gmail" | "Sources d'offres" | "Pages légales" | "Lecture des annonces" | "Connecteur Claude";
 
-export const KEY_GROUPS: readonly KeyGroup[] = ["Indispensables", "IA", "Tâche du matin et Gmail", "Sources d'offres", "Pages légales", "Lecture des annonces"];
+export const KEY_GROUPS: readonly KeyGroup[] = ["Indispensables", "IA", "Tâche du matin et Gmail", "Sources d'offres", "Pages légales", "Lecture des annonces", "Connecteur Claude"];
 
 type KeyDef = {
   name: string;
@@ -51,6 +51,8 @@ export const KEYS: readonly KeyDef[] = [
 
   { name: "JINA_READER", group: "Lecture des annonces", role: "« off » éteint le lecteur de secours (Jina) pour LinkedIn, Indeed, Glassdoor" },
   { name: "JINA_API_KEY", group: "Lecture des annonces", role: "Facultative : relève les limites du lecteur de secours" },
+
+  { name: "MCP_CLIENT_IDS", group: "Connecteur Claude", role: "Identifiant(s) du client OAuth enregistré dans Supabase pour Claude (séparés par des virgules). Absent = connecteur éteint : /api/mcp refuse tout" },
 ];
 
 /** Réglages dont la valeur peut s'afficher : ni clé, ni secret, ni adresse de personne. */
