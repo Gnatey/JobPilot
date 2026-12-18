@@ -20,6 +20,8 @@ import { markRecoGone } from "./offer-ops";
 import { planStore, type StoreStats } from "./search-store";
 import { applyEmail } from "./email-apply";
 import { prioritize } from "./mail-priority";
+import { fetchMailText } from "./mail-body";
+import { CHECKED_CATEGORIES, headOf, verifyCategory } from "./mail-text";
 import { must } from "./db-must";
 
 /* ---------- 1. Gmail : statuts des candidatures ----------
@@ -31,6 +33,8 @@ import { must } from "./db-must";
 const LIST_MAX = 600, READ_MAX = 120, CLASSIFY_BATCH = 12;
 /** En-têtes (expéditeur, objet, extrait : pas de contenu) lus par passage pour choisir QUOI envoyer à l'IA, par paquets de 50 requêtes en parallèle (paquet 49). */
 const META_MAX = 300, META_CHUNK = 50;
+/** E-mails dont on relit le début du VRAI message par passage (une requête Gmail chacun, sans IA) ; partie lue pour le contrôle, partie gardée pour l'affichage. */
+const BODY_MAX = 40, BODY_CHECK_CHARS = 3000, BODY_KEEP_CHARS = 600;
 
 async function fetchMetas(token: string, ids: { id: string }[]) {
   const out: NonNullable<Awaited<ReturnType<typeof fetchMeta>>>[] = [];
@@ -119,6 +123,26 @@ export async function syncGmail(supabase: SupabaseClient, userId: string) {
       { onConflict: "user_id,gmail_id" }
     );
     if (error) partial = true;
+  }
+
+  // Relecture sur le TEXTE, sans IA (18 décembre 2026 : deux refus passés en « Entretien »). L'IA ne voit que l'extrait de Gmail (environ 200 signes),
+  // coupé en pleine phrase (« … décidé d'avancer dans le »), et la phrase qui dit le refus (« … avec d'autres candidats ») était au-delà. Pour les
+  // catégories qui font bouger une carte (entretien, test, offre) ou qui ratent un refus (accusé de réception), le début du vrai message est lu et une
+  // formulation de refus l'emporte (lib/mail-text.ts). Gmail qui ne répond pas : le contrôle se fait sur l'objet et l'extrait. Le début lu remplace l'extrait
+  // rangé (600 signes au plus : le dossier d'une offre montrait des phrases coupées).
+  let bodyReads = 0;
+  for (const c of ordered) {
+    const m = byId.get(c.id);
+    if (!m || !CHECKED_CATEGORIES.includes(c.category)) continue;
+    let text = `${m.subject}\n${m.snippet}`;
+    if (bodyReads < BODY_MAX && timeLeft() > 15_000) {
+      bodyReads++;
+      try {
+        const body = await fetchMailText(token, m.id);
+        if (body.trim()) { text = `${m.subject}\n${body.slice(0, BODY_CHECK_CHARS)}`; m.snippet = headOf(body, BODY_KEEP_CHARS); }
+      } catch { /* Gmail ne répond pas : l'objet et l'extrait suffisent à ce contrôle */ }
+    }
+    c.category = verifyCategory(c.category, text).category;
   }
 
   let stored = 0, updated = 0;

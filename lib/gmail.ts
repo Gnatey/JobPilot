@@ -1,5 +1,6 @@
 import { HttpError } from "./supabase/server";
 import { classifyTokenFailure, TOKEN_MESSAGE, TOKEN_STATUS } from "./gmail-errors";
+import { decodeEntities } from "./mail-text";
 
 const SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 const SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
@@ -89,7 +90,7 @@ export async function fetchMeta(token: string, id: string): Promise<GmailMeta | 
   if (!r.ok) return null;
   const j = (await r.json()) as { id: string; threadId: string; snippet: string; internalDate: string; labelIds?: string[]; payload: { headers: { name: string; value: string }[] } };
   const h = (n: string) => j.payload.headers.find((x) => x.name.toLowerCase() === n.toLowerCase())?.value ?? "";
-  return { id: j.id, threadId: j.threadId, from: h("From"), subject: h("Subject"), snippet: j.snippet, date: new Date(Number(j.internalDate)).toISOString(), labels: j.labelIds ?? [] };
+  return { id: j.id, threadId: j.threadId, from: h("From"), subject: h("Subject"), snippet: decodeEntities(j.snippet ?? ""), date: new Date(Number(j.internalDate)).toISOString(), labels: j.labelIds ?? [] };
 }
 
 const b64 = (t: string) => Buffer.from(t, "utf8").toString("base64");

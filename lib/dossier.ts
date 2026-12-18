@@ -13,6 +13,7 @@
 import { addDays, dateOf, dayDiff, fmtDate, today as todayOf } from "./format";
 import { CHANNELS, statusLabel, type Application, type StatusId } from "./types";
 import { FOLLOWUP_AFTER_DAYS, followupDue, followupOn, isFollowupStatus } from "./followup";
+import { decodeEntities } from "./mail-text";
 
 export type EntryKind = "note" | "email" | "text" | "interview";
 export type InterviewKind = "contact" | "entretien";
@@ -231,7 +232,7 @@ export function buildJournal({ app, entries, history, docs, emails, now = new Da
     }
   }
   for (const m of emails) {
-    out.push({ key: `m-${m.id ?? m.received_at}`, type: "gmail", at: m.received_at, entry: null, href: null, upcoming: false, title: `E-mail reçu : « ${m.subject?.trim() || "sans objet"} »`, body: m.snippet, sub: sender(m.from_addr), badge: "Gmail" });
+    out.push({ key: `m-${m.id ?? m.received_at}`, type: "gmail", at: m.received_at, entry: null, href: null, upcoming: false, title: `E-mail reçu : « ${m.subject?.trim() || "sans objet"} »`, body: m.snippet ? decodeEntities(m.snippet) : m.snippet, sub: sender(m.from_addr), badge: "Gmail" });
   }
   for (const d of docs) {
     out.push({ key: `d-${d.id}`, type: "doc", at: d.created_at, entry: null, href: `/documents/${d.id}`, upcoming: false, title: `${DOC_TITLE[d.kind] ?? "Document"}${d.reused_from ? " (réutilisé)" : ""}`, body: null, sub: null, badge: null });

@@ -1,6 +1,6 @@
-import * as cheerio from "cheerio";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { gmailAccessToken } from "./gmail-token";
+import { bodyText, fetchBody } from "./mail-body";
 import { extractAlertOffers } from "./ai";
 import { quickScore } from "./quick-score";
 import { fitCheck, fitStored } from "./fit";
@@ -28,38 +28,7 @@ export const MAX_MAILS = 12;
 /** Temps minimal pour lire un e-mail et l'extraire : en dessous, on s'arrête proprement. */
 const MIN_MS = 25_000;
 
-type Part = { mimeType?: string; body?: { data?: string }; parts?: Part[] };
-function findPart(p: Part, mime: string): string | null {
-  if (p.mimeType === mime && p.body?.data) return Buffer.from(p.body.data, "base64url").toString("utf8");
-  for (const c of p.parts ?? []) {
-    const r = findPart(c, mime);
-    if (r) return r;
-  }
-  return null;
-}
-
-/** Texte d'un message Gmail (format « full ») : le HTML nettoyé, avec l'adresse de chaque lien écrite entre crochets, sinon le texte brut. */
-export function bodyText(payload: Part): string {
-  const html = findPart(payload, "text/html");
-  if (html) {
-    const $ = cheerio.load(html);
-    $("style, script").remove();
-    $("a").each((_, a) => {
-      const href = $(a).attr("href");
-      if (href?.startsWith("http")) $(a).append(` [${href}] `);
-    });
-    return $("body").text().replace(/\s{2,}/g, " ").trim();
-  }
-  return findPart(payload, "text/plain") ?? "";
-}
-
-async function fetchBody(token: string, id: string): Promise<string> {
-  const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers: { Authorization: `Bearer ${token}` } });
-  if (r.status === 404) return ""; // supprimé de Gmail : rien à lire
-  if (!r.ok) throw new HttpError(502, `Gmail : lecture impossible (${r.status})`);
-  const j = (await r.json()) as { payload: Part };
-  return bodyText(j.payload);
-}
+export { bodyText };
 
 /** « LinkedIn Job Alerts <jobalerts-noreply@linkedin.com> » donne « LinkedIn Job Alerts ». */
 export const senderName = (from: string) => from.replace(/<.*>/, "").replace(/["']/g, "").trim() || from;
