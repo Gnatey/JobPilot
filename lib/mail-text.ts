@@ -86,7 +86,7 @@ export function verifyCategory(category: string, text: string): Verdict {
 }
 
 /** Début du message à garder pour la lecture et l'affichage : espaces réduits, entités décodées, coupé à un mot. */
-export function headOf(text: string, max = 600): string {
+export function headOf(text: string, max = 800): string {
   const t = decodeEntities(text).replace(/\s+/g, " ").trim();
   if (t.length <= max) return t;
   const cut = t.slice(0, max);

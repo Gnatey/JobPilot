@@ -34,7 +34,7 @@ const LIST_MAX = 600, READ_MAX = 120, CLASSIFY_BATCH = 12;
 /** En-têtes (expéditeur, objet, extrait : pas de contenu) lus par passage pour choisir QUOI envoyer à l'IA, par paquets de 50 requêtes en parallèle (paquet 49). */
 const META_MAX = 300, META_CHUNK = 50;
 /** E-mails dont on relit le début du VRAI message par passage (une requête Gmail chacun, sans IA) ; partie lue pour le contrôle, partie gardée pour l'affichage. */
-const BODY_MAX = 40, BODY_CHECK_CHARS = 3000, BODY_KEEP_CHARS = 600;
+const BODY_MAX = 40, BODY_CHECK_CHARS = 3000, BODY_KEEP_CHARS = 800;
 
 async function fetchMetas(token: string, ids: { id: string }[]) {
   const out: NonNullable<Awaited<ReturnType<typeof fetchMeta>>>[] = [];
@@ -129,7 +129,7 @@ export async function syncGmail(supabase: SupabaseClient, userId: string) {
   // coupé en pleine phrase (« … décidé d'avancer dans le »), et la phrase qui dit le refus (« … avec d'autres candidats ») était au-delà. Pour les
   // catégories qui font bouger une carte (entretien, test, offre) ou qui ratent un refus (accusé de réception), le début du vrai message est lu et une
   // formulation de refus l'emporte (lib/mail-text.ts). Gmail qui ne répond pas : le contrôle se fait sur l'objet et l'extrait. Le début lu remplace l'extrait
-  // rangé (600 signes au plus : le dossier d'une offre montrait des phrases coupées).
+  // rangé (800 signes au plus : le dossier d'une offre montrait des phrases coupées).
   let bodyReads = 0;
   for (const c of ordered) {
     const m = byId.get(c.id);

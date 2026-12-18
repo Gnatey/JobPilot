@@ -98,7 +98,7 @@ ok("l'e-mail rangé de Bouygues est classé « refus »", email(w.tables, "bt-1"
 ok("l'e-mail rangé de Thales est classé « refus »", email(w.tables, "th-1")?.category === "refus");
 const bs = String(email(w.tables, "bt-1")?.snippet ?? "");
 ok("l'extrait rangé est le début du VRAI message : la phrase de refus y est, entités décodées", /avec d'autres candidats/.test(bs) && !/&#39;/.test(bs), bs.slice(0, 80));
-ok("l'extrait rangé ne dépasse pas 600 signes (+ le « … »)", bs.length <= 601, String(bs.length));
+ok("l'extrait rangé ne dépasse pas 800 signes (+ le « … »)", bs.length <= 801, String(bs.length));
 ok("une requête de lecture du message par e-mail relu (3), pas une de plus", bodyReads === 3, String(bodyReads));
 
 /* ---- 2. Gmail refuse de livrer le message : repli sur l'extrait (limite assumée) ---- */

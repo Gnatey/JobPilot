@@ -82,8 +82,8 @@ const THALES_SNIPPET = "Bonjour Juliana, Merci beaucoup pour votre candidature a
 {
   ok("headOf : texte court inchangé, espaces réduits", headOf("  Bonjour \n\n  tout le monde  ") === "Bonjour tout le monde");
   const long = "mot ".repeat(400);
-  const h = headOf(long, 600);
-  ok("headOf : coupé à 600 signes environ, à un mot, avec « … »", h.length <= 601 && h.endsWith("…") && !h.slice(0, -1).endsWith("mo"));
+  const h = headOf(long, 800);
+  ok("headOf : coupé à 800 signes environ, à un mot, avec « … »", h.length <= 801 && h.endsWith("…") && !h.slice(0, -1).endsWith("mo"));
   ok("headOf : les entités sont décodées", headOf("d&#39;avancer") === "d'avancer");
 }
 
