@@ -273,8 +273,8 @@ export async function generateMessage(profile: Profile, offer: OfferExtract, ana
 
 /* ---------- 5. Préparation d'entretien ---------- */
 
-export async function generatePrep(profile: Profile, offer: OfferExtract, analysis: OfferAnalysis | null): Promise<PrepDoc> {
-  return structured<PrepDoc>({
+export async function generatePrep(profile: Profile, offer: OfferExtract, analysis: OfferAnalysis | null, draft?: PrepDoc): Promise<PrepDoc> {
+  return draft ?? structured<PrepDoc>({
     system: `Tu prépares une personne à un entretien, avec un niveau d'exigence adapté à son expérience réelle. Les angles de réponse s'appuient sur des situations réelles du profil (méthode STAR). ${HONESTY}`,
     prompt: `PROFIL :\n${JSON.stringify(forAi(profile))}\n\nOFFRE :\n${JSON.stringify(forPrompt(offer))}\n\nANALYSE :\n${JSON.stringify(analysis ?? {})}`,
     schema: {

@@ -708,3 +708,10 @@ Fait (branche `paquet-58-mode-claude`, pas poussée) : arguments `fiche` / `anal
 Vérifié : `tsc` propre, 128 fichiers de test passent (dont un bloc « MODE CLAUDE » qui exécute les vraies fonctions de `lib/ai.ts` sans aucune clé d'IA : 64 % calculé par le code, intitulés et dates du profil remis, chiffre inventé retiré, entreprise inconnue signalée, lettre au chiffre inconnu signalée). Non essayé : vrai Claude, vraie base, durée d'un appel côté claude.ai.
 LIVRÉ en production le 19 décembre à 5 h 56 sur son « push » : commit `9174424`, `get_alias` vérifié (`deploymentId` `dpl_6xqiciYouc7DUkJBistLxv3fjmfE` = celui du commit). Reste : reconnexion du connecteur dans Claude pour voir `consignes_redaction` et les nouveaux arguments.
 
+## 19 décembre 2026 (après-midi) : paquet 59, ligne de Suivi reliée, préparation d'entretien, routine du matin
+Demande : « Fais toutes les modifs nécessaires, tu dois être automatique et faire 99 % du taff, pense même à ce que je n'ai pas pensé, et mets en place une routine ». Réponses de Juliana : tous les jours, ordre Recommandées puis Offres & CV puis Recherche, 10 candidatures préparées par passage, aucune notification.
+Trouvé en route : une ligne « À postuler » créée avant l'analyse restait détachée de l'offre (CV et lettre de l'offre IT-newvision rangés sur l'offre seule, impossible à rattacher ensuite avec les droits du jeton).
+Fait (branche `paquet-59-routine`, pas poussée) : `linkLine` dans `analyser_offre` et `decider_offre` ; type `preparation` (consignes, lecture de la forme, `generatePrep(…, draft)`, document `prep`) ; tâche planifiée « Routine JobPilot du matin » créée (6 h 34 heure de Paris, session cloud neuve, sans notification, approbation automatique).
+Vérifié : `tsc` propre, 128 fichiers de test passent, `npm run build` passe. Non vérifié : la routine n'a pas encore tourné (outils JobPilot et Indeed dans une session planifiée ?), vrai Claude, vraie base.
+Écarté : « envoyer la candidature » : aucun outil ne postule, et un envoi demande son accord à chaque fois.
+

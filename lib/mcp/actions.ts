@@ -15,9 +15,9 @@
  *    donc par les mêmes garde-fous ; lib/claude-draft.ts ne fait que lire la forme. Les consignes sont rendues par `consignes_redaction`.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { extractOffer, analyzeOffer, generateCv, generateLetter, generateMessage, forAi, HONESTY } from "../ai";
+import { extractOffer, analyzeOffer, generateCv, generateLetter, generateMessage, generatePrep, forAi, HONESTY } from "../ai";
 import { BRIEF_TYPES, consignesFor, formFor, type BriefType } from "../claude-brief";
-import { readAnalysisDraft, readCvDraft, readExtractDraft, readLetterDraft, readMessageDraft } from "../claude-draft";
+import { readAnalysisDraft, readCvDraft, readExtractDraft, readLetterDraft, readMessageDraft, readPrepDraft } from "../claude-draft";
 import { pickApplication } from "../app-pick";
 import { activeCriteria, toSearchCriteria } from "../day";
 import { loadAppliedRoles } from "../applied-roles-db";
@@ -51,9 +51,10 @@ export type ActionDeps = {
   cv: typeof generateCv;
   letter: typeof generateLetter;
   message: typeof generateMessage;
+  prep: typeof generatePrep;
 };
 
-export const REAL_DEPS: ActionDeps = { search: searchAll, read: readOfferWithReader, extract: extractOffer, analyze: analyzeOffer, cv: generateCv, letter: generateLetter, message: generateMessage };
+export const REAL_DEPS: ActionDeps = { search: searchAll, read: readOfferWithReader, extract: extractOffer, analyze: analyzeOffer, cv: generateCv, letter: generateLetter, message: generateMessage, prep: generatePrep };
 
 // ---------- Aides ----------
 
@@ -320,10 +321,27 @@ const analyzeTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
         offerId = (ins.data as { id: string }).id;
       }
       if (reco) await linkReco(sb, recoId!, reco, offerId);
-      return { text: json({ ok: true, id: offerId, ...sumUp(extracted, analysis, text) }), log: `Analysée : ${extracted.title} chez ${extracted.company} (${analysis.score} %)` };
+      const line = await linkLine(sb, offerId, { url: url ?? null, title: extracted.title, company: extracted.company }, { score: analysis.score, cv_variant: analysis.recommended_variant });
+      return { text: json({ ok: true, id: offerId, ...(line ? { ligne_du_suivi_reliee: line } : {}), ...sumUp(extracted, analysis, text) }), log: `Analysée : ${extracted.title} chez ${extracted.company} (${analysis.score} %)` };
     });
   },
 });
+
+/**
+ * Relie à l'offre analysée la ligne du Suivi qui porte la même annonce mais pas encore l'offre (créée avec `creer_candidature`, « Garder pour plus tard » ou à la main) :
+ * sans ce lien, le CV et la lettre rédigés ensuite restent sur l'offre et n'apparaissent pas dans le dossier de la ligne (un jeton du connecteur ne peut pas
+ * rattacher après coup un document déjà rangé). Une ligne déjà reliée, ou à une autre offre, n'est jamais touchée.
+ */
+async function linkLine(sb: SupabaseClient, offerId: string, src: { url?: string | null; title: string; company: string }, patch: { score?: number | null; cv_variant?: string | null }): Promise<string | null> {
+  const found = await findApplication(sb, { offer_id: null, url: src.url ?? null, title: src.title, company: src.company });
+  if (!found) return null;
+  const row = await sb.from("applications").select("id, offer_id").eq("id", found.id).maybeSingle();
+  const cur = row.data as { id: string; offer_id: string | null } | null;
+  if (!cur) return null;
+  if (cur.offer_id) return cur.offer_id === offerId ? cur.id : null;
+  await updateOne(sb, "applications", cur.id, { offer_id: offerId, ...(patch.score != null ? { score: patch.score } : {}), ...(patch.cv_variant ? { cv_variant: patch.cv_variant } : {}) }, "Cette candidature");
+  return cur.id;
+}
 
 /** Rattache l'offre analysée à la recommandation d'où elle vient (comme `link()` de la route d'analyse). */
 async function linkReco(sb: SupabaseClient, recoId: string, reco: Record<string, unknown>, offerId: string) {
@@ -376,7 +394,16 @@ const decideTool: ToolDef<McpCtx> = {
       const now = new Date().toISOString();
 
       if (a.decision === "postuler") {
-        if (existing) return { text: json({ ok: true, deja_dans_le_suivi: true, candidature_id: existing.id, etape: existing.status }), log: `Déjà dans le Suivi : ${src.company}` };
+        if (existing) {
+          // La ligne existe (créée avant l'analyse) : on la relie à l'offre et on range l'offre comme acceptée, pour que les documents s'y rattachent
+          if (src.offer_id) {
+            const analysis = (offer?.analysis ?? null) as OfferAnalysis | null;
+            await linkLine(sb, src.offer_id, { url: src.url, title: src.title, company: src.company }, { score: (offer?.score as number | null) ?? null, cv_variant: analysis?.recommended_variant ?? null });
+            await updateOne(sb, "offers", src.offer_id, { decision: "accepted", reject_reason: null }, "Cette offre");
+            if (reco) await updateOne(sb, "recommendations", reco.id as string, { status: "accepted", decided_at: now, reject_reason: null, offer_id: src.offer_id }, "Cette offre");
+          }
+          return { text: json({ ok: true, deja_dans_le_suivi: true, candidature_id: existing.id, etape: existing.status }), log: `Déjà dans le Suivi : ${src.company}` };
+        }
         if (offer) await updateOne(sb, "offers", offer.id as string, { decision: "accepted", reject_reason: null }, "Cette offre");
         const appId = await ensureApplication(sb, { id: userId, email: email ?? null }, {
           offer_id: src.offer_id, company: src.company, title: src.title, url: src.url,
@@ -402,13 +429,15 @@ const decideTool: ToolDef<McpCtx> = {
 
 // ---------- 4. generer_document ----------
 
-const KINDS = ["cv", "lettre", "message"] as const;
+const KINDS = ["cv", "lettre", "message", "preparation"] as const;
+/** Le type de document tel qu'il est rangé en base (la préparation d'entretien s'appelle « prep »). */
+const DB_KIND: Record<(typeof KINDS)[number], string> = { cv: "cv", lettre: "lettre", message: "message", preparation: "prep" };
 
 const generateTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
   name: "generer_document",
-  title: "Rédiger un CV, une lettre ou un message",
+  title: "Rédiger un CV, une lettre, un message ou une préparation d'entretien",
   description:
-    "Rédige pour une offre déjà analysée un CV (taillé pour l'offre, mêmes garde-fous que dans l'appli : faits du profil, chiffres contrôlés, expériences choisies, page A4), une lettre de motivation ou un message d'approche court (MP). " +
+    "Rédige pour une offre déjà analysée un CV (taillé pour l'offre, mêmes garde-fous que dans l'appli : faits du profil, chiffres contrôlés, expériences choisies, page A4), une lettre de motivation, un message d'approche court (MP) ou une préparation d'entretien (type « preparation » : pitch de 60 secondes, questions probables avec angles de réponse, questions à poser). " +
     "Le document est rangé dans JobPilot, rattaché à l'offre (et à sa ligne du Suivi si elle existe : décide d'abord de l'offre avec decider_offre). Rend les remarques « à vérifier avant d'envoyer » : lis-les à la personne. " +
     "N'envoie rien. La photo du CV se coche dans JobPilot. À utiliser sur la demande de la personne. " +
     "MODE CLAUDE (à préférer) : écris toi-même le document d'après consignes_redaction (type cv, lettre ou message, avec `offre_id`) et passe-le dans `contenu` : aucune IA gratuite n'est appelée, et le code applique les mêmes garde-fous qu'à un texte de l'IA. " +
@@ -417,7 +446,7 @@ const generateTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
     type: "object",
     properties: {
       offre_id: ID_PROP("de l'offre analysée"),
-      type: { type: "string", description: "cv, lettre ou message.", enum: KINDS },
+      type: { type: "string", description: "cv, lettre, message ou preparation.", enum: KINDS },
       variante: { type: "string", description: "Cible du profil à mettre en avant (facultatif : celle que l'analyse recommande).", maxLength: 60 },
       contenu: { type: "object", description: "Mode Claude : le document que TU as écrit (forme : consignes_redaction, selon le type).", additionalProperties: true },
     },
@@ -453,7 +482,8 @@ const generateTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
       const cvDraft = written && kind === "cv" ? readCvDraft(a.contenu) : null;
       const letterDraft = written && kind === "lettre" ? readLetterDraft(a.contenu) : null;
       const messageDraft = written && kind === "message" ? readMessageDraft(a.contenu) : null;
-      for (const d of [cvDraft, letterDraft, messageDraft]) if (d && !d.ok) throw new ToolError(d.error);
+      const prepDraft = written && kind === "preparation" ? readPrepDraft(a.contenu) : null;
+      for (const d of [cvDraft, letterDraft, messageDraft, prepDraft]) if (d && !d.ok) throw new ToolError(d.error);
       if (!written) {
         await rateLimit(sb, "mcpAi");
         await spendAi(sb, { email: email ?? null }, kind === "cv" ? AI_COST.cv : AI_COST.document);
@@ -463,11 +493,13 @@ const generateTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
           ? await deps.cv(profile, extract, analysis as OfferAnalysis, variant, { template, photo: false }, cvDraft?.ok ? cvDraft.value : undefined)
           : kind === "lettre"
             ? await deps.letter(profile, extract, analysis as OfferAnalysis, { headline }, letterDraft?.ok ? letterDraft.value : undefined)
-            : await deps.message(profile, extract, analysis as OfferAnalysis, messageDraft?.ok ? messageDraft.value : undefined);
+            : kind === "message"
+              ? await deps.message(profile, extract, analysis as OfferAnalysis, messageDraft?.ok ? messageDraft.value : undefined)
+              : await deps.prep(profile, extract, analysis, prepDraft?.ok ? prepDraft.value : undefined);
 
       const ins = await sb
         .from("documents")
-        .insert({ user_id: userId, offer_id: offer.id, application_id: app?.id ?? null, kind, variant: kind === "cv" ? variant : null, template: kind === "cv" ? template : letterTemplate, content })
+        .insert({ user_id: userId, offer_id: offer.id, application_id: app?.id ?? null, kind: DB_KIND[kind], variant: kind === "cv" ? variant : null, template: kind === "cv" ? template : letterTemplate, content })
         .select("id")
         .single();
       if (ins.error || !ins.data) failWrite(ins.error, "Ce document");
@@ -488,7 +520,7 @@ const generateTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
           ? { titre: cvDoc.headline, resume: clip(cvDoc.summary, 500), experiences: cvDoc.experiences.map((e) => `${e.role} · ${e.company} (${e.bullets.length} puces)`), modele: template }
           : { apercu_genere: clip(typeof doc.body === "string" ? doc.body : JSON.stringify(doc), 1500) }),
       };
-      return { text: json(out), log: `${kind === "cv" ? "CV" : kind === "lettre" ? "Lettre" : "Message"} : ${String(offer.title ?? "")} chez ${String(offer.company ?? "")}` };
+      return { text: json(out), log: `${kind === "cv" ? "CV" : kind === "lettre" ? "Lettre" : kind === "message" ? "Message" : "Préparation"} : ${String(offer.title ?? "")} chez ${String(offer.company ?? "")}` };
     });
   },
 });

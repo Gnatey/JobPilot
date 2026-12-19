@@ -53,7 +53,7 @@ ok("cleanLines : vides retirés, nombre et longueur bornés, valeurs qui ne sont
 {
   for (const t of BRIEF_TYPES) {
     const txt = consignesFor(t, { honesty: "HONNÊTETÉ-TEXTE", profile, variant: "ba" });
-    ok(`consignes « ${t} » : texte non vide ; le code qui contrôle ensuite est dit pour les documents`, txt.length > 300 && (["fiche", "analyse"].includes(t) || /Le code de JobPilot contrôle/.test(txt)));
+    ok(`consignes « ${t} » : texte non vide ; le code qui contrôle ensuite est dit pour les documents`, txt.length > 300 && (["fiche", "analyse", "preparation"].includes(t) || /Le code de JobPilot contrôle/.test(txt)));
   }
   ok("consignes CV : titre = intitulé de l'offre, toutes les formations, rien d'inventé, règles du profil recopiées, cible nommée", (() => { const c = consignesFor("cv", { honesty: "H", profile, variant: "ba" }); return /headline : l'intitulé de l'offre, mot pour mot/.test(c) && /TOUTES les formations/.test(c) && /N'ajoute JAMAIS un résultat/.test(c) && c.includes("Règle un / Règle deux") && c.includes("Business Analyst"); })());
   ok("consignes analyse : le pourcentage est dit calculé par le code, pas écrit par Claude", /CALCULÉ par le code/.test(consignesFor("analyse", { honesty: "H", profile })));

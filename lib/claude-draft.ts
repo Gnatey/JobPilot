@@ -9,7 +9,7 @@
  *
  * Le pourcentage d'une analyse n'est JAMAIS celui que Claude écrit : `analyzeOffer` le recalcule d'après les six blocs (mêmes poids que pour l'IA gratuite).
  */
-import type { CvDoc, OfferAnalysis, OfferExtract, Profile } from "./types";
+import type { CvDoc, OfferAnalysis, OfferExtract, PrepDoc, Profile } from "./types";
 import { TEMPLATES } from "./types";
 
 export type Draft<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -156,6 +156,23 @@ export function readCvDraft(raw: unknown): Draft<CvDoc> {
       notes_for_candidate: cleanLines(raw.notes_for_candidate, 12, 400),
     },
   };
+}
+
+// ---------- Préparation d'entretien ----------
+
+export function readPrepDraft(raw: unknown): Draft<PrepDoc> {
+  if (!isObj(raw)) return fail("`contenu` doit être un objet (voir consignes_redaction, type « preparation »).");
+  const pitch = clean(raw.pitch_60s, 1500);
+  if (pitch.length < 60) return fail("`contenu.pitch_60s` manque : la présentation orale de 60 secondes, à la première personne (130 à 160 mots).");
+  const questions = (Array.isArray(raw.likely_questions) ? raw.likely_questions : [])
+    .filter(isObj)
+    .map((q) => ({ question: clean(q.question, 300), angle: clean(q.angle, 600) }))
+    .filter((q) => q.question && q.angle)
+    .slice(0, 10);
+  if (questions.length < 3) return fail("`contenu.likely_questions` doit contenir au moins 3 questions avec { question, angle }.");
+  const toAsk = cleanLines(raw.questions_to_ask, 8, 300);
+  if (toAsk.length < 2) return fail("`contenu.questions_to_ask` doit contenir au moins 2 questions à poser au recruteur.");
+  return { ok: true, value: { pitch_60s: pitch, likely_questions: questions, questions_to_ask: toAsk, company_research_todo: cleanLines(raw.company_research_todo, 8, 300) } };
 }
 
 // ---------- Lettre et message ----------

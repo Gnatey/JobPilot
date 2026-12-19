@@ -7,7 +7,7 @@ import { handleMessage } from "../lib/mcp/protocol";
 import { actionTools, NEED_UPDATE_11, type ActionDeps, type McpCtx } from "../lib/mcp/actions";
 import { HttpError } from "../lib/supabase/server";
 import type { OfferAnalysis, OfferExtract } from "../lib/types";
-import { extractOffer, analyzeOffer, generateCv, generateLetter, generateMessage } from "../lib/ai";
+import { extractOffer, analyzeOffer, generateCv, generateLetter, generateMessage, generatePrep } from "../lib/ai";
 import type { JobOffer } from "../lib/sources/types";
 
 const U = "user-1";
@@ -55,9 +55,9 @@ const seed = (): Record<string, Row[]> => ({
 
 const job = (o: Partial<JobOffer>): JobOffer => ({ key: "az:1", source: "Adzuna", id: "1", title: "Data Analyst", company: "Alpha", location: "Paris", contract: "CDI", salary: "", experience: "", years: null, date: "2026-12-17", url: "https://example.test/alpha", description: "Data analyst : Power BI, SQL, dashboards, reporting et analyse de données pour la direction.", ...o });
 
-type Calls = { search: number; read: number; extract: number; analyze: number; cv: number; letter: number; message: number };
+type Calls = { search: number; read: number; extract: number; analyze: number; cv: number; letter: number; message: number; prep: number };
 function setup(over: Partial<ActionDeps> = {}, extra: Record<string, Row[]> = {}, rpc: Record<string, (a: unknown) => { data: unknown; error: unknown }> = {}) {
-  const calls: Calls = { search: 0, read: 0, extract: 0, analyze: 0, cv: 0, letter: 0, message: 0 };
+  const calls: Calls = { search: 0, read: 0, extract: 0, analyze: 0, cv: 0, letter: 0, message: 0, prep: 0 };
   const deps: ActionDeps = {
     search: async () => { calls.search++; return { offers: [], sources: [], read: 0, dropped: {} as never, variants: [] } as never; },
     read: async () => { calls.read++; return { text: LONG, gone: false }; },
@@ -65,6 +65,7 @@ function setup(over: Partial<ActionDeps> = {}, extra: Record<string, Row[]> = {}
     analyze: async () => { calls.analyze++; return ANALYSIS; },
     cv: async () => { calls.cv++; return { headline: "Data Analyst Junior", summary: "Profil data.", experiences: [{ company: "SIPIM", role: "Chargée de data", dates: "2026", bullets: ["4 dashboards"] }], education: [], skills: [], projects: [], notes_for_candidate: ["Vérifie le chiffre « 4 dashboards »."] } as never; },
     letter: async () => { calls.letter++; return { subject: "Candidature", body: "Madame, Monsieur, voici ma lettre.", notes_for_candidate: [] } as never; },
+    prep: async () => { calls.prep++; return { pitch_60s: "Présentation de test", likely_questions: [], questions_to_ask: [], company_research_todo: [] } as never; },
     message: async () => { calls.message++; return { body: "Bonjour, j'ai vu votre mission.", notes_for_candidate: ["Complète le prénom."] } as never; },
     ...over,
   };
@@ -267,7 +268,7 @@ const writesOf = (log: string[]) => log.filter((l) => !l.startsWith("select "));
 // ---------- MODE CLAUDE (paquet 58) : Claude écrit, le code contrôle ----------
 // Les VRAIES fonctions de lib/ai.ts (extraction, analyse, CV, lettre, message) sont utilisées, SANS aucune clé d'IA : si l'une d'elles appelait l'IA gratuite, elle échouerait.
 {
-  const real: Partial<ActionDeps> = { extract: extractOffer, analyze: analyzeOffer, cv: generateCv, letter: generateLetter, message: generateMessage };
+  const real: Partial<ActionDeps> = { extract: extractOffer, analyze: analyzeOffer, cv: generateCv, letter: generateLetter, message: generateMessage, prep: generatePrep };
   let rate = 0, spend = 0;
   const rpc = { rate_limit: () => { rate++; return { data: true, error: null }; }, spend_ai: () => { spend++; return { data: 1, error: null }; } };
   const t = setup(real, {}, rpc);
@@ -337,6 +338,52 @@ const writesOf = (log: string[]) => log.filter((l) => !l.startsWith("select "));
   const wrongKind = await t.call("generer_document", { offre_id: offerId, type: "lettre", contenu: { headline: "X", experiences: [] } });
   ok("mode Claude : un contenu de CV donné pour une lettre est refusé", wrongKind.isError && /paragraphs/.test(wrongKind.text));
   ok("mode Claude : jamais d'effacement ni de table interdite", !t.log.some((l) => l.startsWith("delete ") || /emails|profiles|gmail|ai_usage|photo/.test(l)));
+}
+
+// ---------- Paquet 59 : la ligne du Suivi créée avant l'analyse est reliée à l'offre ; préparation d'entretien écrite par Claude ----------
+{
+  const real: Partial<ActionDeps> = { extract: extractOffer, analyze: analyzeOffer, cv: generateCv, letter: generateLetter, message: generateMessage, prep: generatePrep };
+  const LINE = id(31);
+  const t = setup(real, { applications: [app({ id: A_SENT, company: "Sent Co", title: "Chargé de projet", status: "postule", applied_at: "2026-12-05", offer_id: O2, url: "https://example.test/sent" }), app({ id: LINE, company: "IT-newvision", title: "Business Analyst", status: "a_postuler", url: "https://example.test/ba" })] });
+  const B = (n: number) => ({ score: n, comment: `bloc ${n}` });
+  const fiche = { title: "Business Analyst", company: "IT-newvision", location: "Paris", contract: "CDI", keywords: ["SQL", "Recette"] };
+  const analyse = { verdict: "Bonne cible, quelques écarts.", recommended_variant: "data_bi", recommended_template: "esn", company_type: "ESN/Conseil", breakdown: { hard_skills: B(80), experience: B(70), domain: B(60), education: B(50), soft_skills: B(40), logistics: B(30) }, should_apply: "oui", gaps: [], matched_keywords: [], missing_keywords: [], strengths: [], questions_to_expect: [] };
+  const TXT = "Business Analyst en CDI à Paris. Missions : recueillir les besoins, rédiger les spécifications, piloter la recette. SQL confirmé, Jira. ".repeat(3);
+
+  const a = await t.call("analyser_offre", { texte: TXT, lien: "https://example.test/ba", fiche, analyse });
+  const line = t.tables.applications.find((r) => r.id === LINE);
+  ok("ligne du Suivi : l'analyse relie la ligne qui portait la même annonce (offre, pourcentage, variante)", a.data?.ligne_du_suivi_reliee === LINE && !!line?.offer_id && line.score === 64 && line.cv_variant === "data_bi", JSON.stringify([a.text, line]));
+  ok("ligne du Suivi : une ligne déjà reliée à une autre offre n'est jamais touchée", t.tables.applications.find((r) => r.id === A_SENT)?.offer_id === O2);
+  // Une offre déjà analysée (identifiant réel), dont la ligne du Suivi existe sans être reliée
+  const O3 = id(3);
+  const t3 = setup(real, {
+    offers: [...seed().offers, { id: O3, user_id: U, title: "Business Analyst", company: "IT-newvision", location: "Paris", contract: "CDI", source: "Free-Work", url: "https://example.test/ba", score: 64, decision: null, raw_text: TXT, extracted: { ...EXTRACT, title: "Business Analyst", company: "IT-newvision" }, analysis: { ...ANALYSIS, score: 64 }, created_at: "2026-12-19T05:00:00Z" }],
+    applications: [app({ id: A_SENT, company: "Sent Co", title: "Chargé de projet", status: "postule", applied_at: "2026-12-05", offer_id: O2, url: "https://example.test/sent" }), app({ id: LINE, company: "IT-newvision", title: "Business Analyst", status: "a_postuler", url: "https://example.test/ba" })],
+  });
+  const offerId = O3;
+  const d = await t3.call("decider_offre", { id: offerId, decision: "postuler" });
+  ok("ligne du Suivi : postuler une offre dont la ligne existe déjà la relie, la range comme acceptée, sans créer de ligne de plus", d.data?.deja_dans_le_suivi === true && t3.tables.applications.find((r) => r.id === LINE)?.offer_id === O3 && t3.tables.applications.filter((r) => r.url === "https://example.test/ba").length === 1 && t3.tables.offers.find((o) => o.id === offerId)?.decision === "accepted", d.text);
+  ok("ligne du Suivi : rien n'a été effacé", !t3.log.some((l) => l.startsWith("delete ")));
+  // Le document rédigé ensuite s'accroche à la ligne
+  const cv = await t3.call("generer_document", { offre_id: offerId, type: "cv", contenu: { headline: "Business Analyst", summary: "Business Analyst orienté recette et SQL, disponible immédiatement.", experiences: [{ company: "SIPIM", role: "x", dates: "x", bullets: ["Conçu 4 dashboards Power BI"] }] } });
+  ok("ligne du Suivi : le CV rédigé après la décision est rattaché à la ligne", cv.data?.rattache_a_une_candidature === true && t3.tables.documents.find((x) => x.kind === "cv")?.application_id === LINE, cv.text);
+
+  // Aucune ligne : l'analyse ne crée rien dans le Suivi
+  const t2 = setup(real);
+  const before = t2.tables.applications.length;
+  const b = await t2.call("analyser_offre", { texte: TXT, lien: "https://example.test/ba2", fiche, analyse });
+  ok("ligne du Suivi : sans ligne existante, l'analyse n'en crée pas", b.data?.ok === true && !b.data.ligne_du_suivi_reliee && t2.tables.applications.length === before);
+
+  // Préparation d'entretien écrite par Claude, sans aucune IA
+  const prep = { pitch_60s: "Je suis Business Analyst, formée à la recette et au SQL : à la SNCF j'ai rédigé les cahiers de recette et conduit les tests UAT sous Squash, puis j'ai suivi plus de 200 tickets de niveau 3.", likely_questions: [{ question: "Parlez-moi d'une recette UAT.", angle: "SNCF : cahiers de recette, Squash, anomalies remontées aux développeurs." }, { question: "Votre niveau en SQL ?", angle: "Dynamics 365 vers Power BI par une connexion SQL ; dire honnêtement l'absence d'usage intensif." }, { question: "Pourquoi une école de commerce ?", angle: "Master Data Management, double compétence data et AMOA." }], questions_to_ask: ["Comment est organisée l'équipe de recette ?", "Quels outils de test utilisez-vous ?"], company_research_todo: ["Les projets de facturation de l'ESN"] };
+  const p = await t3.call("generer_document", { offre_id: offerId, type: "preparation", contenu: prep });
+  const pd = t3.tables.documents.find((x) => x.kind === "prep");
+  ok("préparation : rangée comme document « prep », rattachée à la ligne, sans IA gratuite", p.data?.ok === true && p.data.type === "preparation" && !!pd && pd.application_id === LINE && (pd.content as { likely_questions: unknown[] }).likely_questions.length === 3, p.text);
+  const bad = await t3.call("generer_document", { offre_id: offerId, type: "preparation", contenu: { pitch_60s: "court" } });
+  ok("préparation : un contenu sans pitch ni questions est refusé en phrase claire", bad.isError && /pitch_60s|likely_questions/.test(bad.text));
+  const brief = await t3.call("consignes_redaction", { type: "preparation", offre_id: offerId });
+  ok("préparation : les consignes rendent la méthode STAR et la forme attendue", /STAR/.test(brief.data?.consignes) && Array.isArray(brief.data.forme.likely_questions));
+  ok("préparation : aucune IA gratuite (pitch, questions et recherches viennent de Claude)", t3.calls.prep === 0);
 }
 
 // ---------- consignes_redaction ----------

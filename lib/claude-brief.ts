@@ -11,7 +11,7 @@ import { roleChoicesPrompt } from "./cv-roles";
 import { spontaneousCvBlock, spontaneousLetterPrompt } from "./spontaneous";
 import type { OfferExtract, Profile } from "./types";
 
-export const BRIEF_TYPES = ["fiche", "analyse", "cv", "lettre", "message"] as const;
+export const BRIEF_TYPES = ["fiche", "analyse", "cv", "lettre", "message", "preparation"] as const;
 export type BriefType = (typeof BRIEF_TYPES)[number];
 
 const WHAT_CODE_DOES =
@@ -67,6 +67,12 @@ Style : montre par les faits ; évite les adjectifs de CV (« dynamique », « m
 greeting : « Madame, Monsieur, » sauf si l'annonce nomme la personne. signoff : « Cordialement, ». Le nom en signature est ajouté par la mise en page : ne l'écris nulle part. subject : « Candidature au poste de <intitulé de l'annonce> ».
 Règles propres au profil : ${rules}`;
 
+const PREPARATION = `Tu prépares la personne à un entretien, avec un niveau d'exigence adapté à son expérience réelle. Les angles de réponse s'appuient sur des situations réelles du profil (méthode STAR : situation, tâche, action, résultat), jamais sur une situation inventée ni sur un chiffre que le profil ne dit pas.
+- pitch_60s : présentation orale de 60 secondes (130 à 160 mots), à la première personne, qui ouvre sur ce que le poste demande puis sur les faits du profil qui y répondent (expériences réelles), sans durée d'expérience que le profil ne dit pas.
+- likely_questions : 6 à 8 questions probables (techniques et de comportement), dont celles que les écarts de l'analyse appellent (diplôme, outil absent du profil…). Pour chacune, « angle » dit quelle expérience réelle du profil utiliser et comment la raconter (STAR), ou comment répondre honnêtement quand le profil n'a pas la compétence demandée.
+- questions_to_ask : 4 à 5 questions pertinentes à poser au recruteur.
+- company_research_todo : ce qu'il faut vérifier sur l'entreprise avant l'entretien (ce que l'annonce ne dit pas) ; aucun fait inventé sur l'entreprise.`;
+
 export type BriefCtx = { honesty: string; profile: Pick<Profile, "rules" | "targets" | "experiences">; offer?: OfferExtract | null; variant?: string };
 
 /** Les consignes d'un type de document, prêtes à lire. */
@@ -85,6 +91,8 @@ export function consignesFor(type: BriefType, ctx: BriefCtx): string {
     }
     case "lettre":
       return `${spontaneous ? spontaneousLetterPrompt({ honesty: ctx.honesty, rules }) : `${LETTRE(rules)}\n${ctx.honesty}`}\n${WHAT_CODE_DOES}`;
+    case "preparation":
+      return `${PREPARATION}\n${ctx.honesty}`;
     case "message":
       return `${directMessagePrompt({ honesty: ctx.honesty, rules, spontaneous })}\n${WHAT_CODE_DOES}`;
   }
@@ -115,5 +123,7 @@ export function formFor(type: BriefType): unknown {
       return { subject: "", greeting: "Madame, Monsieur,", paragraphs: ["", "", "", ""], signoff: "Cordialement,", notes_for_candidate: [] };
     case "message":
       return { greeting: "Bonjour,", paragraphs: ["", "", ""], notes_for_candidate: [] };
+    case "preparation":
+      return { pitch_60s: "", likely_questions: [{ question: "", angle: "" }], questions_to_ask: [], company_research_todo: [] };
   }
 }
