@@ -17,7 +17,7 @@ RÈGLE D'OR : un site bloqué, un domaine refusé par le réseau de la session, 
 - Candidature PRÊTE = ligne « À postuler » dont les pièces demandées sont rédigées, avec la note « À vérifier avant d'envoyer ». Juliana n'a plus qu'à l'envoyer, puis à passer la ligne de « À postuler » à « Postulé » elle-même.
 - Suivi = les lignes de candidature et leur étape.
 - « Supprimer » une offre = decider_offre ecarter avec la vraie raison (trop_senior, metier, lieu, salaire, contrat, secteur, entreprise, doublon, expiree, autre) ; pour une ligne « À postuler » : changer_statut vers « abandonne » (inadéquate) ou « expiree » (annonce retirée). Juliana t'y autorise pour toute offre inadéquate ou retirée. Le connecteur n'efface rien pour de bon : tout reste récupérable dans l'appli.
-- CRITÈRES (jamais abaissés) : au plus 3 ans d'expérience demandés (« confirmé » compte comme 3 ans et n'écarte pas) ; un métier du profil (voir_profil, cibles) ; ni stage, ni alternance ; ni niveau senior, lead, expert ou manager ; annonce encore en ligne (quand on peut le vérifier) ; score d'au moins 70 %. Mieux vaut moins d'offres que des offres fausses : dis-le dans le rapport.
+- CRITÈRES (jamais abaissés) : au plus 3 ans d'expérience demandés (« confirmé » compte comme 3 ans et n'écarte pas) ; un métier du profil (voir_profil, cibles) ; ni stage, ni alternance ; ni niveau senior, lead, expert ou manager ; annonce encore en ligne (quand on peut le vérifier). Aucun seuil de score : le score classe, il n'écarte jamais. Mieux vaut moins d'offres que des offres fausses : dis-le dans le rapport.
 
 ════════ B. COMMENT TU ES LANCÉ : TROIS MODES ════════
 Lis le message de départ de la session.
