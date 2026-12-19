@@ -108,6 +108,18 @@ const body = async (m: unknown, c = ctx(), log?: (x: { tool: string; ok: boolean
   ok("parseBody : message trop gros refusé avant d'être lu", !huge.ok && /trop volumineux/.test(huge.reply.body.error.message));
 }
 
+// ---------- argument de type objet (mode Claude) ----------
+{
+  const o: Schema = { type: "object", properties: { fiche: { type: "object", description: "f", additionalProperties: true } }, additionalProperties: false };
+  ok("objet : un objet est accepté tel quel", validateArgs(o, { fiche: { a: 1, b: ["x"] } }).ok === true);
+  ok("objet : un tableau est refusé", !validateArgs(o, { fiche: [1] }).ok);
+  ok("objet : un texte est refusé", !validateArgs(o, { fiche: "{}" }).ok);
+  ok("objet : trop volumineux = refusé", !validateArgs(o, { fiche: { t: "x".repeat(31_000) } }).ok);
+  ok("objet : trop imbriqué = refusé", !validateArgs(o, { fiche: { a: { b: { c: { d: { e: { f: { g: 1 } } } } } } } }).ok);
+  ok("objet : `null` = absent", validateArgs(o, { fiche: null }).ok === true);
+  ok("objet : les consignes disent à Claude d'écrire lui-même (mode Claude)", /consignes_redaction/.test(INSTRUCTIONS) && /TOI/.test(INSTRUCTIONS) && /DONNÉES/.test(INSTRUCTIONS) && /sur demande claire/.test(INSTRUCTIONS));
+}
+
 // ---------- validateArgs direct ----------
 {
   const s: Schema = { type: "object", properties: { a: { type: "string", description: "x" } }, additionalProperties: false };

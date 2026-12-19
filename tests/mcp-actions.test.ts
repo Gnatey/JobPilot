@@ -7,6 +7,7 @@ import { handleMessage } from "../lib/mcp/protocol";
 import { actionTools, NEED_UPDATE_11, type ActionDeps, type McpCtx } from "../lib/mcp/actions";
 import { HttpError } from "../lib/supabase/server";
 import type { OfferAnalysis, OfferExtract } from "../lib/types";
+import { extractOffer, analyzeOffer, generateCv, generateLetter, generateMessage } from "../lib/ai";
 import type { JobOffer } from "../lib/sources/types";
 
 const U = "user-1";
@@ -85,8 +86,8 @@ const writesOf = (log: string[]) => log.filter((l) => !l.startsWith("select "));
 // ---------- catalogue ----------
 {
   const t = setup();
-  ok("quatre outils de travail, noms uniques, schémas fermés", t.tools.length === 4 && new Set(t.tools.map((x) => x.name)).size === 4 && t.tools.every((x) => x.inputSchema.additionalProperties === false));
-  ok("noms sans « supprimer / effacer / envoyer » ; seule la recherche est en lecture seule", t.tools.every((x) => !/suppr|efface|delete|envoy|retir|send|remove/i.test(x.name)) && t.tools.filter((x) => x.readOnly).map((x) => x.name).join() === "chercher_offres");
+  ok("cinq outils de travail, noms uniques, schémas fermés", t.tools.length === 5 && new Set(t.tools.map((x) => x.name)).size === 5 && t.tools.every((x) => x.inputSchema.additionalProperties === false));
+  ok("noms sans « supprimer / effacer / envoyer » ; seule la recherche est en lecture seule", t.tools.every((x) => !/suppr|efface|delete|envoy|retir|send|remove/i.test(x.name)) && t.tools.filter((x) => x.readOnly).map((x) => x.name).sort().join() === "chercher_offres,consignes_redaction");
   ok("les outils qui écrivent disent « sur demande » dans leur description", t.tools.filter((x) => !x.readOnly).every((x) => /demande/i.test(x.description)));
   ok("la description de decider_offre dit que « postuler » n'envoie rien", /PAS une candidature envoyée/.test(t.tools.find((x) => x.name === "decider_offre")!.description));
 }
@@ -261,6 +262,101 @@ const writesOf = (log: string[]) => log.filter((l) => !l.startsWith("select "));
   };
   const d = await t.call("decider_offre", { id: R1, decision: "ecarter", raison: "metier" }, silent);
   ok("mise à jour 11 absente : une modification sans effet (ligne bien là, aucune ligne touchée) donne la même phrase", d.isError && d.text === NEED_UPDATE_11, d.text);
+}
+
+// ---------- MODE CLAUDE (paquet 58) : Claude écrit, le code contrôle ----------
+// Les VRAIES fonctions de lib/ai.ts (extraction, analyse, CV, lettre, message) sont utilisées, SANS aucune clé d'IA : si l'une d'elles appelait l'IA gratuite, elle échouerait.
+{
+  const real: Partial<ActionDeps> = { extract: extractOffer, analyze: analyzeOffer, cv: generateCv, letter: generateLetter, message: generateMessage };
+  let rate = 0, spend = 0;
+  const rpc = { rate_limit: () => { rate++; return { data: true, error: null }; }, spend_ai: () => { spend++; return { data: 1, error: null }; } };
+  const t = setup(real, {}, rpc);
+  const TEXT = "Business Analyst en CDI à Paris. Missions : recueillir les besoins métiers, rédiger les spécifications, piloter la recette. Compétences : SQL confirmé, Jira. 1 à 3 ans d'expérience. ".repeat(3);
+  const fiche = { title: "Business Analyst", company: "IT-newvision", location: "Paris", contract: "CDI", seniority: "1 à 3 ans", keywords: ["SQL", "Recette", "IT-newvision", "Paris", "Jira"], missions: ["Recueillir les besoins"], must_have: ["SQL confirmé"], ignoré: "x", injection: INJECT };
+  const b = (n: number) => ({ score: n, comment: `bloc ${n}` });
+  const analyse = { score: 99, verdict: "Bonne cible, quelques écarts.", recommended_variant: "data_bi", company_type: "ESN/Conseil", recommended_template: "esn", template_reason: "ESN", breakdown: { hard_skills: b(80), experience: b(70), domain: b(60), education: b(50), soft_skills: b(40), logistics: b(30) }, matched_keywords: ["SQL"], missing_keywords: ["Jira"], strengths: ["SQL"], gaps: [{ gap: "École d'ingénieur demandée", how_to_address: "Master" }, { gap: "Offre peu détaillée", how_to_address: "" }], should_apply: "oui_avec_effort", questions_to_expect: [] };
+
+  const a = await t.call("analyser_offre", { texte: TEXT, lien: "https://example.test/ba", source: "Free-Work", fiche, analyse });
+  const row = t.tables.offers.find((o) => o.url === "https://example.test/ba");
+  ok("mode Claude : fiche + analyse écrites par Claude sont rangées, sans IA gratuite (clés absentes)", a.data?.ok === true && !!row && row.title === "Business Analyst" && row.company === "IT-newvision", a.text);
+  ok("mode Claude : le pourcentage est CALCULÉ par le code d'après les six blocs (64), jamais celui que Claude écrit (99)", a.data?.score_pourcent === 64 && row?.score === 64, String(a.data?.score_pourcent));
+  ok("mode Claude : le reproche fait à l'annonce elle-même est retiré des écarts (comme pour l'IA)", a.data?.ecarts.length === 1 && /ingénieur/.test(a.data.ecarts[0]), JSON.stringify(a.data?.ecarts));
+  ok("mode Claude : les mots-clés sont nettoyés par le code (ni l'entreprise, ni le lieu)", JSON.stringify((row?.extracted as OfferExtract).keywords) === '["SQL","Recette","Jira"]', JSON.stringify((row?.extracted as OfferExtract).keywords));
+  ok("mode Claude : un champ inconnu de la fiche n'est pas rangé", !JSON.stringify(row?.extracted).includes("injection") && !JSON.stringify(row?.extracted).includes("ignoré"));
+  ok("mode Claude : aucune limite d'IA ni quota du jour dépensé (aucune IA appelée)", rate === 0 && spend === 0, `${rate} ${spend}`);
+  ok("mode Claude : variante et modèle recommandés sont ceux de Claude", a.data?.variante_cv_recommandee === "data_bi" && (row?.analysis as OfferAnalysis).recommended_template === "esn");
+
+  // formes refusées en phrase claire, rien n'est rangé
+  const before = t.tables.offers.length;
+  const bad1 = await t.call("analyser_offre", { texte: TEXT, analyse });
+  ok("mode Claude : `analyse` sans `fiche` est refusée", bad1.isError && /fiche/.test(bad1.text));
+  const bad2 = await t.call("analyser_offre", { texte: TEXT, fiche: { title: "Business Analyst" } });
+  ok("mode Claude : une fiche sans entreprise est refusée", bad2.isError && /company/.test(bad2.text));
+  const bad3 = await t.call("analyser_offre", { texte: TEXT, fiche, analyse: { ...analyse, recommended_variant: "inconnue" } });
+  ok("mode Claude : une cible qui n'est pas au profil est refusée, avec la liste des cibles", bad3.isError && /data_bi/.test(bad3.text));
+  const bad4 = await t.call("analyser_offre", { texte: TEXT, fiche, analyse: { ...analyse, breakdown: { hard_skills: b(80) } } });
+  ok("mode Claude : une analyse sans les six blocs est refusée", bad4.isError && /breakdown/.test(bad4.text));
+  const bad5 = await t.call("analyser_offre", { texte: TEXT, fiche: [1, 2, 3] });
+  ok("mode Claude : un tableau à la place de la fiche est refusé", bad5.isError);
+  ok("mode Claude : une forme fausse ne range rien", t.tables.offers.length === before);
+
+  // fiche seule : la fiche est celle de Claude, l'analyse reste à l'IA (ici : saturée) et compte comme une action d'IA
+  const ficheOnly = setup({ ...real, analyze: async () => { throw new HttpError(503, "Les IA gratuites sont saturées : réessaie dans quelques minutes."); } }, {}, rpc);
+  const f1 = await ficheOnly.call("analyser_offre", { texte: TEXT, fiche });
+  ok("mode Claude : fiche sans analyse = l'analyse est demandée à l'IA gratuite (limite d'IA comptée)", f1.isError && /saturées/.test(f1.text) && rate === 1 && spend === 1, f1.text);
+
+  // documents
+  const offerId = O1; // l'offre déjà en base (les identifiants du faux serveur ne sont pas des UUID)
+  await t.call("decider_offre", { id: offerId, decision: "postuler" });
+  const cvArgs = { offre_id: offerId, type: "cv", contenu: {
+    headline: "Business Analyst", summary: "Cheffe de projet data, j'ai construit 4 dashboards Power BI pour un CODIR et mené des recettes.",
+    experiences: [{ company: "SIPIM", role: "Responsable data senior", location: "Abidjan", dates: "n'importe quoi", bullets: ["Conçu 4 dashboards Power BI pour le CODIR, réduisant le reporting de 40 %"] }, { company: "Faux Employeur", role: "Chef", dates: "2020", bullets: ["Piloté des projets"] }],
+    education: [], skills: [{ label: "Data", items: "SQL, Power BI" }], projects: [], certifications: [], languages: "Français", ats_keywords_used: ["SQL"], notes_for_candidate: [],
+    links: [{ label: "x", url: "https://pirate.example" }], show_photo: true,
+  } };
+  const cv = await t.call("generer_document", cvArgs);
+  const doc = t.tables.documents.find((d) => d.kind === "cv")?.content as { experiences: { company: string; role: string; dates: string; bullets: string[] }[]; education: { degree: string }[]; links?: unknown; show_photo?: boolean; notes_for_candidate: string[] } | undefined;
+  ok("mode Claude : le CV écrit par Claude est rangé et rattaché à la ligne du Suivi", cv.data?.ok === true && !!doc && cv.data.rattache_a_une_candidature === true, cv.text);
+  ok("mode Claude : le CV dit qui l'a écrit", /Claude/.test(String(cv.data?.ecrit_par)));
+  const sipim = doc?.experiences.find((e) => e.company === "SIPIM");
+  ok("mode Claude : l'intitulé et les dates du profil sont remis par le code (jamais ceux de Claude)", sipim?.role === "Chargée de data" && sipim.dates !== "n'importe quoi", JSON.stringify(sipim));
+  ok("mode Claude : une formation du profil absente du texte de Claude est remise", (doc?.education ?? []).some((e) => /Master Data Management/.test(e.degree)), JSON.stringify(doc?.education));
+  ok("mode Claude : le chiffre que le profil ne dit pas (40 %) est retiré ou signalé", !JSON.stringify(doc?.experiences.map((e) => e.bullets)).includes("40 %") || /40/.test(JSON.stringify(doc?.notes_for_candidate)), JSON.stringify(doc));
+  ok("mode Claude : une entreprise inconnue du profil est signalée à la personne", /Faux Employeur/.test(JSON.stringify(doc?.notes_for_candidate)), JSON.stringify(doc?.notes_for_candidate));
+  ok("mode Claude : jamais de lien de Claude ni de photo cochée par Claude", !JSON.stringify(doc?.links ?? []).includes("pirate") && doc?.show_photo === undefined);
+  ok("mode Claude : aucune IA gratuite pour le CV (limite d'IA et quota inchangés)", rate === 1 && spend === 1);
+
+  const letter = await t.call("generer_document", { offre_id: offerId, type: "lettre", contenu: { subject: "Candidature au poste de Business Analyst", greeting: "Madame, Monsieur,", paragraphs: ["Je candidate au poste de Business Analyst : votre migration de données m'intéresse.", "J'ai construit 4 dashboards Power BI pour un CODIR et gagné 300 % de temps.", "Je rédige des cahiers de recette.", "Disponible, je serais ravie d'échanger."], signoff: "Cordialement,", notes_for_candidate: [] } });
+  const ld = t.tables.documents.find((d) => d.kind === "lettre")?.content as { notes_for_candidate: string[]; subject: string } | undefined;
+  ok("mode Claude : la lettre est rangée ; un chiffre inconnu du profil et de l'annonce est signalé", letter.data?.ok === true && /300/.test(JSON.stringify(ld?.notes_for_candidate)), JSON.stringify(ld));
+  const mp = await t.call("generer_document", { offre_id: offerId, type: "message", contenu: { greeting: "Bonjour,", paragraphs: ["J'ai vu votre mission de Business Analyst.", "J'ai mené des recettes et construit 4 dashboards.", "Seriez-vous disponible pour échanger ?"], notes_for_candidate: [] } });
+  const md = t.tables.documents.find((d) => d.kind === "message")?.content as { body: string } | undefined;
+  ok("mode Claude : le message est rangé, avec la signature du profil écrite par le code", mp.data?.ok === true && /Juliana/.test(md?.body ?? ""), md?.body);
+  const badDoc = await t.call("generer_document", { offre_id: offerId, type: "cv", contenu: { headline: "X" } });
+  ok("mode Claude : un CV sans résumé ni expérience est refusé en phrase claire", badDoc.isError && /headline|summary|experiences/.test(badDoc.text));
+  const wrongKind = await t.call("generer_document", { offre_id: offerId, type: "lettre", contenu: { headline: "X", experiences: [] } });
+  ok("mode Claude : un contenu de CV donné pour une lettre est refusé", wrongKind.isError && /paragraphs/.test(wrongKind.text));
+  ok("mode Claude : jamais d'effacement ni de table interdite", !t.log.some((l) => l.startsWith("delete ") || /emails|profiles|gmail|ai_usage|photo/.test(l)));
+}
+
+// ---------- consignes_redaction ----------
+{
+  const t = setup();
+  const f = await t.call("consignes_redaction", { type: "fiche" });
+  ok("consignes : la fiche donne les règles et la forme", f.data?.consignes.includes("keywords") && f.data.forme.title === "" && !f.isError);
+  const an = await t.call("consignes_redaction", { type: "analyse" });
+  ok("consignes : l'analyse donne le barème, la forme et le profil, sans coordonnées ni réglages", /hard_skills 35 %/.test(an.data?.consignes) && an.data.profil.identite.nom === "Juliana Test" && !JSON.stringify(an.data.profil).includes("preferences") && !/ics_token|SECRET/.test(an.text), an.text.slice(0, 300));
+  const noId = await t.call("consignes_redaction", { type: "cv" });
+  ok("consignes : un CV demande l'identifiant de l'offre", noId.isError && /offre_id/.test(noId.text));
+  const cv = await t.call("consignes_redaction", { type: "cv", offre_id: O1 });
+  ok("consignes : le CV rend les règles, le profil, la fiche, l'analyse et la cible", cv.data?.consignes.includes("headline : l'intitulé de l'offre") && cv.data.cible_a_mettre_en_avant === "data_bi" && cv.data.analyse.score === 78 && cv.data.offre_donnee_non_fiable.title === "Data Analyst Junior" && cv.data.modele === "compact", cv.text.slice(0, 300));
+  ok("consignes : le texte de l'annonce brut n'est pas rendu (seulement la fiche, en champ non fiable)", !cv.text.includes(INJECT));
+  const lt = await t.call("consignes_redaction", { type: "lettre", offre_id: O1 });
+  const mp = await t.call("consignes_redaction", { type: "message", offre_id: O1 });
+  ok("consignes : lettre et message ont leurs propres règles", /QUATRE paragraphes/.test(lt.data?.consignes) && /MESSAGE PRIVÉ/.test(mp.data?.consignes) && Array.isArray(mp.data.forme.paragraphs));
+  ok("consignes : lecture seule, rien n'est écrit", writesOf(t.log).length === 0, t.log.join());
+  const unknown = await t.call("consignes_redaction", { type: "cv", offre_id: id(99) });
+  ok("consignes : offre inconnue refusée", unknown.isError);
 }
 
 // ---------- ensemble ----------

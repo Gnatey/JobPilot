@@ -20,12 +20,13 @@ import { forPrompt } from "./offer-fiche";
 import { cleanCvText, pinProjects } from "./cv-edit";
 import { applyMatches, cvLabels, labelSources, matchInput, mergeExtracted, settledForAi, type AnswerRaw, type MatchGroup, type Proposal } from "./profile-fix";
 import { dateLine, today } from "./format";
+import type { LetterRaw, MessageRaw } from "./claude-draft";
 import type { CvDoc, Diagnostic, LetterDoc, MessageDoc, OfferAnalysis, OfferExtract, OnboardingAnswers, PrepDoc, Profile, SkillSuggestion } from "./types";
 
 const S = str();
 const list = arr(S);
 
-const HONESTY = `Règles absolues :
+export const HONESTY = `Règles absolues :
 - Tu ne t'appuies QUE sur le profil fourni. Tu n'inventes jamais un chiffre, un outil, un employeur, un diplôme ou une responsabilité.
 - Tu restes réaliste sur le niveau d'expérience réel du profil (débutant, confirmé ou senior, selon ce qu'il montre). Pas de survente.
 - Le profil ne dit pas toujours le genre de la personne : sans indication claire, préfère des formulations neutres plutôt que des accords au féminin ou au masculin.
@@ -36,8 +37,9 @@ export const forAi = (p: Profile): Profile => ({ ...p, settled: undefined, exper
 
 /* ---------- 1. Extraction d'une offre ---------- */
 
-export async function extractOffer(text: string, url?: string): Promise<OfferExtract> {
-  const extracted = await structured<OfferExtract>({
+/** `draft` : la fiche écrite par Claude (connecteur, lib/claude-draft.ts) à la place de l'IA gratuite ; le code qui suit la nettoie exactement comme celle de l'IA. */
+export async function extractOffer(text: string, url?: string, draft?: OfferExtract): Promise<OfferExtract> {
+  const extracted = draft ?? await structured<OfferExtract>({
     fast: true,
     system: `Tu extrais les informations d'une offre d'emploi française. Si une info est absente, mets une chaîne vide ou un tableau vide. N'invente rien.
 Le texte peut commencer par un bandeau (contrat, salaire, expérience, études, lieu) : lis-le, il prime sur le reste.
@@ -71,9 +73,9 @@ Le texte peut commencer par un bandeau (contrat, salaire, expérience, études, 
 
 const WEIGHTS = { hard_skills: 0.35, experience: 0.25, domain: 0.1, education: 0.1, soft_skills: 0.1, logistics: 0.1 } as const;
 
-export async function analyzeOffer(profile: Profile, offer: OfferExtract): Promise<OfferAnalysis> {
+export async function analyzeOffer(profile: Profile, offer: OfferExtract, draft?: OfferAnalysis): Promise<OfferAnalysis> {
   const block = obj({ score: int("0 à 100"), comment: str("1 phrase factuelle") });
-  const a = await structured<OfferAnalysis>({
+  const a = draft ?? await structured<OfferAnalysis>({
     system: `Tu es un recruteur exigeant et honnête. Tu évalues la compatibilité entre un profil et une offre.
 Barème de chaque bloc (0-100) : 90+ = correspond parfaitement, 70 = bonne base avec écarts mineurs, 50 = écarts réels, <30 = hors cible.
 "experience" compare le niveau demandé au niveau réel du profil (une alternance ou un stage compte comme de l'expérience de débutant, pas comme plusieurs années). Si l'offre ne précise ni niveau ni années d'expérience, ne le déduis pas du titre : note-le « non précisé » dans le commentaire et ne pénalise pas ce bloc.
@@ -150,11 +152,11 @@ Règles absolues :
 /* ---------- 3. CV sur mesure ---------- */
 
 /** `layout` : le modèle choisi et la présence d'une photo, pour estimer la place (`lib/cv-budget.ts`) ; sans eux, le modèle par défaut (Compact ATS), sans photo. */
-export async function generateCv(profile: Profile, offer: OfferExtract, analysis: OfferAnalysis | null, variant: string, layout: { template?: string; photo?: boolean } = {}): Promise<CvDoc> {
+export async function generateCv(profile: Profile, offer: OfferExtract, analysis: OfferAnalysis | null, variant: string, layout: { template?: string; photo?: boolean } = {}, draft?: CvDoc): Promise<CvDoc> {
   const target = profile.targets.find((t) => t.id === variant);
   // Intitulés à précision variable (lib/cv-roles.ts) : vide tant qu'aucune expérience n'a de base fixe et de liste de précisions
   const roleBlock = roleChoicesPrompt(profile);
-  const cv = await structured<CvDoc>({
+  const cv = draft ?? await structured<CvDoc>({
     maxTokens: 6000,
     system: `Tu rédiges un CV français d'UNE page, une colonne, optimisé ATS, ciblé sur une offre précise.
 Méthode :
@@ -212,8 +214,8 @@ Règles propres au profil : ${profile.rules.join(" / ")}`,
 
 /* ---------- 4. Lettre / message de motivation ---------- */
 
-export async function generateLetter(profile: Profile, offer: OfferExtract, analysis: OfferAnalysis | null, ctx: { headline?: string } = {}): Promise<LetterDoc> {
-  const raw = await structured<{ subject: string; greeting: string; paragraphs: string[]; signoff: string; notes_for_candidate: string[] }>({
+export async function generateLetter(profile: Profile, offer: OfferExtract, analysis: OfferAnalysis | null, ctx: { headline?: string } = {}, draft?: LetterRaw): Promise<LetterDoc> {
+  const raw = draft ?? await structured<LetterRaw>({
     maxTokens: 3000,
     system: offer.spontaneous ? spontaneousLetterPrompt({ honesty: HONESTY, rules: profile.rules.join(" / ") }) : `Tu rédiges une lettre de motivation française, prête à envoyer, qui sonne comme une vraie personne et non comme l'annonce reformulée.
 Format : 190 à 230 mots au total, QUATRE paragraphes courts (3 à 4 phrases au plus chacun), à la première personne, sans titre ni liste.
@@ -256,8 +258,8 @@ Règles propres au profil : ${profile.rules.join(" / ")}`,
 /* ---------- 4 bis. Message privé (MP) ---------- */
 
 /** Court message à envoyer en MP quand l'annonce dit « contacte-moi en message privé » (lib/direct-message.ts : consigne et mise en forme). */
-export async function generateMessage(profile: Profile, offer: OfferExtract, analysis: OfferAnalysis | null): Promise<MessageDoc> {
-  const raw = await structured<{ greeting: string; paragraphs: string[]; notes_for_candidate: string[] }>({
+export async function generateMessage(profile: Profile, offer: OfferExtract, analysis: OfferAnalysis | null, draft?: MessageRaw): Promise<MessageDoc> {
+  const raw = draft ?? await structured<MessageRaw>({
     maxTokens: 1200,
     system: directMessagePrompt({ honesty: HONESTY, rules: profile.rules.join(" / "), spontaneous: !!offer.spontaneous }),
     prompt: `PROFIL :\n${JSON.stringify(forAi(profile))}\n\nOFFRE :\n${JSON.stringify(forPrompt(offer))}\n\nANALYSE :\n${JSON.stringify(analysis ?? {})}${refusedLine(offer) ? `\n\n${refusedLine(offer)} Tu peux le reconnaître en une courte proposition, sans accord de genre, et dire que tu comptes l'apprendre ; jamais le présenter comme acquis.` : ""}`,
