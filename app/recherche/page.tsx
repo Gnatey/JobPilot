@@ -24,7 +24,8 @@ import { ChipGroup } from "@/components/ui/chip-group";
 import { OtherBoards } from "@/components/other-boards";
 import { CompanyDirectory } from "@/components/company-directory";
 import { SearchAlerts } from "@/components/search-alerts";
-import { AskClaude } from "@/components/ask-claude";
+import { launchClaude, useClaudeLaunch } from "@/components/ask-claude";
+import { MAX_MORE } from "@/lib/claude-run";
 import { useFeedback } from "@/components/ui/feedback";
 import { refreshBadges } from "@/components/nav";
 import { prepareLoop, shortfallNote } from "@/lib/day-loop";
@@ -55,6 +56,8 @@ export default function Recherche() {
   const sb = useMemo(() => supabaseBrowser(), []);
   const router = useRouter();
   const { toast } = useFeedback();
+  const withClaude = useClaudeLaunch(); // propriétaire seulement, quand la routine de Claude est branchée : « Préparer ma journée » la lance au lieu de la préparation habituelle
+  const [claudeSent, setClaudeSent] = useState<{ n: number; asked: number; url: string | null } | null>(null);
   const [targets, setTargets] = useState<string[]>([]);
   const [fallback, setFallback] = useState<string[]>([]); // postes cherchés quand aucun n'est saisi : ceux postulés, puis les cibles du profil (`profileRoles`)
   const [appliedNow, setAppliedNow] = useState<string[]>([]); // parmi eux, ceux tirés de tes candidatures (vide : le profil seul)
@@ -199,8 +202,22 @@ export default function Recherche() {
   async function prepareDay(more = false) {
     setWorking(more ? "more" : "day");
     setNotice(null);
+    setClaudeSent(null);
     if (!more && (dirty || savedSig === null || savedQuota !== quota) && !(await saveCriteria(true))) return setWorking(null);
     const lines: string[] = [];
+    // Pour le propriétaire : Claude prépare la journée (stock d'abord, puis Recommandées et recherche). Le travail dure plusieurs minutes, le résultat arrive par e-mail
+    // et dans Offres & CV. Si le lancement n'a pas abouti, rien n'est parti : la préparation habituelle ci-dessous prend le relais, et le message le dit.
+    if (!more && withClaude) {
+      setPhase("Je lance Claude…");
+      const asked = Math.min(quota, MAX_MORE);
+      const l = await launchClaude(asked);
+      if (l.ok) {
+        setWorking(null);
+        setPhase(null);
+        return setClaudeSent({ n: l.n, asked: quota, url: l.url });
+      }
+      lines.push(`Claude n'a pas pu être lancé (${l.error.replace(/\.$/, "")}) : je passe par la recherche habituelle de JobPilot.`);
+    }
     if (!more) {
       setPhase("Lecture de tes alertes e-mail…");
       const mails = await readMails(quota);
@@ -421,13 +438,22 @@ export default function Recherche() {
                 </span>
               </div>
               <p className="mt-3 max-w-[70ch] text-sm text-muted">
-                Lit tes alertes e-mail, cherche sur les sites d'emploi, vérifie les annonces (disparues, trop d'années demandées, phrases refusées dans Réglages : écartées), puis range les meilleures dans Recommandées, jusqu'à {quota} offres. Rien ne se lance tout seul le matin.{" "}
+                {withClaude
+                  ? <>Claude prépare ta journée, jusqu'à {Math.min(quota, MAX_MORE)} candidatures prêtes : il pioche d'abord dans ton stock d'Offres &amp; CV, puis dans Recommandées, puis cherche sur les sites d'emploi. Il n'envoie rien. Le résultat arrive par e-mail ; compte plusieurs minutes.</>
+                  : <>Lit tes alertes e-mail, cherche sur les sites d'emploi, vérifie les annonces (disparues, trop d'années demandées, phrases refusées dans Réglages : écartées), puis range les meilleures dans Recommandées, jusqu'à {quota} offres. Rien ne se lance tout seul le matin.</>}{" "}
                 <button type="button" className="link" onClick={() => show("alertes")}>Pas encore d'alertes ? Crée-les dans l'onglet Alertes.</button>
               </p>
             </div>
 
             {err && <p className="rounded-xl bg-bad/10 p-3 text-sm text-bad" role="alert">{err}</p>}
             {notice && <p className="rounded-xl bg-marigold/10 p-3 text-sm" role="status">{notice}</p>}
+            {claudeSent && (
+              <p className="rounded-xl bg-marigold/10 p-3 text-sm" role="status">
+                C'est lancé : Claude prépare {plural(claudeSent.n, "candidature", "candidatures")}{claudeSent.asked > claudeSent.n ? ` (30 au plus à la fois, tu en avais demandé ${claudeSent.asked})` : ""}.
+                Il pioche d'abord dans ton stock d'Offres &amp; CV, puis dans Recommandées, puis cherche si besoin. Compte plusieurs minutes : le résultat arrive par e-mail et les offres apparaissent dans Offres &amp; CV.{" "}
+                {claudeSent.url && <a className="link" href={claudeSent.url} target="_blank" rel="noopener noreferrer">Suivre la session (s'ouvre dans un nouvel onglet)</a>}
+              </p>
+            )}
           </form>
 
           {day && (
@@ -450,7 +476,6 @@ export default function Recherche() {
             </section>
           )}
 
-          <AskClaude />
 
           <details className="card group mb-8">
             <summary className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 p-5 md:px-6">

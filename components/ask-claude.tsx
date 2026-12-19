@@ -1,8 +1,5 @@
 "use client";
-import { createContext, useContext, useState } from "react";
-import { Loader2, Sparkles } from "lucide-react";
-import { useFeedback } from "@/components/ui/feedback";
-import { DEFAULT_MORE, MAX_MORE, MIN_MORE } from "@/lib/claude-run";
+import { createContext, useContext } from "react";
 
 const Ctx = createContext(false);
 
@@ -11,55 +8,22 @@ export function AskClaudeProvider({ available, children }: { available: boolean;
   return <Ctx.Provider value={available}>{children}</Ctx.Provider>;
 }
 
-const CHOICES = [5, 10, 15, 20, 30].filter((n) => n >= MIN_MORE && n <= MAX_MORE);
+/** « Préparer ma journée » lance Claude (au lieu de la préparation habituelle) quand c'est vrai : le propriétaire seulement. Tout autre compte reçoit toujours faux. */
+export function useClaudeLaunch(): boolean {
+  return useContext(Ctx);
+}
 
-/** « Demander à Claude » : lance la routine de Claude pour N candidatures de plus (stock d'abord, puis recherche). Invisible pour tout autre compte. */
-export function AskClaude() {
-  const available = useContext(Ctx);
-  const [n, setN] = useState(DEFAULT_MORE);
-  const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState<{ n: number; url: string | null } | null>(null);
-  const { toast } = useFeedback();
-  if (!available) return null;
+export type Launch = { ok: true; n: number; url: string | null } | { ok: false; error: string };
 
-  async function launch() {
-    setBusy(true);
-    setSent(null);
-    const r = (await fetch("/api/claude/run", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ n }),
-    })
-      .then((x) => x.json())
-      .catch(() => ({ error: "Connexion interrompue, réessaie." }))) as { ok?: boolean; n?: number; session_url?: string | null; error?: string };
-    setBusy(false);
-    if (r.error || !r.ok) return toast(r.error ?? "Le lancement n'a pas abouti.", { tone: "err", ms: 9000 });
-    setSent({ n: r.n ?? n, url: r.session_url ?? null });
-  }
-
-  return (
-    <section className="mb-6 rounded-2xl border border-line bg-surface p-4 md:p-5" aria-label="Demander à Claude">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="min-w-0">
-          <p className="heading flex items-center gap-2"><Sparkles size={18} className="text-marigold-deep" /> Demander à Claude</p>
-          <p className="mt-0.5 max-w-[60ch] text-sm text-muted">Prépare des candidatures de plus : il pioche d'abord dans le stock d'Offres &amp; CV, puis cherche si le stock est vide.</p>
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <label className="sr-only" htmlFor="ask-claude-n">Nombre de candidatures de plus</label>
-          <select id="ask-claude-n" className="input w-auto" value={n} onChange={(e) => setN(Number(e.target.value))} disabled={busy}>
-            {CHOICES.map((x) => <option key={x} value={x}>{x} de plus</option>)}
-          </select>
-          <button type="button" className="btn btn-primary btn-sm" onClick={launch} disabled={busy}>
-            {busy ? <><Loader2 size={15} className="animate-spin" /> Lancement…</> : <>Lancer</>}
-          </button>
-        </div>
-      </div>
-      {sent && (
-        <p className="mt-3 text-sm" role="status">
-          C'est lancé : {sent.n} de plus. Le résultat arrive par e-mail et les offres apparaissent dans Offres &amp; CV.{" "}
-          {sent.url && <a className="link" href={sent.url} target="_blank" rel="noopener noreferrer">Suivre la session (s'ouvre dans un nouvel onglet)</a>}
-        </p>
-      )}
-    </section>
-  );
+/** Lance la routine de Claude pour N candidatures prêtes (stock d'abord, puis Recommandées et recherche). N'appelle que notre route : jamais Anthropic depuis le navigateur. */
+export async function launchClaude(n: number): Promise<Launch> {
+  const r = (await fetch("/api/claude/run", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ n }),
+  })
+    .then((x) => x.json())
+    .catch(() => ({ error: "Connexion interrompue, réessaie." }))) as { ok?: boolean; n?: number; session_url?: string | null; error?: string };
+  if (r.error || !r.ok) return { ok: false, error: r.error ?? "Le lancement n'a pas abouti." };
+  return { ok: true, n: r.n ?? n, url: r.session_url ?? null };
 }

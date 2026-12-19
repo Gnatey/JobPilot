@@ -734,3 +734,8 @@ Non vérifié : tout appel réel (jeton à générer par Juliana dans claude.ai/
 À faire par Juliana : générer le jeton de la routine, coller l'adresse et le jeton dans Vercel (jamais dans le chat), redéployer.
 
 Livré le 19 décembre 2026 à 15 h 20 (paquets 60 et 61, commit `6304eb6`, `get_alias` vérifié : `deploymentId` `dpl_FQBPBfsBfyBfx3NBB4NgNWzZqBTk` = celui du commit).
+
+### Paquet 62 : « Préparer ma journée » lance Claude, pour Juliana seule (19 décembre 2026, 15 h 30)
+Demande de Juliana (« oui c'est mieux de fusionner juste pour moi ») : un seul bouton. Fait : la carte « Demander à Claude » est retirée ; `components/ask-claude.tsx` ne garde que le fournisseur, le crochet `useClaudeLaunch` et `launchClaude` ; `app/recherche/page.tsx` : `prepareDay(false)` enregistre les critères puis lance la routine (N = « Candidatures par jour », 30 au plus), message « C'est lancé » avec lien de session, repli sur la préparation habituelle si le lancement échoue ; sans autorisation (autre compte, variables absentes) rien ne change. Route, seau, routine inchangés. `tests/claude-run.test.ts` : 5 contrôles de câblage remplacent les 2 de la carte ; suite complète : 131 fichiers passent, `tsc` propre.
+Non vérifié : tout appel réel, écran en navigateur, ce que devient la lecture des alertes e-mail au clic (la routine à la demande ne lit pas le courrier : c'est celle de 6 h 34).
+
