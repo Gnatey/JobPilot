@@ -20,11 +20,12 @@ ok("aucune session par cookie dans le connecteur (le jeton fait foi, jamais le n
 const FORBIDDEN = ["emails", "gmail_accounts", "profile_photos", "profiles", "ai_usage", "diagnostics", "insights", "searches", "rate_hits"];
 const tools = src["lib/mcp/tools.ts"];
 const actions = src["lib/mcp/actions.ts"];
-const toolCode = code(tools) + "\n" + code(actions); // les 12 outils de suivi + les 4 outils de travail (mise à jour 11)
+const mail = src["lib/mcp/mail.ts"];
+const toolCode = code(tools) + "\n" + code(actions) + "\n" + code(mail); // les 12 outils de suivi + les 4 outils de travail (mise à jour 11) + les 2 outils de courrier (mise à jour 12)
 const tablesRead = [...toolCode.matchAll(/\.from\(\s*"([a-z_]+)"\s*\)/g)].map((m) => m[1]);
 ok("les outils ne lisent que ces tables : " + [...new Set(tablesRead)].sort().join(", "), tablesRead.length > 10 && tablesRead.every((t) => ["applications", "application_entries", "application_texts", "status_history", "documents", "offers", "recommendations"].includes(t)));
 ok("aucun outil ne cite une table interdite entre guillemets", FORBIDDEN.every((t) => !new RegExp(`["'\`]${t}["'\`]`).test(toolCode)), FORBIDDEN.filter((t) => new RegExp(`["'\`]${t}["'\`]`).test(toolCode)).join());
-ok("les outils n'appellent qu'une fonction SQL : oauth_profile", [...toolCode.matchAll(/\.rpc\(\s*"([a-z_]+)"/g)].every((m) => m[1] === "oauth_profile") && /rpc\("oauth_profile"\)/.test(toolCode));
+ok("les outils n'appellent que deux fonctions SQL : oauth_profile et oauth_gmail_token (le jeton Gmail CHIFFRÉ de la personne, mise à jour 12)", [...toolCode.matchAll(/\.rpc\(\s*"([a-z_]+)"/g)].every((m) => ["oauth_profile", "oauth_gmail_token"].includes(m[1])) && /rpc\("oauth_profile"\)/.test(toolCode) && /rpc\("oauth_gmail_token"\)/.test(code(mail)));
 ok("aucun outil n'efface (ni .delete(), ni rpc d'effacement)", !/\.delete\(\)/.test(toolCode) && !/\bdelete(Entry|Application|Offer)\b/.test(toolCode));
 ok("le profil ne passe JAMAIS par `from(\"profiles\")` : il se lit par la fonction qui retire le lien d'agenda", !/from\(\s*"profiles"/.test(toolCode) && !/getProfile\(/.test(toolCode));
 ok("lister_documents ne demande pas la colonne `content` (liste sans contenu)", /\.from\("documents"\)\.select\("id, kind, variant, template, offer_id, application_id, created_at"\)/.test(toolCode));
@@ -70,4 +71,24 @@ ok("la mise à jour 11 ne retire AUCUN droit de lecture et ne donne JAMAIS de dr
 ok("la mise à jour 11 lève seulement les blocages prévus : insertion sur offers et documents, modification de offers et recommendations", [["oauth_no_insert", "offers"], ["oauth_no_insert", "documents"], ["oauth_no_update", "offers"], ["oauth_no_update", "recommendations"]].every(([p, t]) => new RegExp(`drop policy if exists ${p} on public\\.${t}`).test(m11)) && (m11.match(/drop policy if exists/g) ?? []).length === 4);
 ok("les listes de blocage de la mise à jour 10 ne bloquent plus ces écritures (sinon un script rejoué à neuf les referait)", /foreach t in array array\['status_history', 'recommendations', 'application_texts'\]/.test(sql) && /foreach t in array array\['status_history', 'documents', 'application_texts', 'application_entries', 'mcp_log'\]/.test(sql));
 ok("les quatre copies du script contiennent la mise à jour 11 (source, supabase/, bouton, schema.sql)", readFileSync("supabase/upgrade.sql", "utf8") === sql && readFileSync("lib/migration-sql.ts", "utf8").includes("oauth_guard_version") && /oauth_guard_version/.test(readFileSync("supabase/schema.sql", "utf8")));
+// ---------- les deux outils de courrier (paquet 60) ----------
+const mc = code(mail);
+ok("mail.ts ne lit pas la base en dehors des candidatures et du dossier (jamais `emails`, `gmail_accounts`, `profiles`)", [...mc.matchAll(/\.from\(\s*"([a-z_]+)"\s*\)/g)].every((m) => m[1] === "application_entries") && !/["'`](emails|gmail_accounts|profiles)["'`]/.test(mc));
+ok("mail.ts n'écrit nulle part : ni insert, update, upsert, delete, ni rpc d'écriture", !/\.(insert|update|upsert|delete)\(/.test(mc) && !/\bmust\(/.test(mc));
+ok("mail.ts n'appelle ni readRefreshToken, ni gmailAccessToken, ni sealToken (ils réécrivent le jeton ou la marque d'accès perdu)", !/readRefreshToken|gmailAccessToken|sealToken|gmail_issue/.test(mc));
+ok("mail.ts n'appelle pas le réseau lui-même (tout passe par lib/gmail.ts et lib/mail-body.ts, injectables) ni la clé de service", !/\bfetch\(|XMLHttpRequest|process\.env/.test(mc));
+ok("mail.ts n'envoie rien : aucun appel à sendMail, aucune écriture dans Gmail", !/sendMail|messages\/send|modify|trash|drafts/i.test(mc));
+ok("chaque outil de courrier passe par la limite `mcpMail`", (mc.match(/rateLimit\(sb, "mcpMail"\)/g) ?? []).length === 2);
+ok("tout ce qui vient d'un e-mail est rendu dans un champ `…_donnee_non_fiable`", ["de", "objet", "extrait", "texte", "a"].every((k) => new RegExp(`${k}_donnee_non_fiable`).test(mc)));
+ok("le jeton Gmail n'est jamais rendu à Claude ni écrit dans un journal", !/token/i.test(mc.split("\n").filter((l) => /text: json|log:|console\./.test(l)).join("\n").replace(/Token/g, "")), "");
+ok("gmail.readonly reste la seule portée demandée par défaut (lecture seule côté Google)", /gmail\.readonly/.test(readFileSync("lib/gmail.ts", "utf8")) && /const SCOPE = "https:\/\/www\.googleapis\.com\/auth\/gmail\.readonly"/.test(readFileSync("lib/gmail.ts", "utf8")));
+
+// ---------- la mise à jour 12 ----------
+const m12 = sql.slice(sql.indexOf("(mise à jour 12)"));
+ok("la mise à jour 12 existe : une fonction qui ne rend QUE la ligne de la personne du jeton, jeton et adresse seulement", m12.length > 100 && /create or replace function oauth_gmail_token\(\) returns jsonb/.test(m12) && /from gmail_accounts where user_id = auth\.uid\(\)/.test(m12) && /jsonb_build_object\('token', refresh_token, 'email', email\)/.test(m12));
+ok("la fonction est SECURITY DEFINER avec un chemin de recherche fixé, réservée aux personnes connectées", /security definer set search_path = public/.test(m12) && /revoke all on function oauth_gmail_token\(\) from public/i.test(m12) && /grant execute on function oauth_gmail_token\(\) to authenticated/i.test(m12));
+ok("la mise à jour 12 n'ouvre AUCUNE table : pas de politique, pas de grant sur une table, pas de retrait de blocage", !/create policy|drop policy|grant (select|insert|update|delete|all) on|alter table/i.test(m12.replace(/--.*$/gm, "")));
+ok("oauth_guard_ready() n'est PAS modifié par la mise à jour 12 (le connecteur sert avant et après) ; le numéro passe à 12", !/oauth_guard_ready/.test(m12.replace(/--.*$/gm, "")) && /select 12/.test(m12));
+ok("les quatre copies contiennent la mise à jour 12 (source, supabase/, bouton, schema.sql)", readFileSync("supabase/upgrade.sql", "utf8") === sql && readFileSync("lib/migration-sql.ts", "utf8").includes("oauth_gmail_token") && /oauth_gmail_token/.test(readFileSync("supabase/schema.sql", "utf8")));
+
 done();

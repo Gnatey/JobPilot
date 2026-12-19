@@ -64,7 +64,7 @@ export async function gmailEmail(token: string) {
 
 export type GmailMeta = { id: string; threadId: string; from: string; subject: string; snippet: string; date: string; labels: string[] };
 
-const JOB_QUERY =
+export const JOB_QUERY =
   '(candidature OR postuler OR postulé OR entretien OR recrutement OR recruteur OR "votre profil" OR "votre candidature" OR application OR interview OR poste OR "offre d\'emploi" OR "job" OR "talent")';
 
 export async function listJobEmails(token: string, sinceDays: number, max = 150): Promise<GmailMeta[]> {
@@ -83,10 +83,28 @@ export async function listJobEmails(token: string, sinceDays: number, max = 150)
   return ids.slice(0, max).map((m) => ({ id: m.id, threadId: m.threadId, from: "", subject: "", snippet: "", date: "", labels: [] }));
 }
 
+/**
+ * Identifiants des e-mails qui répondent à une recherche Gmail (la syntaxe de la barre de recherche de Gmail), du plus récent au plus ancien, une seule page :
+ * sert au connecteur Claude (`lib/mcp/mail.ts`). `more` : Gmail dit qu'il y en a d'autres au-delà de `max`.
+ */
+export async function listMessageIds(token: string, q: string, max: number): Promise<{ ids: string[]; more: boolean }> {
+  const p = new URLSearchParams({ q, maxResults: String(Math.min(Math.max(1, max), 100)) });
+  const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?${p}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000) });
+  if (!r.ok) throw new HttpError(502, `Gmail : lecture impossible (${r.status})`);
+  const j = (await r.json()) as { messages?: { id: string }[]; nextPageToken?: string };
+  return { ids: (j.messages ?? []).map((m) => m.id), more: !!j.nextPageToken };
+}
+
 export async function fetchMeta(token: string, id: string): Promise<GmailMeta | null> {
   const p = new URLSearchParams({ format: "metadata" });
   ["From", "Subject", "Date"].forEach((h) => p.append("metadataHeaders", h));
-  const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?${p}`, { headers: { Authorization: `Bearer ${token}` } });
+  // Un délai : sans lui, un Gmail qui ne répond pas bloquait toute la synchro (et le connecteur Claude) jusqu'à la limite de la fonction
+  let r: Response;
+  try {
+    r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?${p}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000) });
+  } catch {
+    return null;
+  }
   if (!r.ok) return null;
   const j = (await r.json()) as { id: string; threadId: string; snippet: string; internalDate: string; labelIds?: string[]; payload: { headers: { name: string; value: string }[] } };
   const h = (n: string) => j.payload.headers.find((x) => x.name.toLowerCase() === n.toLowerCase())?.value ?? "";

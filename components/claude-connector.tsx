@@ -7,13 +7,13 @@ import { fmtDateTime } from "@/lib/format";
 
 export type McpLogRow = { id: string; at: string; tool: string; ok: boolean; detail: string | null };
 type Grant = { client: { id: string; name?: string | null }; scopes: string[]; granted_at: string };
-type Props = { url: string; configured: boolean; guard: "ok" | "absent" | "inconnu"; work: "ok" | "absent" | "inconnu"; log: McpLogRow[] | null };
+type Props = { url: string; configured: boolean; guard: "ok" | "absent" | "inconnu"; work: "ok" | "absent" | "inconnu"; mail: "ok" | "absent" | "inconnu"; log: McpLogRow[] | null };
 
 /**
  * Réglages › Connecteur Claude (propriétaire seulement) : l'adresse à donner à Claude, l'état des deux verrous (client déclaré dans Vercel, politiques de la base),
  * les accès accordés (retirables) et le journal des derniers appels. Texte en français seulement : cette section n'est jamais montrée aux autres comptes.
  */
-export function ClaudeConnector({ url, configured, guard, work, log }: Props) {
+export function ClaudeConnector({ url, configured, guard, work, mail, log }: Props) {
   const router = useRouter();
   const [copied, setCopied] = useState(false);
   const [grants, setGrants] = useState<Grant[] | null>(null);
@@ -58,12 +58,13 @@ export function ClaudeConnector({ url, configured, guard, work, log }: Props) {
   const ready = configured && guard === "ok";
   return (
     <div className="max-w-[70ch]">
-      <p className="text-muted">Claude peut lire ton Suivi, tes offres, tes documents et ton profil ; chercher des offres, les analyser (score et écarts), les ranger dans Offres & CV ou les écarter, et rédiger CV, lettres et messages ; ajouter une note au dossier, changer une étape, créer une candidature. Tout ce qu'il écrit se retrouve dans l'appli et se corrige à la main. Il ne lit ni Gmail, ni ta photo, ni le lien de ton agenda, n'efface rien, ne modifie pas ton profil et n'envoie jamais rien à ta place. Réservé à ton compte : les autres comptes n'y ont pas accès.</p>
+      <p className="text-muted">Claude peut lire ton Suivi, tes offres, tes documents et ton profil ; chercher des offres, les analyser (score et écarts), les ranger dans Offres & CV ou les écarter, et rédiger CV, lettres et messages ; ajouter une note au dossier, changer une étape, créer une candidature. Tout ce qu'il écrit se retrouve dans l'appli et se corrige à la main. Il peut aussi lire ta boîte Gmail, en lecture seule, pour traiter tes alertes emploi et les réponses de recruteurs (les e-mails qu'il lit passent par Claude). Il ne lit ni ta photo ni le lien de ton agenda, n'efface rien, ne modifie pas ton profil et n'envoie jamais rien à ta place. Réservé à ton compte : les autres comptes n'y ont pas accès.</p>
 
       <ul className="mt-4 space-y-1.5 text-sm" aria-label="État du connecteur">
         <Status ok={configured} yes="Client déclaré dans Vercel (MCP_CLIENT_IDS)." no="Client non déclaré : ajoute l'identifiant du client dans MCP_CLIENT_IDS (Vercel), puis redéploie. Le connecteur répond « non activé » d'ici là." />
         <Status ok={guard === "ok"} warn={guard === "inconnu"} yes="Verrou de la base actif : un jeton de Claude ne peut rien lire ni écrire en dehors de ce qui est listé ci-dessus." no="Verrou de la base absent : lance le script de mise à jour (Administration › Installation). Le connecteur refuse de répondre tant qu'il manque." unknown="État du verrou illisible : réessaie dans un instant." state={guard} />
         <Status ok={work === "ok"} warn={work === "inconnu"} yes="Droits de travail actifs (mise à jour 11) : Claude peut ranger ses analyses, ses décisions et ses documents." no="Droits de travail absents : lance le script de mise à jour 11 (Administration › Installation › « Copier le script »). Sans lui, Claude ne peut ni analyser, ni classer, ni rédiger pour toi (il te le dit)." unknown="État illisible : réessaie dans un instant." state={work} />
+        <Status ok={mail === "ok"} warn={mail === "inconnu"} yes="Lecture de Gmail active (mise à jour 12) : Claude peut lister et lire tes e-mails d'alerte et de recruteurs, sans rien modifier dans ta boîte." no="Lecture de Gmail absente : lance le script de mise à jour 12 (Administration › Installation › « Copier le script »). Sans lui, Claude ne voit pas tes e-mails (il te le dit)." unknown="État illisible : réessaie dans un instant." state={mail} />
       </ul>
 
       <div className="mt-4">

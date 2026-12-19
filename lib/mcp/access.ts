@@ -18,7 +18,9 @@ const A = (...allowed: Cmd[]): Access => ({ select: allowed.includes("select"), 
 
 /**
  * Ce que le connecteur peut faire, table par table.
- *  - Rien : Gmail (jeton chiffré, e-mails : règle « Limited Use » de Google, la page Confidentialité promet qu'ils ne partent qu'aux IA qui n'apprennent pas),
+ *  - Rien : Gmail (jeton chiffré, e-mails rangés : règle « Limited Use » de Google, la page Confidentialité promet qu'ils ne partent qu'aux IA qui n'apprennent pas ; les tables
+ *    `gmail_accounts` et `emails` restent fermées au jeton). Exception étroite (mise à jour 12) : la FONCTION `oauth_gmail_token()` rend au jeton SON propre jeton Gmail, chiffré,
+ *    que seul le serveur peut ouvrir (lib/mcp/mail.ts) pour lire la boîte en lecture seule, à la demande de la personne ;
  *    photo, usage d'IA, diagnostics de CV, analyses d'auto-amélioration, recherches enregistrées, et le profil brut (il porte le lien secret de l'agenda :
  *    le connecteur lit le profil par la fonction `oauth_profile()`, qui le retire).
  *  - Lecture seule : historique des statuts, textes d'annonces gardés.

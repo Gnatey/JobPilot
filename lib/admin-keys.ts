@@ -52,6 +52,8 @@ export const KEYS: readonly KeyDef[] = [
   { name: "JINA_READER", group: "Lecture des annonces", role: "« off » éteint le lecteur de secours (Jina) pour LinkedIn, Indeed, Glassdoor" },
   { name: "JINA_API_KEY", group: "Lecture des annonces", role: "Facultative : relève les limites du lecteur de secours" },
 
+  { name: "CLAUDE_ROUTINE_URL", group: "Connecteur Claude", role: "Adresse de lancement de la routine « JobPilot du matin » (claude.ai/code/routines › Ajouter un déclencheur › API) : active le bouton « Demander à Claude » de Recherche. Absente = bouton caché" },
+  { name: "CLAUDE_ROUTINE_TOKEN", group: "Connecteur Claude", role: "Jeton de cette routine (sk-ant-oat01-…, affiché une seule fois à sa création). Ne sert qu'à la lancer : aucune lecture, aucun autre accès" },
   { name: "MCP_CLIENT_IDS", group: "Connecteur Claude", role: "Identifiant(s) du client OAuth enregistré dans Supabase pour Claude (séparés par des virgules). Absent = connecteur éteint : /api/mcp refuse tout" },
 ];
 

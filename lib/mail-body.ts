@@ -58,3 +58,18 @@ export async function fetchMailText(token: string, id: string): Promise<string> 
   const j = (await r.json()) as { payload: Part };
   return plainText(j.payload);
 }
+
+export type FullMail = { id: string; threadId: string; from: string; to: string; subject: string; date: string; labels: string[]; text: string };
+
+/** Un message en entier (en-têtes et texte, adresses de liens comprises) pour le connecteur Claude. Absent de Gmail (supprimé) : null. */
+export async function fetchMessage(token: string, id: string): Promise<FullMail | null> {
+  const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000) });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new HttpError(502, `Gmail : lecture impossible (${r.status})`);
+  const j = (await r.json()) as { id: string; threadId: string; internalDate?: string; labelIds?: string[]; payload: Part & { headers?: { name: string; value: string }[] } };
+  const h = (n: string) => j.payload.headers?.find((x) => x.name.toLowerCase() === n.toLowerCase())?.value ?? "";
+  return {
+    id: j.id, threadId: j.threadId, from: h("From"), to: h("To"), subject: h("Subject"),
+    date: j.internalDate ? new Date(Number(j.internalDate)).toISOString() : "", labels: j.labelIds ?? [], text: bodyText(j.payload),
+  };
+}

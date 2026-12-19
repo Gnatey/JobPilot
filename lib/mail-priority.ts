@@ -34,7 +34,7 @@ const ALERT_SENDER = /(jobalert|job-alert|alerts?@|newsletter|no-?reply.*alert)/
 const DOMAIN_SUFFIX = new Set(["group", "groupe", "france", "fr", "recrutement", "recruitment", "rh", "careers", "carrieres", "jobs", "talent", "talents", "consulting", "conseil", "digital", "tech", "it", "solutions", "services"]);
 
 /** Le domaine de l'expéditeur porte-t-il le nom de l'entreprise (nom collé, éventuellement suivi d'un mot courant) ? */
-function domainSaysCompany(from: string, tokens: string[]): boolean {
+export function domainSaysCompany(from: string, tokens: string[]): boolean {
   const joined = tokens.join("");
   const domain = fromAddress(from).split("@")[1] ?? "";
   return domain.split(".").some((label) => {

@@ -32,7 +32,7 @@ export default async function Admin() {
     supabase.from("applications").select("interview_kind").limit(1), // type d'entretien : contact ou entretien (mise à jour 8)
     supabase.from("profile_photos").select("user_id").limit(1), // photo du profil maître (mise à jour 9)
     supabase.rpc("oauth_guard_ready"), // verrou du connecteur Claude (mise à jour 10) : vrai quand toutes les politiques restrictives sont là
-    supabase.rpc("oauth_guard_version"), // numéro du verrou (mise à jour 11 : le connecteur peut déposer son travail ; rend 11)
+    supabase.rpc("oauth_guard_version"), // numéro du verrou (mise à jour 11 : le connecteur peut déposer son travail ; mise à jour 12 : il lit la boîte Gmail ; rend 12)
   ]);
 
   let overview: AdminOverview | null = null;
@@ -48,11 +48,11 @@ export default async function Admin() {
 
   const has = (...n: string[]) => n.every((k) => Boolean(process.env[k]));
   const ai = modelInfo();
-  const dbOk = !interviewCol.error && !diagTable.error && !usageTable.error && !cronCol.error && !rateTable.error && !textTable.error && !postedCol.error && !entriesTable.error && !kindCol.error && !photoTable.error && !guard.error && guard.data === true && !guardVersion.error && Number(guardVersion.data) >= 11;
+  const dbOk = !interviewCol.error && !diagTable.error && !usageTable.error && !cronCol.error && !rateTable.error && !textTable.error && !postedCol.error && !entriesTable.error && !kindCol.error && !photoTable.error && !guard.error && guard.data === true && !guardVersion.error && Number(guardVersion.data) >= 12;
   const sources = activeSources();
   const checks: Check[] = [
     { id: "ai", label: `IA (${[...new Set([...ai.chains.main, ...ai.chains.fast].map((p) => p.name))].join(", ") || "aucune clé"})`, state: ai.configured ? "ok" : "todo", hint: "Ajoute GEMINI_API_KEY dans Vercel (clé gratuite sur aistudio.google.com), puis redéploie. GROQ_API_KEY et MISTRAL_API_KEY (gratuites aussi) répartissent la charge." },
-    { id: "db", label: "Base de données à jour", state: dbOk ? "ok" : "todo", hint: "Une mise à jour de la base est disponible (agenda, pages plus rapides, quota IA par personne, limites de requêtes, texte des annonces gardées, date de publication des annonces, dossier d'offre et type d'entretien, photo du profil, verrou du connecteur Claude et droits de travail du connecteur). Le script est juste en dessous." },
+    { id: "db", label: "Base de données à jour", state: dbOk ? "ok" : "todo", hint: "Une mise à jour de la base est disponible (agenda, pages plus rapides, quota IA par personne, limites de requêtes, texte des annonces gardées, date de publication des annonces, dossier d'offre et type d'entretien, photo du profil, verrou du connecteur Claude, droits de travail du connecteur et lecture de la boîte Gmail par le connecteur). Le script est juste en dessous." },
     { id: "cron", label: "Tâche automatique du matin", state: has("SUPABASE_SERVICE_ROLE_KEY", "CRON_SECRET") ? "ok" : "todo", hint: "Ajoute SUPABASE_SERVICE_ROLE_KEY et CRON_SECRET dans Vercel, puis redéploie." },
     { id: "gmail", label: "Connexion Gmail", state: has("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET") ? "ok" : "todo", hint: "Ajoute GOOGLE_CLIENT_ID et GOOGLE_CLIENT_SECRET dans Vercel, puis redéploie." },
     { id: "sources", label: "Sources d'offres automatiques", state: sources.length ? "ok" : "optional", hint: "Facultatif : Adzuna ou Jooble apportent des offres quand une personne lance sa recherche dans l'onglet Recherche (clé gratuite). Voir l'onglet Sources. Sans elles, le favori et le copier-coller suffisent." },

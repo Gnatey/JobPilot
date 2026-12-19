@@ -471,3 +471,21 @@ create or replace function oauth_guard_version() returns integer
 language sql immutable as $$ select 11 $$;
 revoke all on function oauth_guard_version() from public;
 grant execute on function oauth_guard_version() to authenticated;
+
+-- ===== Connecteur Claude : il lit la boîte Gmail de la personne, en lecture seule (mise à jour 12) =====
+-- Le connecteur gagne deux outils (lister les e-mails, lire un e-mail) pour traiter les alertes emploi et les réponses de recruteurs sans passer par l'IA gratuite de l'appli.
+-- Il lit Gmail LUI-MÊME, avec le jeton Google de la personne ; la table `gmail_accounts` reste fermée au jeton du connecteur (oauth_block, mise à jour 10) : cette fonction ne rend que
+-- le jeton CHIFFRÉ de la personne du jeton (jamais celui d'une autre), que seul le serveur de JobPilot sait ouvrir (clé de chiffrement hors base). Rien ne change pour une session normale.
+-- Additif et rejouable. Tant que ce bloc n'est pas lancé, les deux outils répondent « lance la mise à jour 12 » et le reste du connecteur marche comme avant.
+create or replace function oauth_gmail_token() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('token', refresh_token, 'email', email) from gmail_accounts where user_id = auth.uid()
+$$;
+revoke all on function oauth_gmail_token() from public;
+grant execute on function oauth_gmail_token() to authenticated;
+
+-- Numéro du verrou : l'Administration voit ainsi si la mise à jour 12 est faite (oauth_guard_ready() reste vrai avant comme après).
+create or replace function oauth_guard_version() returns integer
+language sql immutable as $$ select 12 $$;
+revoke all on function oauth_guard_version() from public;
+grant execute on function oauth_guard_version() to authenticated;

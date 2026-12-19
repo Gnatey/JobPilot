@@ -227,8 +227,30 @@ ok(`oauth_guard_ready() devient faux dès qu'UNE politique du tableau manque (${
   ok("après : il ne modifie TOUJOURS PAS un document (la modification d'un document déjà rangé se perd sans erreur) ni une candidature d'un autre", (await tryOp(token, upd("documents"))).n === 0 && (await tryOp(token, `with u as (update offers set title = 'x' where user_id = '${B}' returning 1) select count(*) n from u`)).n === 0);
   const del = await tryOp(token, `with d as (delete from offers where user_id = '${A}' returning 1) select count(*) n from d`);
   ok("après : il n'efface TOUJOURS RIEN (offres)", del.n === 0 && (await count(`select count(*) n from offers where user_id = '${A}'`)) === 1);
-  ok("oauth_guard_version() rend 11 aux personnes connectées, rien à un visiteur", (await probe(session, async () => (await db.query<{ v: number }>(`select oauth_guard_version() v`)).rows[0].v)) === 11 && (await probe({ uid: null, client: null, role: "anon" }, async () => tryExec("select oauth_guard_version()"))) !== "");
+  ok("oauth_guard_version() rend le dernier numéro (12 depuis la mise à jour 12) aux personnes connectées, rien à un visiteur", (await probe(session, async () => (await db.query<{ v: number }>(`select oauth_guard_version() v`)).rows[0].v)) === 12 && (await probe({ uid: null, client: null, role: "anon" }, async () => tryExec("select oauth_guard_version()"))) !== "");
   ok("après : le verrou est vrai", (await ready()) === true);
+}
+
+
+// ---------- Mise à jour 12 : le connecteur reçoit SON jeton Gmail chiffré par une fonction, jamais par la table ----------
+{
+  const C = "00000000-0000-4000-8000-00000000000c";
+  await db.exec(`update gmail_accounts set refresh_token = 'enc:v1:jeton-de-A' where user_id = '${A}'; update gmail_accounts set refresh_token = 'enc:v1:jeton-de-B' where user_id = '${B}'`);
+  const tok = (w: Who) => probe(w, async () => { try { return { v: (await db.query<{ v: { token?: string; email?: string } | null }>(`select oauth_gmail_token() v`)).rows[0].v, err: "" }; } catch (e) { return { v: null, err: (e as Error).message }; } });
+  const mine = await tok(token);
+  ok("oauth_gmail_token() rend au jeton SON propre jeton Gmail (celui de A), et rien d'autre que le jeton et l'adresse", mine.v?.token === "enc:v1:jeton-de-A" && Object.keys(mine.v ?? {}).sort().join() === "email,token", JSON.stringify(mine));
+  ok("jamais celui d'une autre personne : B, avec son propre jeton, reçoit le sien et non celui de A", (await tok({ uid: B, client: CLIENT })).v?.token === "enc:v1:jeton-de-B");
+  ok("une personne sans Gmail connecté reçoit null (jamais la ligne d'une autre)", (await tok({ uid: C, client: CLIENT })).v === null);
+  ok("un visiteur sans connexion n'a pas le droit de l'appeler", (await tok({ uid: null, client: null, role: "anon" })).err !== "");
+  ok("la table gmail_accounts reste FERMÉE au jeton (aucune ligne lue, aucune écriture)", (await tryOp(token, `select count(*) n from gmail_accounts`)).n === 0 && (await tryOp(token, `with u as (update gmail_accounts set email = 'x@x' where user_id = '${A}' returning 1) select count(*) n from u`)).n === 0 && (await tryOp(token, `select count(*) n from emails`)).n === 0);
+  ok("la fonction ne sert que de lecture : la table n'a pas changé après les appels", (await count(`select count(*) n from gmail_accounts where refresh_token like 'enc:v1:jeton-de-%'`)) === 2);
+  ok("le verrou reste vrai (oauth_guard_ready ne dépend pas de la mise à jour 12 : le connecteur sert avant et après)", (await ready()) === true);
+  // une base qui n'a que la mise à jour 11 : relancer le script ajoute la fonction et passe le numéro à 12
+  await db.exec(`drop function oauth_gmail_token(); create or replace function oauth_guard_version() returns integer language sql immutable as $$ select 11 $$`);
+  ok("avant : sans la mise à jour 12 la fonction n'existe pas, et le numéro est 11", (await tok(token)).err !== "" && (await probe(session, async () => (await db.query<{ v: number }>(`select oauth_guard_version() v`)).rows[0].v)) === 11);
+  const replay12 = await tryExec(file("upgrade.sql"));
+  ok("relancer le script cumulatif se passe sans erreur", replay12 === "", replay12);
+  ok("après : la fonction existe de nouveau et rend le jeton de A, le numéro est 12", (await tok(token)).v?.token === "enc:v1:jeton-de-A" && (await probe(session, async () => (await db.query<{ v: number }>(`select oauth_guard_version() v`)).rows[0].v)) === 12);
 }
 
 // ---------- La mise à jour 10 se rejoue sans erreur, et le script est le même partout ----------

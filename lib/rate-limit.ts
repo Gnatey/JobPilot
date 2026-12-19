@@ -14,6 +14,8 @@ export const LIMITS = {
   exportData: { max: 6, windowSec: 3600 },
   /** Test des sources d'offres (administration) : chaque appel consomme une requête du quota gratuit d'Adzuna et de Jooble. */
   testSources: { max: 10, windowSec: 3600 },
+  /** Lancement de la routine de Claude par le bouton (une session par appel, comptée dans l'abonnement Claude ; Anthropic limite à 30 par heure). */
+  claudeRun: { max: 6, windowSec: 3600 },
   /** « Vérifier les annonces » : chaque appel lit jusqu'à 6 pages de sites d'emploi (84 lignes = 14 appels). */
   checkAds: { max: 60, windowSec: 3600 },
   /** Photo du profil : chaque envoi range jusqu'à 150 Ko dans la base. */
@@ -24,6 +26,8 @@ export const LIMITS = {
   mcp: { max: 600, windowSec: 3600 },
   /** Connecteur Claude, outils qui appellent l'IA ou les sources d'offres (chercher, analyser, rédiger) : chaque appel use le quota gratuit partagé des IA et des sources. */
   mcpAi: { max: 80, windowSec: 3600 },
+  /** Lectures de la boîte Gmail par le connecteur Claude (lister ou lire un e-mail : chacune parle à Google). */
+  mcpMail: { max: 300, windowSec: 3600 },
   /** Décision sur la page de consentement du connecteur (autoriser / refuser) : quelques essais suffisent. */
   oauthDecision: { max: 20, windowSec: 600 },
 } as const;

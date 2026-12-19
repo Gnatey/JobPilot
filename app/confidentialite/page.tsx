@@ -56,8 +56,9 @@ export default function Confidentialite() {
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>Gmail sert uniquement à ranger les réponses de recruteurs et à lire tes alertes emploi, pour toi. La permission d'envoi, si tu l'actives, sert uniquement au récap du matin envoyé à ta propre adresse.</li>
           <li>Ces données ne sont ni vendues, ni utilisées pour de la publicité.</li>
-          <li>Personne ne lit tes emails : ils sont traités par programme. L'éditeur n'y accède, avec ton accord, que pour résoudre un problème que tu lui signales, ou si la loi l'exige.</li>
+          <li>Personne ne lit tes emails : ils sont traités par programme (sauf le cas du connecteur Claude, décrit plus bas, que tu actives toi-même). L'éditeur n'y accède, avec ton accord, que pour résoudre un problème que tu lui signales, ou si la loi l'exige.</li>
           <li>Elles ne servent pas à entraîner des modèles d'IA généralistes. Les extraits d'emails ne sont envoyés qu'à des fournisseurs d'IA qui indiquent ne pas entraîner leurs modèles avec ces contenus dans les conditions où JobPilot les utilise ; ils ne sont jamais envoyés à Mistral, dont l'offre gratuite peut servir à l'entraînement.</li>
+          <li>Connecteur Claude (facultatif, réservé au compte de l'éditeur, désactivé pour tous les autres comptes) : si tu relies Claude (Anthropic) à JobPilot, Claude peut lire ta boîte Gmail, en lecture seule, uniquement quand tu le lui demandes ou que tu as programmé une routine. Le texte des emails lus (expéditeur, objet, contenu, adresses des liens) est alors envoyé à Claude, dans ta conversation, et traité selon les conditions de ton compte Claude ; JobPilot n'envoie rien d'autre à Claude et n'écrit rien dans ta boîte (ni envoi, ni suppression, ni marquage). Le jeton Google reste chiffré dans la base : Claude ne le voit jamais. Tu retires l'accès de Claude dans Réglages › Connecteur Claude.</li>
           <li>Tu peux retirer l'accès à tout moment, depuis Réglages ou depuis ton compte Google : les emails ne sont plus lus.</li>
         </ul>
       </section>

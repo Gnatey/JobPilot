@@ -74,13 +74,13 @@ function setup(extra: Record<string, Row[]> = {}, opts: Parameters<typeof fakeSu
 // ---------- catalogue ----------
 {
   const names = TOOLS.map((t) => t.name);
-  ok("17 outils, noms uniques en snake_case de 64 signes au plus", TOOLS.length === 17 && new Set(names).size === 17 && names.every((n) => /^[a-z][a-z0-9_]{2,63}$/.test(n)));
-  ok("11 lectures et 6 écritures, exactement celles qu'on attend", TOOLS.filter((t) => t.readOnly).length === 11 && JSON.stringify(TOOLS.filter((t) => !t.readOnly).map((t) => t.name).sort()) === '["ajouter_au_dossier","analyser_offre","changer_statut","creer_candidature","decider_offre","generer_document"]');
+  ok("20 outils, noms uniques en snake_case de 64 signes au plus", TOOLS.length === 20 && new Set(names).size === 20 && names.every((n) => /^[a-z][a-z0-9_]{2,63}$/.test(n)));
+  ok("14 lectures et 6 écritures, exactement celles qu'on attend (les deux outils de courrier et le stock lisent seulement)", TOOLS.filter((t) => t.readOnly).length === 14 && TOOLS.filter((t) => t.readOnly).map((t) => t.name).includes("lister_offres_en_stock") && TOOLS.filter((t) => t.readOnly).map((t) => t.name).includes("lister_courriers") && TOOLS.filter((t) => t.readOnly).map((t) => t.name).includes("lire_courrier") && JSON.stringify(TOOLS.filter((t) => !t.readOnly).map((t) => t.name).sort()) === '["ajouter_au_dossier","analyser_offre","changer_statut","creer_candidature","decider_offre","generer_document"]');
   ok("aucun outil ne s'appelle supprimer / effacer / envoyer / retirer", names.every((n) => !/suppr|efface|delete|envoy|retir|send|remove|drop/i.test(n)));
   ok("chaque outil a une description d'au moins 60 signes et un schéma fermé", TOOLS.every((t) => t.description.length >= 60 && t.inputSchema.additionalProperties === false));
   ok("les écritures disent « sur demande » dans leur description", TOOLS.filter((t) => !t.readOnly).every((t) => /demande|confirmation/i.test(t.description)));
   const chaine = TOOLS.map((t) => t.description + JSON.stringify(t.inputSchema)).join(" ");
-  ok("aucune description n'annonce de lecture des e-mails reçus (seulement qu'ils sont exclus)", !/lit les e-mails|lire les e-mails de Gmail/i.test(chaine) && /JAMAIS fournis/.test(chaine));
+  ok("la lecture de Gmail n'est annoncée que par les deux outils de courrier ; les autres disent où la trouver", /lister_courriers/.test(TOOLS.find((t) => t.name === "voir_candidature")!.description) && !/JAMAIS fournis/.test(chaine) && TOOLS.filter((t) => /boîte Gmail/.test(t.description)).map((t) => t.name).join() === "lister_courriers");
 }
 
 // ---------- prune ----------
@@ -131,6 +131,26 @@ function setup(extra: Record<string, Row[]> = {}, opts: Parameters<typeof fakeSu
   ok("lister_offres_a_trier : score d'analyse joint, trop senior marqué", rec.data?.offres[1].score_analyse_pourcent === 77 && rec.data.offres[1].trop_senior === true);
   ok("lister_offres_a_trier : tri par score", (await t.call("lister_offres_a_trier", { tri: "score" })).data?.offres[0].poste === "Chef de projet SI");
   ok("lister_offres_a_trier : l'extrait est un champ « donnée non fiable »", /extrait_donnee_non_fiable/.test(rec.text) && !/"extrait":/.test(rec.text));
+  // Le stock : offres analysées, sans décision et sans ligne de Suivi
+  const S1 = id(81), S2 = id(82), S3 = id(83), S4 = id(84), S5 = id(85);
+  const stk = setup({ offers: [
+    ...seed().offers,
+    { id: S1, user_id: U, title: "Data Analyst", company: "Alpha", location: "Paris", source: "free-work", url: "https://example.test/s1", score: 88, decision: null, created_at: "2026-12-17T08:00:00Z" },
+    { id: S2, user_id: U, title: "BI Analyst", company: "Beta2", location: "Lyon", source: "wttj", url: "https://example.test/s2", score: 72, decision: null, created_at: "2026-12-05T08:00:00Z" },
+    { id: S3, user_id: U, title: "Analyste", company: "Gamma2", source: "apec", url: "https://example.test/s3", score: 55, decision: null, created_at: "2026-12-01T08:00:00Z" },
+    { id: S4, user_id: U, title: "Déjà écartée", company: "Delta2", score: 90, decision: "rejected", created_at: "2026-12-10T08:00:00Z" },
+    { id: S5, user_id: U, title: "Déjà dans le Suivi", company: "Eps", score: 95, decision: null, created_at: "2026-12-10T08:00:00Z" },
+    { id: id(86), user_id: "autre-personne", title: "À quelqu'un d'autre", company: "Zed", score: 99, decision: null, created_at: "2026-12-10T08:00:00Z" },
+  ], applications: [...seed().applications, app({ id: id(91), company: "Eps", title: "Déjà dans le Suivi", status: "a_postuler", offer_id: S5 })] });
+  const sto = await stk.call("lister_offres_en_stock");
+  ok("lister_offres_en_stock : seulement sans décision, sans ligne de Suivi, à elle (3 sur 6)", sto.data?.total_en_stock === 3 && sto.data.offres.length === 3 && sto.data.offres.every((o: { id: string }) => [S1, S2, S3].includes(o.id)), JSON.stringify(sto.data?.total_en_stock));
+  ok("lister_offres_en_stock : meilleur score d'abord, compteurs 70 % et plus et à revérifier", sto.data?.offres[0].id === S1 && sto.data.offres[2].id === S3 && sto.data.dont_70_et_plus === 2 && sto.data.dont_a_reverifier_plus_de_7_jours === 2);
+  ok("lister_offres_en_stock : l'âge de l'analyse est rendu en jours", sto.data?.offres[0].analysee_il_y_a_jours === 1 && sto.data.offres[2].analysee_il_y_a_jours === 17);
+  const old = await stk.call("lister_offres_en_stock", { tri: "anciennes" });
+  ok("lister_offres_en_stock : tri=anciennes pour la vérification du lendemain", old.data?.offres[0].id === S3 && old.data.offres[2].id === S1);
+  const filt = await stk.call("lister_offres_en_stock", { score_min: 70, limite: 1, decalage: 1 });
+  ok("lister_offres_en_stock : score_min, limite et décalage ; le total ne bouge pas", filt.data?.correspondant_au_filtre === 2 && filt.data.offres.length === 1 && filt.data.offres[0].id === S2 && filt.data.total_en_stock === 3);
+  ok("lister_offres_en_stock : lecture seule, aucune table interdite lue, aucune écriture", TOOLS.find((t) => t.name === "lister_offres_en_stock")?.readOnly === true && !/SECRET/.test(sto.text) && !stk.log.some((l) => /^(select|read) (emails|gmail_accounts|profiles)/.test(l)) && !stk.log.some((l) => /^(insert|update|delete|upsert) /.test(l)), stk.log.join("|"));
 
   const o1 = await t.call("voir_offre", { id: O1 });
   ok("voir_offre : offre analysée, fiche sans `hand`, analyse, texte non fiable", o1.data?.analysee === true && !JSON.stringify(o1.data.fiche).includes('"hand"') && o1.data.analyse.verdict === "Bon fit" && /donnee_non_fiable/.test(Object.keys(o1.data).join()));

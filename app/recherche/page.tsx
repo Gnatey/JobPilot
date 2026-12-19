@@ -24,6 +24,7 @@ import { ChipGroup } from "@/components/ui/chip-group";
 import { OtherBoards } from "@/components/other-boards";
 import { CompanyDirectory } from "@/components/company-directory";
 import { SearchAlerts } from "@/components/search-alerts";
+import { AskClaude } from "@/components/ask-claude";
 import { useFeedback } from "@/components/ui/feedback";
 import { refreshBadges } from "@/components/nav";
 import { prepareLoop, shortfallNote } from "@/lib/day-loop";
@@ -448,6 +449,8 @@ export default function Recherche() {
               </div>
             </section>
           )}
+
+          <AskClaude />
 
           <details className="card group mb-8">
             <summary className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 p-5 md:px-6">

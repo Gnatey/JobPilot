@@ -51,6 +51,7 @@ export default async function Parametres({ searchParams }: { searchParams: Promi
   let mcpLog: McpLogRow[] | null = null;
   let guard: "ok" | "absent" | "inconnu" = "inconnu";
   let work: "ok" | "absent" | "inconnu" = "inconnu";
+  let mail: "ok" | "absent" | "inconnu" = "inconnu";
   if (admin) {
     try { must(await supabase.from("mcp_log").delete().lt("at", new Date(Date.now() - 60 * 864e5).toISOString()), "Le journal du connecteur"); } catch { /* au mieux : la table peut manquer (mise à jour 10) */ }
     const [logRes, guardRes, versionRes] = await Promise.all([
@@ -61,6 +62,7 @@ export default async function Parametres({ searchParams }: { searchParams: Promi
     mcpLog = logRes.error ? null : ((logRes.data ?? []) as McpLogRow[]);
     guard = guardRes.error ? "absent" : guardRes.data === true ? "ok" : "absent";
     work = versionRes.error ? "absent" : Number(versionRes.data) >= 11 ? "ok" : "absent";
+    mail = versionRes.error ? "absent" : Number(versionRes.data) >= 12 ? "ok" : "absent"; // mise à jour 12 : lecture de la boîte Gmail par le connecteur
   }
 
   const gmailIssue = profile.preferences.gmail_issue ?? null;
@@ -80,7 +82,7 @@ export default async function Parametres({ searchParams }: { searchParams: Promi
 
       {admin && (
         <Section title="Connecteur Claude" id="claude">
-          <ClaudeConnector url={`${siteUrl()}/api/mcp`} configured={allowedClientIds(process.env).length > 0} guard={guard} work={work} log={mcpLog} />
+          <ClaudeConnector url={`${siteUrl()}/api/mcp`} configured={allowedClientIds(process.env).length > 0} guard={guard} work={work} mail={mail} log={mcpLog} />
         </Section>
       )}
 

@@ -106,7 +106,7 @@ const callTool = (name: string, args: unknown = {}) => JSON.stringify({ jsonrpc:
   const init = await t.run({ body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "claude", version: "1" } } }) });
   ok("initialize : 200 JSON, jamais mis en cache", init.status === 200 && init.headers["Cache-Control"] === "no-store" && /^application\/json/.test(init.headers["Content-Type"]) && parse(init).result.serverInfo.name === "jobpilot");
   const list = await t.run();
-  ok("tools/list : 17 outils (12 de suivi + 5 de travail)", parse(list).result.tools.length === 17);
+  ok("tools/list : 20 outils (13 de suivi + 5 de travail + 2 de courrier)", parse(list).result.tools.length === 20);
   const note = await t.run({ body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) });
   ok("notification : 202 sans corps", note.status === 202 && note.body === undefined && note.headers["Cache-Control"] === "no-store");
   const call = await t.run({ body: callTool("lister_candidatures") });
