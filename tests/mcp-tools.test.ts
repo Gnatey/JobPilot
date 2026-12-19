@@ -1,4 +1,4 @@
-// Connecteur Claude : les 12 outils sur une fausse base. Ce que le test garantit :
+// Connecteur Claude : les 12 outils de suivi (les 4 outils de travail sont dans mcp-actions.test.ts) sur une fausse base. Ce que le test garantit :
 //  - rien de Gmail, de la photo, des secrets du profil ne sort, et ces tables ne sont même pas lues ;
 //  - les textes venus de tiers ou collés par la personne ne sont que dans des champs « …_donnee_non_fiable » ;
 //  - aucun outil n'efface ; les trois écritures font ce qu'elles disent, et rien de plus.
@@ -74,8 +74,8 @@ function setup(extra: Record<string, Row[]> = {}, opts: Parameters<typeof fakeSu
 // ---------- catalogue ----------
 {
   const names = TOOLS.map((t) => t.name);
-  ok("12 outils, noms uniques en snake_case de 64 signes au plus", TOOLS.length === 12 && new Set(names).size === 12 && names.every((n) => /^[a-z][a-z0-9_]{2,63}$/.test(n)));
-  ok("9 lectures et 3 écritures, exactement celles qu'on attend", TOOLS.filter((t) => t.readOnly).length === 9 && JSON.stringify(TOOLS.filter((t) => !t.readOnly).map((t) => t.name).sort()) === '["ajouter_au_dossier","changer_statut","creer_candidature"]');
+  ok("16 outils, noms uniques en snake_case de 64 signes au plus", TOOLS.length === 16 && new Set(names).size === 16 && names.every((n) => /^[a-z][a-z0-9_]{2,63}$/.test(n)));
+  ok("10 lectures et 6 écritures, exactement celles qu'on attend", TOOLS.filter((t) => t.readOnly).length === 10 && JSON.stringify(TOOLS.filter((t) => !t.readOnly).map((t) => t.name).sort()) === '["ajouter_au_dossier","analyser_offre","changer_statut","creer_candidature","decider_offre","generer_document"]');
   ok("aucun outil ne s'appelle supprimer / effacer / envoyer / retirer", names.every((n) => !/suppr|efface|delete|envoy|retir|send|remove|drop/i.test(n)));
   ok("chaque outil a une description d'au moins 60 signes et un schéma fermé", TOOLS.every((t) => t.description.length >= 60 && t.inputSchema.additionalProperties === false));
   ok("les écritures disent « sur demande » dans leur description", TOOLS.filter((t) => !t.readOnly).every((t) => /demande|confirmation/i.test(t.description)));

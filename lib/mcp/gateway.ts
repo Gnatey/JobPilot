@@ -74,7 +74,7 @@ export async function handleHttp(req: GatewayReq, deps: GatewayDeps): Promise<Ga
   }
 
   const parsed = parseBody(await req.text());
-  const reply = parsed.ok ? await handleMessage<McpCtx>(parsed.value, TOOLS, { sb, userId: verdict.userId, today: deps.today(), now: deps.now() }, (c) => deps.log(sb, verdict.userId, c)) : parsed.reply;
+  const reply = parsed.ok ? await handleMessage<McpCtx>(parsed.value, TOOLS, { sb, userId: verdict.userId, email: verdict.email, today: deps.today(), now: deps.now() }, (c) => deps.log(sb, verdict.userId, c)) : parsed.reply;
   if (reply.status === 202) return { status: 202, headers: { "Cache-Control": "no-store" } };
   return json(200, reply.body);
 }

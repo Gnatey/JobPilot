@@ -22,6 +22,8 @@ export const LIMITS = {
   spontaneous: { max: 30, windowSec: 3600 },
   /** Connecteur Claude (/api/mcp) : chaque message (ouverture, liste des outils, appel) compte ; une conversation en fait quelques dizaines, une boucle folle en ferait des milliers. */
   mcp: { max: 600, windowSec: 3600 },
+  /** Connecteur Claude, outils qui appellent l'IA ou les sources d'offres (chercher, analyser, rédiger) : chaque appel use le quota gratuit partagé des IA et des sources. */
+  mcpAi: { max: 80, windowSec: 3600 },
   /** Décision sur la page de consentement du connecteur (autoriser / refuser) : quelques essais suffisent. */
   oauthDecision: { max: 20, windowSec: 600 },
 } as const;

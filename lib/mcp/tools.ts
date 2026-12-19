@@ -22,7 +22,8 @@ import { companyKey, knownCompany, roleTitle } from "../offer-dups";
 import { CHANNELS, STATUSES, isNeverSent, statusLabel, type Application, type StatusId } from "../types";
 import { ToolError, type Schema, type ToolDef } from "./protocol";
 
-export type McpCtx = { sb: SupabaseClient; userId: string; today: string; now: Date };
+import { ACTION_TOOLS, type McpCtx } from "./actions";
+export type { McpCtx };
 
 // ---------- Aides ----------
 
@@ -478,4 +479,4 @@ const createApp: ToolDef<McpCtx> = {
   },
 };
 
-export const TOOLS: readonly ToolDef<McpCtx>[] = [overview, listApps, showApp, listRecos, showOffer, showProfile, listDocs, showDoc, stats, addToDossier, setStatus, createApp];
+export const TOOLS: readonly ToolDef<McpCtx>[] = [overview, listApps, showApp, listRecos, showOffer, showProfile, listDocs, showDoc, stats, addToDossier, setStatus, createApp, ...ACTION_TOOLS];

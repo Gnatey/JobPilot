@@ -363,7 +363,7 @@ create policy "own rows" on profile_photos for all using (user_id = auth.uid()) 
 -- Ce bloc ferme cette porte : des politiques RESTRICTIVES (elles s'ajoutent aux politiques « own rows », elles ne les remplacent pas) ne laissent passer un jeton
 -- portant `client_id` que là où lib/mcp/access.ts le permet. Une session normale (sans `client_id`) n'est jamais touchée : l'appli fonctionne exactement comme avant.
 --   rien du tout : profil brut (il porte le lien secret de l'agenda), Gmail, e-mails, photo, usage d'IA, diagnostics, analyses, recherches enregistrées ;
---   lecture seule : offres, historique des étapes, documents, recommandations, textes d'annonces gardés ;
+--   lecture seule : historique des étapes, textes d'annonces gardés ; offres : lecture, ajout, modification ; documents : lecture et ajout ; recommandations : lecture et modification (mise à jour 11) ;
 --   candidatures : lecture, création, modification, jamais d'effacement ; éléments du dossier : lecture et ajout ;
 --   journal du connecteur : le jeton y écrit, sans pouvoir le lire, le corriger ni l'effacer.
 -- Additif et rejouable. Tant que ce bloc n'est pas lancé, le connecteur refuse de servir (oauth_guard_ready() renvoie faux ou n'existe pas).
@@ -394,11 +394,11 @@ begin
     execute format('drop policy if exists oauth_no_select on public.%I', t);
     execute format('create policy oauth_no_select on public.%I as restrictive for select to authenticated using ((auth.jwt() ->> ''client_id'') is null)', t);
   end loop;
-  foreach t in array array['offers', 'status_history', 'documents', 'recommendations', 'application_texts'] loop
+  foreach t in array array['status_history', 'recommendations', 'application_texts'] loop
     execute format('drop policy if exists oauth_no_insert on public.%I', t);
     execute format('create policy oauth_no_insert on public.%I as restrictive for insert to authenticated with check ((auth.jwt() ->> ''client_id'') is null)', t);
   end loop;
-  foreach t in array array['offers', 'status_history', 'documents', 'recommendations', 'application_texts', 'application_entries', 'mcp_log'] loop
+  foreach t in array array['status_history', 'documents', 'application_texts', 'application_entries', 'mcp_log'] loop
     execute format('drop policy if exists oauth_no_update on public.%I', t);
     execute format('create policy oauth_no_update on public.%I as restrictive for update to authenticated using ((auth.jwt() ->> ''client_id'') is null) with check ((auth.jwt() ->> ''client_id'') is null)', t);
   end loop;
@@ -437,8 +437,8 @@ language sql stable security definer set search_path = public, pg_catalog as $$
         ('profiles', 'oauth_block'), ('gmail_accounts', 'oauth_block'), ('emails', 'oauth_block'), ('insights', 'oauth_block'),
         ('searches', 'oauth_block'), ('diagnostics', 'oauth_block'), ('ai_usage', 'oauth_block'), ('profile_photos', 'oauth_block'),
         ('mcp_log', 'oauth_no_select'),
-        ('offers', 'oauth_no_insert'), ('status_history', 'oauth_no_insert'), ('documents', 'oauth_no_insert'), ('recommendations', 'oauth_no_insert'), ('application_texts', 'oauth_no_insert'),
-        ('offers', 'oauth_no_update'), ('status_history', 'oauth_no_update'), ('documents', 'oauth_no_update'), ('recommendations', 'oauth_no_update'), ('application_texts', 'oauth_no_update'), ('application_entries', 'oauth_no_update'), ('mcp_log', 'oauth_no_update'),
+        ('status_history', 'oauth_no_insert'), ('recommendations', 'oauth_no_insert'), ('application_texts', 'oauth_no_insert'),
+        ('status_history', 'oauth_no_update'), ('documents', 'oauth_no_update'), ('application_texts', 'oauth_no_update'), ('application_entries', 'oauth_no_update'), ('mcp_log', 'oauth_no_update'),
         ('offers', 'oauth_no_delete'), ('status_history', 'oauth_no_delete'), ('documents', 'oauth_no_delete'), ('recommendations', 'oauth_no_delete'), ('application_texts', 'oauth_no_delete'), ('application_entries', 'oauth_no_delete'), ('applications', 'oauth_no_delete'), ('mcp_log', 'oauth_no_delete')
       ) as want(t, p)
       where not exists (
@@ -455,3 +455,19 @@ language sql stable security definer set search_path = public, pg_catalog as $$
 $$;
 revoke all on function oauth_guard_ready() from public;
 grant execute on function oauth_guard_ready() to authenticated;
+
+-- ===== Connecteur Claude : il cherche, analyse, classe et rédige pour la personne (mise à jour 11) =====
+-- Le connecteur gagne de quoi DÉPOSER du travail, jamais d'effacer : offres (lecture, ajout, modification : l'analyse et la décision), documents (lecture et ajout : CV, lettres,
+-- messages), recommandations (lecture et modification : « analysée », « écartée »). Rien n'est supprimable depuis le connecteur, nulle part. Le reste ne change pas.
+-- Le bloc de la mise à jour 10 ci-dessus donne déjà ces droits sur une base neuve ; ce bloc retire, sur une base où la mise à jour 10 avait déjà été lancée, les anciennes
+-- politiques restrictives devenues trop strictes. Additif et rejouable. Une session normale (sans `client_id`) n'est jamais touchée.
+drop policy if exists oauth_no_insert on public.offers;
+drop policy if exists oauth_no_insert on public.documents;
+drop policy if exists oauth_no_update on public.offers;
+drop policy if exists oauth_no_update on public.recommendations;
+
+-- Numéro du verrou : l'Administration voit ainsi si la mise à jour 11 est faite (oauth_guard_ready() reste vrai avant comme après).
+create or replace function oauth_guard_version() returns integer
+language sql immutable as $$ select 11 $$;
+revoke all on function oauth_guard_version() from public;
+grant execute on function oauth_guard_version() to authenticated;

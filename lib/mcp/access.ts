@@ -21,7 +21,10 @@ const A = (...allowed: Cmd[]): Access => ({ select: allowed.includes("select"), 
  *  - Rien : Gmail (jeton chiffré, e-mails : règle « Limited Use » de Google, la page Confidentialité promet qu'ils ne partent qu'aux IA qui n'apprennent pas),
  *    photo, usage d'IA, diagnostics de CV, analyses d'auto-amélioration, recherches enregistrées, et le profil brut (il porte le lien secret de l'agenda :
  *    le connecteur lit le profil par la fonction `oauth_profile()`, qui le retire).
- *  - Lecture seule : offres, historique des statuts, documents (CV, lettres, messages), recommandations, textes d'annonces gardés.
+ *  - Lecture seule : historique des statuts, textes d'annonces gardés.
+ *  - Offres : lecture, ajout et modification (le connecteur analyse une offre et la classe : paquet 57, mise à jour 11). Documents (CV, lettres, messages) : lecture et ajout,
+ *    jamais de modification. Recommandations : lecture et modification (« analysée », « écartée »), jamais d'ajout ni d'effacement.
+ *  - Aucune suppression, nulle part : le connecteur dépose du travail, il n'en efface pas.
  *  - Candidatures : lecture, création et changement (statut, notes…), jamais de suppression. Éléments du dossier : lecture et ajout (jamais de modification ni d'effacement).
  *  - Journal du connecteur (`mcp_log`) : le jeton n'écrit que dans ce journal, il ne peut ni le lire ni le corriger ni l'effacer.
  */
@@ -34,10 +37,10 @@ export const OAUTH_ACCESS: Readonly<Record<string, Access>> = {
   diagnostics: A(),
   ai_usage: A(),
   profile_photos: A(),
-  offers: A("select"),
+  offers: A("select", "insert", "update"),
   status_history: A("select"),
-  documents: A("select"),
-  recommendations: A("select"),
+  documents: A("select", "insert"),
+  recommendations: A("select", "update"),
   application_texts: A("select"),
   applications: A("select", "insert", "update"),
   application_entries: A("select", "insert"),

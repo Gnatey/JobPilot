@@ -7,12 +7,14 @@ type Props = { authorizationId: string; clientName: string; callbackHost: string
 /** Ce que Claude pourra faire et ne pourra pas faire : écrit en dur, d'après lib/mcp/access.ts (une table de la base ne figure ici que si le verrou la laisse passer). */
 const CAN = [
   "Lire tes candidatures, tes offres, tes documents (CV, lettres, messages), ton profil et tes statistiques.",
+  "Chercher des offres pour toi, les analyser (score et écarts), les ranger dans Offres & CV ou les écarter.",
+  "Rédiger un CV, une lettre ou un message pour une offre : ils sont rangés dans JobPilot, à relire avant d'envoyer.",
   "Ajouter une note ou un message au dossier d'une candidature, changer son étape, créer une candidature.",
 ];
 const CANNOT = [
   "Lire tes e-mails de recruteurs ni ton accès Gmail, ni ta photo, ni le lien secret de ton agenda.",
-  "Supprimer quoi que ce soit, ni modifier tes offres, tes documents ou ton profil.",
-  "Envoyer un e-mail ou un message à ta place.",
+  "Supprimer quoi que ce soit, ni modifier ton profil ou un document déjà rangé.",
+  "Envoyer un e-mail, un message ou une candidature à ta place : ce qu'il prépare, c'est toi qui l'envoies.",
 ];
 
 export function OauthConsent({ authorizationId, clientName, callbackHost, scopes }: Props) {
@@ -35,7 +37,7 @@ export function OauthConsent({ authorizationId, clientName, callbackHost, scopes
 
   return (
     <div className="w-full max-w-md">
-      <h1 className="display text-[2rem]">Autoriser {clientName} à lire JobPilot ?</h1>
+      <h1 className="display text-[2rem]">Autoriser {clientName} à travailler dans JobPilot ?</h1>
       <p className="mt-2 text-muted">Tu es le seul à pouvoir donner cet accès : il ne vaut que pour tes données, jamais pour celles d'un autre compte.</p>
       <div className="mt-5 space-y-4 rounded-2xl border border-line p-4 text-sm">
         <div>

@@ -212,6 +212,25 @@ ok(`oauth_guard_ready() devient faux dès qu'UNE politique du tableau manque (${
   await db.exec(`drop table public.recette_demo; drop table public.recette_sans_rls`);
 }
 
+// ---------- Mise à jour 11 : une base qui a DÉJÀ la mise à jour 10 d'avant (offres et recommandations fermées en écriture) s'ouvre en relançant le script ----------
+{
+  const oldPolicy = (cmd: "insert" | "update", t: string) => `drop policy if exists oauth_no_${cmd} on public.${t}; create policy oauth_no_${cmd} on public.${t} as restrictive for ${cmd} to authenticated ${cmd === "update" ? "using ((auth.jwt() ->> 'client_id') is null) " : ""}with check ((auth.jwt() ->> 'client_id') is null)`;
+  const hasPolicy = async (cmd: string, t: string) => (await count(`select count(*) n from pg_policies where schemaname = 'public' and tablename = '${t}' and policyname = 'oauth_no_${cmd}'`)) === 1;
+  await db.exec([oldPolicy("insert", "offers"), oldPolicy("insert", "documents"), oldPolicy("update", "offers"), oldPolicy("update", "recommendations")].join(";\n"));
+  const upd = (t: string) => `with u as (update ${t} set user_id = user_id where user_id = '${A}' returning 1) select count(*) n from u`;
+  ok("avant : une base de l'ancienne mise à jour 10 refuse au jeton de modifier une offre et une recommandation", (await tryOp(token, upd("offers"))).n === 0 && (await tryOp(token, upd("recommendations"))).n === 0);
+  ok("avant : et sa session normale n'est pas gênée", (await tryOp(session, upd("offers"))).n === 1);
+  const replay = await tryExec(file("upgrade.sql"));
+  ok("relancer le script cumulatif sur cette base se passe sans erreur", replay === "", replay);
+  ok("après : les quatre anciennes politiques ont disparu, les autres restent", !(await hasPolicy("insert", "offers")) && !(await hasPolicy("insert", "documents")) && !(await hasPolicy("update", "offers")) && !(await hasPolicy("update", "recommendations")) && (await hasPolicy("update", "documents")) && (await hasPolicy("insert", "recommendations")) && (await hasPolicy("delete", "offers")));
+  ok("après : le jeton modifie une offre et une recommandation à lui", (await tryOp(token, upd("offers"))).n === 1 && (await tryOp(token, upd("recommendations"))).n === 1);
+  ok("après : il ne modifie TOUJOURS PAS un document (la modification d'un document déjà rangé se perd sans erreur) ni une candidature d'un autre", (await tryOp(token, upd("documents"))).n === 0 && (await tryOp(token, `with u as (update offers set title = 'x' where user_id = '${B}' returning 1) select count(*) n from u`)).n === 0);
+  const del = await tryOp(token, `with d as (delete from offers where user_id = '${A}' returning 1) select count(*) n from d`);
+  ok("après : il n'efface TOUJOURS RIEN (offres)", del.n === 0 && (await count(`select count(*) n from offers where user_id = '${A}'`)) === 1);
+  ok("oauth_guard_version() rend 11 aux personnes connectées, rien à un visiteur", (await probe(session, async () => (await db.query<{ v: number }>(`select oauth_guard_version() v`)).rows[0].v)) === 11 && (await probe({ uid: null, client: null, role: "anon" }, async () => tryExec("select oauth_guard_version()"))) !== "");
+  ok("après : le verrou est vrai", (await ready()) === true);
+}
+
 // ---------- La mise à jour 10 se rejoue sans erreur, et le script est le même partout ----------
 {
   const again = await tryExec(file("upgrade.sql"));
