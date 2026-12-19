@@ -406,6 +406,17 @@ begin
     execute format('drop policy if exists oauth_no_delete on public.%I', t);
     execute format('create policy oauth_no_delete on public.%I as restrictive for delete to authenticated using ((auth.jwt() ->> ''client_id'') is null)', t);
   end loop;
+  -- Toute AUTRE table de la base (par exemple celles d'une autre appli qui partage ce projet Supabase) : fermée aux jetons du connecteur, dans le doute.
+  -- Rien ne change pour une session normale (sans `client_id`). Sans effet sur une table dont la sécurité par ligne est coupée (elle est alors déjà ouverte à toute clé publique).
+  -- Une table créée plus tard reste fermée au connecteur (il s'éteint) jusqu'à ce que ce script soit relancé.
+  for t in
+    select c.relname::text from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r' and c.relname <> 'rate_hits'
+      and not exists (select 1 from pg_policies q where q.schemaname = 'public' and q.tablename = c.relname and q.policyname like 'oauth\_%' and q.permissive = 'RESTRICTIVE')
+  loop
+    execute format('drop policy if exists oauth_block on public.%I', t);
+    execute format('create policy oauth_block on public.%I as restrictive for all to authenticated using ((auth.jwt() ->> ''client_id'') is null) with check ((auth.jwt() ->> ''client_id'') is null)', t);
+  end loop;
 end $$;
 
 -- Le profil pour le connecteur : le profil brut lui est fermé (il contient le lien secret de l'agenda), cette fonction le rend sans ce lien.

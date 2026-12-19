@@ -188,6 +188,30 @@ ok(`oauth_guard_ready() devient faux dès qu'UNE politique du tableau manque (${
   ok("oauth_guard_ready() est faux si mcp_log disparaît", (await guardAfter(`drop table mcp_log`)) === false);
 }
 
+// ---------- Une AUTRE appli partage le projet Supabase (cas réel du 19 décembre : tables recette_*) ----------
+// Le verrou refuse de s'ouvrir tant qu'une table lui est inconnue ; relancer la mise à jour 10 ferme ces tables aux jetons du connecteur,
+// sans rien changer pour une session normale (l'autre appli continue de lire et d'écrire comme avant).
+{
+  await db.exec(`
+    create table public.recette_demo (id int primary key, user_id uuid, v text);
+    alter table public.recette_demo enable row level security;
+    create policy "tous" on public.recette_demo for all to authenticated using (true) with check (true);
+    create table public.recette_sans_rls (id int primary key, v text);
+    insert into public.recette_demo values (1, '${A}', 'x'); insert into public.recette_sans_rls values (1, 'y');
+  `);
+  ok("une table d'une autre appli éteint le verrou (connecteur fermé) tant que la mise à jour n'a pas été relancée", (await ready()) === false);
+  const replay = await tryExec(file("upgrade.sql"));
+  ok("relancer la mise à jour 10 se passe sans erreur avec des tables d'une autre appli", replay === "", replay);
+  ok("après la mise à jour, le verrou est de nouveau vrai", (await ready()) === true);
+  ok("la table d'une autre appli est fermée au jeton du connecteur (lecture)", (await tryOp(token, `select count(*) n from recette_demo`)).n === 0);
+  ok("la table d'une autre appli est fermée au jeton du connecteur (écriture)", (await tryOp(token, `with u as (update recette_demo set v = 'z' returning 1) select count(*) n from u`)).n === 0);
+  ok("l'autre appli lit comme avant avec une session normale", (await tryOp(session, `select count(*) n from recette_demo`)).n === 1);
+  ok("l'autre appli écrit comme avant avec une session normale", (await tryOp(session, `with u as (update recette_demo set v = 'z' returning 1) select count(*) n from u`)).n === 1);
+  ok("une table sans sécurité par ligne n'est pas modifiée (pas de sécurité par ligne forcée chez l'autre appli)", (await db.query<{ r: boolean }>(`select relrowsecurity r from pg_class where oid = 'public.recette_sans_rls'::regclass`)).rows[0].r === false);
+  ok("les politiques de JobPilot n'ont pas bougé (mêmes politiques restrictives qu'avant, plus celles des tables étrangères)", (await count(`select count(*) n from pg_policies where schemaname = 'public' and permissive = 'RESTRICTIVE' and tablename not like 'recette\\_%'`)) === expectedPolicies().length);
+  await db.exec(`drop table public.recette_demo; drop table public.recette_sans_rls`);
+}
+
 // ---------- La mise à jour 10 se rejoue sans erreur, et le script est le même partout ----------
 {
   const again = await tryExec(file("upgrade.sql"));
