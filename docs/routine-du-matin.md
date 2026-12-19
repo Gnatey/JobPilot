@@ -51,8 +51,7 @@ Avant de préparer du nouveau, vérifie que ce qui est déjà là existe encore 
 lister_offres_a_trier, tri score, jusqu'à 50 puis la suite avec decalage. Pour CHAQUE offre, sans plafond de nombre, même s'il y en a plus de 10 (c'est le TRI qui se fait d'abord ; les pièces viennent après, partie I) :
 - ne passe pas les critères, ou annonce retirée → decider_offre ecarter avec la vraie raison ;
 - sinon lis le texte (partie K ; voir_offre rend le texte déjà gardé), puis analyse (partie J, avec reco_id) ;
-- score d'au moins 70 % → decider_offre postuler : l'offre passe dans Offres & CV, ligne « À postuler » ;
-- en dessous de 70 % → decider_offre ecarter avec la raison la plus juste.
+- sinon (elle passe les critères) : l'analyse la range dans Offres & CV, SANS décision : elle rejoint le stock, classée par score. Le score ne fait JAMAIS écarter une offre (aucun seuil : Juliana n'a pas encore décidé de cette partie ; ne propose pas de seuil, ne l'invente pas). Seule la partie G fait passer des offres du stock en « À postuler ».
 Une offre ne reste jamais « non lue » : si la page est illisible, travaille sur le texte gardé (analyse « estimée ») et dis-le dans le rapport.
 
 ════════ F. TRI D'OFFRES & CV (modes 1 et 2, et 3) ════════
@@ -60,12 +59,12 @@ a) Les lignes « À postuler » et « À analyser » qui étaient déjà là et 
 b) Les offres analysées non décidées (le stock) : tri seulement. Ce qui ne passe plus les critères ou n'est plus en ligne est écarté (decider_offre ecarter) ; ce qui passe reste dans le stock, classé par score. Une offre du stock ne reçoit des pièces que quand G la pioche.
 
 ════════ G. COMPLÉTER JUSQU'À 10 PRÊTES DEPUIS LE STOCK (modes 1 et 3 ; mode 2 : jusqu'à N) ════════
-Après E et F, recompte les prêtes. S'il en manque, pioche dans le stock (lister_offres_en_stock tri score, score_min 70, meilleur score d'abord) jusqu'à 10 (mode 2 : N de plus, quel que soit le nombre déjà prêtes) : pour chaque offre, revérifie qu'elle est en ligne et qu'aucun critère n'est violé, puis decider_offre postuler. Les pièces viennent en I.
+Après E et F, recompte les prêtes. S'il en manque, pioche dans le stock (lister_offres_en_stock tri score, sans score_min, meilleur score d'abord : aucun seuil de score) jusqu'à 10 (mode 2 : N de plus, quel que soit le nombre déjà prêtes) : pour chaque offre, revérifie qu'elle est en ligne et qu'aucun critère n'est violé, puis decider_offre postuler. Les pièces viennent en I.
 Le stock ne suffit pas : modes 1 et 3, tu t'arrêtes et tu le dis (« stock épuisé : va dans Recherche, Préparer ma journée ») ; mode 2, tu passes à H.
 
 ════════ H. RECHERCHE SUR INTERNET (mode 2 seulement, et seulement s'il en manque après G) ════════
 Cherche pour chaque cible du profil, France entière. Sources, dans cet ordre (voir K pour la lecture) : chercher_offres de JobPilot (Adzuna et Jooble, côté serveur : jamais bloqué par le réseau de la session ; pages 1 à 3 puis intitulés voisins des cibles) ; le connecteur Indeed (search_jobs puis get_job_details) ; la recherche web site par site. Ne t'arrête pas à une source ; une source qui répond en erreur est notée et tu passes à la suivante.
-Trie : analyse (partie J, avec lien) toutes les offres valables, sans plafond de nombre, les plus proches du profil d'abord. Les meilleures (au plus le nombre qui manque) passent en « À postuler » (decider_offre postuler) puis reçoivent leurs pièces (partie I) ; toutes les autres offres valables (70 % et plus) restent analysées dans le stock, rangées par score, sans pièces ; en dessous de 70 %, ne range rien.
+Trie : analyse (partie J, avec lien) toutes les offres valables, sans plafond de nombre, les plus proches du profil d'abord. Les meilleures (au plus le nombre qui manque) passent en « À postuler » (decider_offre postuler) puis reçoivent leurs pièces (partie I) ; toutes les autres offres valables restent analysées dans le stock, rangées par score, sans pièces, quel que soit leur score (aucun seuil, rien n'est écarté pour un score bas).
 
 ════════ I. PIÈCES À RÉDIGER, APRÈS TOUT LE TRI : SEULEMENT CE QUE L'ANNONCE DEMANDE ════════
 Quand E, F et G sont finis, rédige les pièces de TOUTES les lignes « À postuler » qui n'en ont pas encore (lister_documents), meilleur score d'abord. Jamais pour le stock. CV et lettre ne sont pas obligatoires partout ; lis ce que l'annonce ou le mode de candidature demande :
@@ -104,7 +103,7 @@ Sites à parcourir en recherche (mode 2), pour chaque cible : Welcome to the Jun
 3. Vérification : annonces vérifiées en ligne, retirées (entreprise et poste), non vérifiables.
 4. Tri de Recommandées et d'Offres & CV : triées, passées en « À postuler », écartées ou abandonnées (comptées par raison).
 5. Candidatures PRÊTES (nombre, cible 10 ou N) : pour chacune entreprise, poste, score, lien, pièces demandées, façon de candidater, et ce que Juliana doit vérifier avant d'envoyer (à lire tel quel). À part : « à confirmer sur l'annonce » (analyse estimée).
-6. Stock : total, dont 70 % et plus, ajoutées aujourd'hui, combien restent à analyser.
+6. Stock : total, les 5 meilleurs scores, ajoutées aujourd'hui, combien restent à analyser (aucun seuil de score : le champ « dont 70 % et plus » de l'outil n'est qu'une information).
 7. Recherche sur internet (mode 2) : sources qui ont donné des offres, sources en erreur ou illisibles, et la liste « domaines à autoriser » (domaines refusés par le réseau de la session).
 8. Entretiens préparés, brouillons de relance, candidatures sans nouvelles depuis 3 semaines.
 9. Si moins de prêtes que demandé : pourquoi. Tout ce qui a échoué ou manqué (outil absent ou en erreur, annonce illisible, mise à jour de la base à lancer).
