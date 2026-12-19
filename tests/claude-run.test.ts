@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { ok, done } from "./helpers";
-import { cleanSecret, readRunConfig, readMore, askText, fireRequest, readFireResponse, DEFAULT_MORE, MAX_MORE, MIN_MORE } from "../lib/claude-run";
+import { cleanSecret, readRunConfig, readMore, readMode, askText, fireRequest, readFireResponse, SYNC_TEXT, DEFAULT_MORE, MAX_MORE, MIN_MORE } from "../lib/claude-run";
 
 const URL_OK = "https://api.anthropic.com/v1/claude_code/routines/trig_01UPSCDtyt8YYqzunLswUTxJ/fire";
 const TOKEN_OK = "sk-ant-oat01-" + "a".repeat(40);
@@ -34,6 +34,13 @@ ok("une redirection n'est jamais suivie (le jeton ne suit pas ailleurs)", req.in
 ok("le texte transmis ne porte qu'un nombre, rien de libre", body.text === askText(15) && /^DEMANDE_A_LA_DEMANDE encore=\d{1,2}$/.test(body.text) && Object.keys(body).join() === "text");
 ok("le corps ne contient ni jeton ni adresse de la personne", !JSON.stringify(body).includes("sk-ant") && !/@|https?:/.test(JSON.stringify(body)));
 
+// --- « Tout synchroniser » : une seule demande normalisée, sans nombre ni texte libre
+const syncReq = fireRequest({ url: URL_OK, token: TOKEN_OK }, "sync");
+const syncBody = JSON.parse(String(syncReq.init.body));
+ok("« synchro » : le texte transmis est exactement DEMANDE_SYNCHRO, rien d'autre", syncBody.text === SYNC_TEXT && SYNC_TEXT === "DEMANDE_SYNCHRO" && Object.keys(syncBody).join() === "text" && syncReq.init.redirect === "error");
+ok("« synchro » : même adresse, même jeton, mêmes en-têtes que « Préparer ma journée »", syncReq.url === URL_OK && JSON.stringify(syncReq.init.headers) === JSON.stringify(req.init.headers));
+ok("readMode : « sync » ou rien ; tout autre texte est refusé", readMode("sync") === "sync" && readMode(undefined) === "ask" && readMode(null) === "ask" && readMode("") === "ask" && ["SYNC", "ask", "sync ", "x", 1, true, {}, []].every((v) => readMode(v) === null));
+
 // --- réponses d'Anthropic
 const good = readFireResponse(200, { type: "routine_fire", claude_code_session_id: "session_01ABC", claude_code_session_url: "https://claude.ai/code/session_01ABC" });
 ok("200 : lien de la session rendu", good.ok && good.sessionUrl === "https://claude.ai/code/session_01ABC");
@@ -50,7 +57,7 @@ const page = fs.readFileSync("app/recherche/page.tsx", "utf8");
 const keys = fs.readFileSync("lib/admin-keys.ts", "utf8");
 const limits = fs.readFileSync("lib/rate-limit.ts", "utf8");
 const comp = fs.readFileSync("components/ask-claude.tsx", "utf8");
-ok("route : propriétaire seulement (GET et POST), limite de requêtes avant tout appel", (route.match(/requireAdminApi\(\)/g) ?? []).length === 2 && /requireAdminApi\(\);\s*await rateLimit\(supabase, "claudeRun"\)/.test(route));
+ok("route : propriétaire seulement (GET et POST), limite de requêtes avant tout appel à Anthropic", (route.match(/requireAdminApi\(\)/g) ?? []).length === 2 && route.lastIndexOf("requireAdminApi()") < route.indexOf('rateLimit(supabase, "claudeRun")') && route.indexOf('rateLimit(supabase, "claudeRun")') < route.indexOf("fireRequest("));
 ok("route : adresse et jeton lus par readRunConfig, jamais renvoyés ni journalisés", /readRunConfig\(/.test(route) && !/console\.(log|error|warn)/.test(route) && /return \{ ok: true, n, session_url: r\.sessionUrl \}/.test(route) && !/c\.token|c\.url/.test(route.replace(/fireRequest\(c, n\)/, "")));
 ok("route : pas de nouvelle tentative automatique (l'appel n'est pas idempotent)", !/for \(|while \(|setTimeout|attempt|tentative\(/.test(route.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")));
 ok("route : la réponse passe par readFireResponse, le corps brut d'Anthropic n'est jamais recopié", /readFireResponse\(res\.status/.test(route) && !/json\(\{[^}]*json/.test(route));

@@ -5,6 +5,8 @@ import { RefreshCw } from "lucide-react";
 import { useFeedback } from "@/components/ui/feedback";
 import { refreshBadges } from "@/components/nav";
 import { isExpiredMessage } from "@/lib/gmail-errors";
+import { launchSync, useClaudeLaunch } from "@/components/ask-claude";
+import { EMPTY_STOCK_HINT, launchedMessage } from "@/lib/sync-work";
 
 type Result = {
   gmail?: { scanned?: number; updated?: number; left?: number; skipped?: string; partial?: boolean; stopped?: string };
@@ -15,14 +17,29 @@ type Result = {
 
 const MAX_PASSES = 3;
 
-/** Lit les réponses de recruteurs dans Gmail (suivi), analyse les meilleures offres. Les recherches d'offres se lancent depuis l'onglet Recherche. Si le temps manque, reprend tout seul là où ça s'est arrêté. */
+/**
+ * Lit les réponses de recruteurs dans Gmail (suivi), analyse les meilleures offres. Les recherches d'offres se lancent depuis l'onglet Recherche. Si le temps manque, reprend tout seul là où ça s'est arrêté.
+ * Pour le propriétaire dont la routine de Claude est branchée (`useClaudeLaunch`), le clic lance d'abord Claude sur le STOCK seulement (jamais de recherche sur internet) : il trie, rédige les pièces
+ * et met le Suivi à jour, le bilan arrive par e-mail. Rien à faire (stock vide, rien à trier, aucune ligne « À postuler ») ou lancement raté : la synchro habituelle ci-dessous prend le relais, et le message le dit.
+ */
 export function SyncButton({ label = "Tout synchroniser", primary = false }: { label?: string; primary?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [pass, setPass] = useState(1);
   const router = useRouter();
   const { toast } = useFeedback();
+  const withClaude = useClaudeLaunch();
   async function run() {
     setBusy(true);
+    let lead = "";
+    if (withClaude) {
+      const l = await launchSync();
+      if (l.kind === "launched") {
+        setBusy(false);
+        toast(launchedMessage(l.counts), { tone: "ok", ms: 14000, ...(l.url ? { action: { label: "Voir la session", run: () => { window.open(l.url!, "_blank", "noopener,noreferrer"); } } } : {}) });
+        return;
+      }
+      lead = l.kind === "nothing" ? `${EMPTY_STOCK_HINT} ` : `Claude n'a pas pu être lancé (${l.error.replace(/\.$/, "")}) : je lis tes e-mails comme d'habitude. `;
+    }
     let scanned = 0, updated = 0, prepared = 0, skipped = false, last: Result = {};
     for (let i = 1; i <= MAX_PASSES; i++) {
       setPass(i);
@@ -47,7 +64,7 @@ export function SyncButton({ label = "Tout synchroniser", primary = false }: { l
     if (skipped) parts.push("Gmail n'est pas connecté");
     else parts.push(`${scanned} emails lus, ${updated} statuts mis à jour`);
     if (prepared) parts.push(`${prepared} analysée${prepared > 1 ? "s" : ""}`);
-    let msg = parts.join(", ") + ".";
+    let msg = lead + parts.join(", ") + ".";
     // Combien d'e-mails restent à lire, et dans quel ordre : sans cela « 36 lus, 0 mis à jour » ne dit pas si la réponse attendue a été vue
     const left = last.gmail?.left ?? 0;
     const more = !skipped && !last.error && left > 0 ? ` ${left} e-mail${left > 1 ? "s" : ""} restent à lire (ceux qui citent une entreprise de ton Suivi passent en premier).` : "";

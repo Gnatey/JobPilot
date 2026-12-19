@@ -14,6 +14,8 @@ import { isAdminEmail } from "@/lib/admin";
 import { Section } from "@/components/ui/page-title";
 import { Gauge } from "@/components/ui/score";
 import { SyncButton } from "@/components/sync-button";
+import { AskClaudeProvider } from "@/components/ask-claude";
+import { readRunConfig } from "@/lib/claude-run";
 import { FollowupButton } from "@/components/followup-button";
 import { QuickPaste } from "@/components/quick-paste";
 import { TopRecos, SeeAll, type TopReco } from "@/components/top-recos";
@@ -162,7 +164,10 @@ async function Today() {
         {rest.length > 0 && <p className="mt-2 text-muted">Ensuite : {rest.join(", ")}.</p>}
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <Link href={cap.href} className="btn btn-primary btn-xl">{cap.cta} <ArrowRight size={18} /></Link>
-          <SyncButton />
+          {/* Propriétaire dont la routine de Claude est branchée : « Tout synchroniser » lance Claude sur le stock (route et message revérifiés côté serveur) */}
+          <AskClaudeProvider available={isAdminEmail(user.email) && readRunConfig({ url: process.env.CLAUDE_ROUTINE_URL, token: process.env.CLAUDE_ROUTINE_TOKEN }).ok}>
+            <SyncButton />
+          </AskClaudeProvider>
         </div>
       </header>
 

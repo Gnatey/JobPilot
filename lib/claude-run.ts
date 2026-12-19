@@ -47,7 +47,18 @@ export function askText(n: number): string {
   return `DEMANDE_A_LA_DEMANDE encore=${n}`;
 }
 
-export function fireRequest(cfg: { url: string; token: string }, n: number): { url: string; init: RequestInit } {
+/** « Tout synchroniser » : la routine travaille sur le STOCK seulement (aucune recherche sur internet), trie, rédige les pièces et met le Suivi à jour. Aucun paramètre. */
+export const SYNC_TEXT = "DEMANDE_SYNCHRO";
+
+/** Mode demandé par le navigateur : « sync » (Tout synchroniser) ou rien (« Préparer ma journée », avec un nombre). Tout autre texte est refusé. */
+export function readMode(v: unknown): "sync" | "ask" | null {
+  if (v === undefined || v === null || v === "") return "ask";
+  if (v === "sync") return "sync";
+  return null;
+}
+
+/** `ask` = un nombre (« encore N ») ou `"sync"`. */
+export function fireRequest(cfg: { url: string; token: string }, ask: number | "sync"): { url: string; init: RequestInit } {
   return {
     url: cfg.url,
     init: {
@@ -58,7 +69,7 @@ export function fireRequest(cfg: { url: string; token: string }, n: number): { u
         "anthropic-beta": "experimental-cc-routine-2026-04-01",
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ text: askText(n) }),
+      body: JSON.stringify({ text: ask === "sync" ? SYNC_TEXT : askText(ask) }),
       redirect: "error",
     },
   };
