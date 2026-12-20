@@ -8,6 +8,9 @@ import { Section } from "@/components/ui/page-title";
 import { SkillSuggestions } from "@/components/skill-suggestions";
 import { fresh } from "@/lib/skills";
 import { OfferActions } from "@/components/offer-actions";
+import { AskClaudeProvider } from "@/components/ask-claude";
+import { isAdminEmail } from "@/lib/admin";
+import { readRunConfig } from "@/lib/claude-run";
 import { statusLabel, templateLabel, TEMPLATES, type OfferAnalysis, type OfferExtract } from "@/lib/types";
 import { pickApplication } from "@/lib/app-pick";
 import { ficheOf, withColumns } from "@/lib/offer-fiche";
@@ -132,6 +135,8 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
         </div>
       </header>
 
+      {/* Propriétaire dont la routine de Claude est branchée : les boutons CV, LM, Message et Préparer l'entretien lancent Claude (route et offre revérifiées côté serveur) ; un simple booléen part au navigateur */}
+      <AskClaudeProvider available={isAdminEmail(user.email) && readRunConfig({ url: process.env.CLAUDE_ROUTINE_URL, token: process.env.CLAUDE_ROUTINE_TOKEN }).ok}>
       <OfferActions
         offerId={id}
         targets={profile.targets.map((t) => ({ id: t.id, title: t.title }))}
@@ -143,10 +148,12 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
         docs={docs ?? []}
         analysed={analysed || spontaneous}
         spontaneous={spontaneous}
+        score={offer.score ?? null}
         reanalyseUrl={offer.url}
         fiche={analysed ? fiche : undefined}
         rawText={analysed ? String(offer.raw_text ?? "") : undefined}
       />
+      </AskClaudeProvider>
 
       {spontaneous && (
         <Section title="Candidature spontanée">

@@ -179,7 +179,10 @@ async function Today() {
         </div>
       )}
 
-      <div className="mb-10"><QuickPaste /></div>
+      {/* Propriétaire dont la routine de Claude est branchée : « Analyser » ouvre « Analyser une offre », qui lance Claude (route et cible revérifiées côté serveur) */}
+      <AskClaudeProvider available={isAdminEmail(user.email) && readRunConfig({ url: process.env.CLAUDE_ROUTINE_URL, token: process.env.CLAUDE_ROUTINE_TOKEN }).ok}>
+        <div className="mb-10"><QuickPaste /></div>
+      </AskClaudeProvider>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-x-14 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <div>

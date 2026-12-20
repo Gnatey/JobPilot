@@ -558,4 +558,72 @@ const writesOf = (log: string[]) => log.filter((l) => !l.startsWith("select "));
   ok("de bout en bout : seules les tables offers, documents, recommendations et applications sont écrites", [...written].every((x) => ["offers", "documents", "recommendations", "applications"].includes(x)), [...written].join());
   ok("de bout en bout : jamais d'effacement, jamais de table interdite", !t.log.some((l) => l.startsWith("delete ") || /emails|profiles|gmail|ai_usage|photo|diagnostics|searches/.test(l)), t.log.join());
 }
+
+// ---------- Paquet 68 : refaire l'analyse d'une offre (`offre_id`) et relier une ligne précise (`ligne_id`), par Claude ----------
+{
+  const real: Partial<ActionDeps> = { extract: extractOffer, analyze: analyzeOffer };
+  let rate = 0, spend = 0;
+  const rpc = { rate_limit: () => { rate++; return { data: true, error: null }; }, spend_ai: () => { spend++; return { data: 1, error: null }; } };
+  const TEXT = "Business Analyst en CDI à Paris. Missions : recueillir les besoins métiers, rédiger les spécifications, piloter la recette. Compétences : SQL confirmé, Jira. 1 à 3 ans d'expérience. ".repeat(3);
+  const fiche = { title: "Business Analyst", company: "IT-newvision", location: "Paris", contract: "CDI", seniority: "1 à 3 ans", keywords: ["SQL", "Recette", "Jira"], missions: ["Recueillir les besoins"], must_have: ["SQL confirmé"] };
+  const b = (n: number) => ({ score: n, comment: `bloc ${n}` });
+  const analyse = { score: 99, verdict: "Bonne cible.", recommended_variant: "data_bi", company_type: "ESN/Conseil", recommended_template: "esn", template_reason: "ESN", breakdown: { hard_skills: b(80), experience: b(70), domain: b(60), education: b(50), soft_skills: b(40), logistics: b(30) }, matched_keywords: ["SQL"], missing_keywords: ["Jira"], strengths: ["SQL"], gaps: [], should_apply: "oui", questions_to_expect: [] };
+  const L_LINKED = id(31), L_FREE = id(32), L_OTHER = id(33), O_SPONT = id(41), O_SHORT = id(42);
+  const offers: Row[] = [
+    { id: O1, user_id: U, title: "Data Analyst Junior", company: "Junot", location: "Paris 17e", contract: "CDI", source: "adzuna", url: "https://example.test/o1", score: 78, decision: null, raw_text: TEXT, extracted: { ...EXTRACT, hand: ["title"] }, analysis: ANALYSIS, created_at: "2026-12-18T10:00:00Z" },
+    { id: O2, user_id: U, title: "Chargé de projet", company: "Sent Co", location: "Lyon", contract: "CDI", source: "jooble", url: "https://example.test/sent", score: 70, decision: "accepted", raw_text: "x", extracted: { ...EXTRACT, title: "Chargé de projet", company: "Sent Co" }, analysis: ANALYSIS, created_at: "2026-12-01T10:00:00Z" },
+    { id: O_SPONT, user_id: U, title: "Data Analyst", company: "Spontanée SA", source: "Candidature spontanée", url: null, score: null, decision: "accepted", raw_text: null, extracted: { ...EXTRACT, spontaneous: { variant: "data_bi", contact: "", page: "" } }, analysis: null, created_at: "2026-12-02T10:00:00Z" },
+    { id: O_SHORT, user_id: U, title: "Court", company: "Peu", source: "x", url: null, score: 50, decision: null, raw_text: "trop court", extracted: EXTRACT, analysis: ANALYSIS, created_at: "2026-12-03T10:00:00Z" },
+  ];
+  const lines: Row[] = [
+    app({ id: L_LINKED, company: "Junot", title: "Data Analyst Junior", status: "a_postuler", offer_id: O1, score: 78 }),
+    app({ id: L_FREE, company: "Entreprise ?", title: "Annonce à analyser", status: "a_postuler", offer_id: null, url: null }),
+    app({ id: L_OTHER, company: "Sent Co", title: "Chargé de projet", status: "a_postuler", offer_id: O2, score: 70 }),
+    app({ id: A_SENT, company: "Sent Co", title: "Chargé de projet", status: "postule", applied_at: "2026-12-05", offer_id: O2, url: "https://example.test/sent" }),
+  ];
+  const t = setup(real, { offers, applications: lines }, rpc);
+
+  // --- refaire l'analyse d'une offre déjà analysée
+  const redo = await t.call("analyser_offre", { offre_id: O1, fiche, analyse });
+  const o1 = t.tables.offers.find((o) => o.id === O1)!;
+  ok("refaire l'analyse : l'offre est mise à jour sur place (même identifiant), le pourcentage est recalculé par le code (64, pas 99)", redo.data?.ok === true && redo.data.analyse_refaite === true && redo.data.id === O1 && o1.score === 64 && (o1.analysis as OfferAnalysis).score === 64, redo.text);
+  ok("refaire l'analyse : l'ancien pourcentage est rendu (78)", redo.data?.score_avant === 78 && redo.data.score_pourcent === 64, redo.text.slice(0, 300));
+  ok("refaire l'analyse : ce que la personne a rempli à la main (le poste) est gardé, le reste prend la nouvelle lecture", (o1.extracted as OfferExtract).title === "Data Analyst Junior" && (o1.extracted as OfferExtract).company === "IT-newvision" && ((o1.extracted as { hand?: string[] }).hand ?? []).includes("title"), JSON.stringify(o1.extracted).slice(0, 300));
+  ok("refaire l'analyse : le pourcentage de la ligne du Suivi suit (un seul pourcentage par offre)", t.tables.applications.find((a) => a.id === L_LINKED)?.score === 64);
+  ok("refaire l'analyse : une autre offre et ses lignes ne bougent pas", t.tables.offers.find((o) => o.id === O2)?.score === 70 && t.tables.applications.find((a) => a.id === L_OTHER)?.score === 70);
+  ok("refaire l'analyse : aucune IA gratuite (ni limite d'IA, ni quota), aucun effacement, aucune table interdite", rate === 0 && spend === 0 && !t.log.some((l) => l.startsWith("delete ") || /emails|profiles|gmail|ai_usage/.test(l)), `${rate} ${spend}`);
+  ok("refaire l'analyse : seules les tables offers et applications sont écrites", [...new Set(writesOf(t.log).map((l) => l.split(" ")[1]))].every((x) => ["offers", "applications"].includes(x)), writesOf(t.log).join());
+  const withText = await t.call("analyser_offre", { offre_id: O1, texte: TEXT + " Mise à jour de l'annonce.", fiche, analyse });
+  ok("refaire l'analyse : un texte plus complet donné par Claude remplace le texte gardé", withText.data?.ok === true && String(t.tables.offers.find((o) => o.id === O1)?.raw_text).includes("Mise à jour de l'annonce"), withText.text);
+  const noFiche = await t.call("analyser_offre", { offre_id: O1, analyse });
+  ok("refaire l'analyse : une analyse sans fiche = phrase claire (l'IA gratuite n'est jamais appelée)", noFiche.isError && /fiche/.test(noFiche.text), noFiche.text);
+  const onlyId = await t.call("analyser_offre", { offre_id: O1 });
+  ok("refaire l'analyse : l'identifiant seul = phrase claire", onlyId.isError && /fiche ET l'analyse/.test(onlyId.text));
+  ok("refaire l'analyse : offre inconnue = phrase claire", (await t.call("analyser_offre", { offre_id: id(99), fiche, analyse })).isError);
+  const sp = await t.call("analyser_offre", { offre_id: O_SPONT, fiche, analyse });
+  ok("refaire l'analyse : une candidature spontanée n'a pas d'annonce à relire", sp.isError && /spontanée/.test(sp.text));
+  const sh = await t.call("analyser_offre", { offre_id: O_SHORT, fiche, analyse });
+  ok("refaire l'analyse : plus de texte gardé = demande le texte, rien n'est écrit", sh.isError && /texte/.test(sh.text) && t.tables.offers.find((o) => o.id === O_SHORT)?.score === 50);
+  ok("refaire l'analyse : une forme fausse n'écrit rien", (await t.call("analyser_offre", { offre_id: O1, fiche: { title: "x" }, analyse })).isError && t.tables.offers.find((o) => o.id === O1)?.score === 64);
+  ok("refaire l'analyse : un identifiant qui n'est pas un UUID est refusé par le schéma", (await t.call("analyser_offre", { offre_id: "n'importe quoi", fiche, analyse })).isError);
+
+  // --- relier une ligne précise (ligne « À analyser » dont on analyse le texte gardé)
+  const linked = await t.call("analyser_offre", { texte: TEXT, ligne_id: L_FREE, fiche, analyse });
+  const newOffer = t.tables.offers.find((o) => o.id === linked.data?.id);
+  const free = t.tables.applications.find((a) => a.id === L_FREE)!;
+  ok("relier une ligne : l'offre est créée et la ligne « À analyser » lui est reliée avec son pourcentage", linked.data?.ok === true && !!newOffer && free.offer_id === newOffer.id && free.score === 64 && linked.data.ligne_du_suivi_reliee === L_FREE, linked.text);
+  ok("relier une ligne : la ligne reçoit le poste et l'entreprise lus (les repères « Annonce à analyser » / « Entreprise ? » sont remplacés)", free.title === "Business Analyst" && free.company === "IT-newvision", JSON.stringify([free.title, free.company]));
+  ok("relier une ligne : la variante de CV recommandée est reportée", free.cv_variant === "data_bi");
+  const other = await t.call("analyser_offre", { texte: TEXT + " Autre.", ligne_id: L_OTHER, fiche, analyse });
+  ok("relier une ligne : une ligne déjà reliée à une AUTRE offre n'est jamais touchée", other.data?.ok === true && t.tables.applications.find((a) => a.id === L_OTHER)?.offer_id === O2 && t.tables.applications.find((a) => a.id === L_OTHER)?.score === 70);
+  ok("relier une ligne : ligne inconnue = phrase claire", (await t.call("analyser_offre", { texte: TEXT, ligne_id: id(98), fiche, analyse })).isError);
+  const L2 = id(34);
+  t.tables.applications.push(app({ id: L2, company: "Entreprise ?", title: "Annonce à analyser", status: "a_postuler", offer_id: null }));
+  const reopened = await t.call("analyser_offre", { lien: "https://example.test/o1", ligne_id: L2 });
+  ok("relier une ligne : une offre déjà analysée (même lien) est rouverte sans IA ET la ligne lui est reliée", reopened.data?.deja_analysee === true && t.tables.applications.find((a) => a.id === L2)?.offer_id === O1, reopened.text);
+  ok("relier une ligne : aucune IA gratuite, aucun effacement", rate === 0 && spend === 0 && !t.log.some((l) => l.startsWith("delete ")));
+  const desc = t.tools.find((x) => x.name === "analyser_offre")!.description;
+  ok("la description d'analyser_offre explique les deux nouveaux usages", /REFAIRE L'ANALYSE/.test(desc) && /offre_id/.test(desc) && /ligne_id/.test(desc));
+}
+
 done();

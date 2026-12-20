@@ -16,6 +16,8 @@ export const LIMITS = {
   testSources: { max: 10, windowSec: 3600 },
   /** Lancement de la routine de Claude par le bouton (une session par appel, comptée dans l'abonnement Claude ; Anthropic limite à 30 par heure). */
   claudeRun: { max: 6, windowSec: 3600 },
+  /** Un bouton de la page d'une offre (CV, lettre, message, préparation) lancé chez Claude : une session par clic, dans l'abonnement Claude (Anthropic : 30 par heure et par routine, tous lancements confondus). */
+  claudePiece: { max: 15, windowSec: 3600 },
   /** « Vérifier les annonces » : chaque appel lit jusqu'à 6 pages de sites d'emploi (84 lignes = 14 appels). */
   checkAds: { max: 60, windowSec: 3600 },
   /** Photo du profil : chaque envoi range jusqu'à 150 Ko dans la base. */

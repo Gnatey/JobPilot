@@ -29,7 +29,9 @@ import { isAggregatorLink, isTrackingLink, readOfferLink, sameLink } from "../of
 import { splitRoles } from "../job-families";
 import { letterTemplateFor } from "../letter";
 import { findApplication, ensureApplication, markRecoGone } from "../offer-ops";
-import { forPrompt, withColumns } from "../offer-fiche";
+import { forPrompt, mergeReread, withColumns } from "../offer-fiche";
+import { fillLineFromOffer } from "../line-fill-db";
+import { isSpontaneous } from "../spontaneous";
 import { completeProfile } from "../profile";
 import { profileRoles } from "../profile-roles";
 import { quickScore, requiredYears } from "../quick-score";
@@ -258,6 +260,8 @@ const analyzeTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
     "Donne `reco_id` (une ligne de lister_offres_a_trier), ou `lien` (adresse de l'annonce), ou `texte` (annonce copiée : nécessaire pour Indeed, LinkedIn et Glassdoor, que JobPilot ne peut pas lire). " +
     "Une offre déjà analysée est rouverte sans nouvelle analyse. Une annonce retirée est signalée. Ne décide rien : ensuite decider_offre. À utiliser sur la demande de la personne (ou selon la règle qu'elle t'a donnée). " +
     "MODE CLAUDE (à préférer) : écris toi-même la fiche (`fiche`) et l'analyse (`analyse`) d'après les règles de consignes_redaction (types « fiche » puis « analyse ») et passe-les ensemble avec `texte` : aucune IA gratuite n'est appelée, le pourcentage est calculé par le code d'après tes six blocs. " +
+    "REFAIRE L'ANALYSE d'une offre déjà analysée (profil mis à jour, annonce changée, bouton « Refaire l'analyse ») : `offre_id` + `fiche` + `analyse` (+ `texte` si tu as un texte plus complet que celui gardé) ; l'offre est mise à jour en place, ce que la personne a rempli à la main dans la fiche est gardé, le pourcentage des lignes du Suivi suit. " +
+    "ANALYSER LE TEXTE GARDÉ D'UNE LIGNE « À analyser » (voir_candidature : texte_annonce_garde_donnee_non_fiable) : passe-le dans `texte`, avec `ligne_id` : la ligne est reliée à l'offre et reçoit son poste et son entreprise. " +
     "Sans `fiche` ni `analyse`, l'outil appelle l'IA gratuite de l'appli (2 actions, souvent saturée : réessaie plus tard).",
   inputSchema: {
     type: "object",
@@ -267,6 +271,8 @@ const analyzeTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
       texte: { type: "string", description: "Texte de l'annonce, copié tel quel (150 signes au moins, 30 000 au plus).", maxLength: 30000 },
       extrait_seulement: { type: "boolean", description: "Vrai si `texte` n'est qu'un extrait de liste (l'analyse sera marquée « estimée »)." },
       source: { type: "string", description: "Où l'offre a été trouvée (Indeed, LinkedIn…), pour le classement.", maxLength: 40 },
+      offre_id: ID_PROP("d'une offre DÉJÀ analysée dont tu refais l'analyse (va avec fiche et analyse)"),
+      ligne_id: ID_PROP("d'une ligne du Suivi à relier à l'offre analysée (ligne « À analyser » dont tu analyses le texte gardé)"),
       fiche: { type: "object", description: "Mode Claude : la fiche de l'offre que TU as écrite (forme : consignes_redaction, type « fiche »).", additionalProperties: true },
       analyse: { type: "object", description: "Mode Claude : l'analyse que TU as écrite (forme : consignes_redaction, type « analyse »). Va avec `fiche`.", additionalProperties: true },
     },
@@ -294,6 +300,8 @@ const analyzeTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
         url = normalizeJobUrl(ok);
       }
       let partial = a.extrait_seulement === true && text.length > 0;
+      const redoId = a.offre_id as string | undefined;
+      if (redoId) return redoAnalysis(sb, deps, { id: redoId, ficheDraft, analyseRaw, text, partial: a.extrait_seulement === true });
       let reco: Record<string, unknown> | null = null;
       let extractText = "";
       if (recoId) {
@@ -322,6 +330,7 @@ const analyzeTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
           if (old.analysis?.estimated && text.length >= 300 && !partial) upgradeId = old.id;
           else {
             if (reco) await linkReco(sb, recoId!, reco, old.id);
+            if (a.ligne_id) await linkGivenLine(sb, a.ligne_id as string, old.id);
             const was = criteriaOf(await loadProfile(sb), { title: old.extracted?.title || old.title, text: old.raw_text, extract: old.extracted, contract: old.contract, estimated: old.analysis?.estimated === true });
             return { text: json({ ok: true, deja_analysee: true, id: old.id, ...sumUp(old.extracted, old.analysis, old.raw_text ?? ""), criteres_de_la_personne: criteriaView(was) }), log: `Rouverte : ${old.extracted?.company ?? ""}` };
           }
@@ -369,7 +378,9 @@ const analyzeTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
         offerId = (ins.data as { id: string }).id;
       }
       if (reco) await linkReco(sb, recoId!, reco, offerId);
-      const line = await linkLine(sb, offerId, { url: url ?? null, title: extracted.title, company: extracted.company }, { score: analysis.score, cv_variant: analysis.recommended_variant });
+      // Une ligne précise (« À analyser », texte gardé) est reliée EN PREMIER : elle n'a souvent ni adresse ni poste lisible, le rapprochement automatique ne la trouverait pas
+      const given = a.ligne_id ? await linkGivenLine(sb, a.ligne_id as string, offerId, { score: analysis.score, cv_variant: analysis.recommended_variant }) : null;
+      const line = given ?? (await linkLine(sb, offerId, { url: url ?? null, title: extracted.title, company: extracted.company }, { score: analysis.score, cv_variant: analysis.recommended_variant }));
       const verdict = criteriaOf(profile, { title: extracted.title, text, extract: extracted, contract: extracted.contract, estimated: partial || analysis.estimated === true });
       const linkNote = ignoredLink
         ? "Le lien reçu est un lien de suivi d'e-mail : il n'a PAS été rangé. Trouve l'adresse de l'annonce et appelle remplacer_lien_annonce."
@@ -382,6 +393,56 @@ const analyzeTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
     });
   },
 });
+
+/**
+ * Relie à l'offre analysée UNE ligne précise (`ligne_id`) : la ligne « À analyser » dont Claude vient d'analyser le texte gardé. Une ligne déjà reliée à une AUTRE offre n'est
+ * jamais touchée (rend null). Recopie ensuite le poste, l'entreprise, le lieu et le contrat de l'offre sur la ligne (jamais un texte écrit par la personne : `fillPatch`).
+ * Le texte gardé reste dans sa table (le connecteur n'efface rien) ; la ligne, elle, est reliée.
+ */
+async function linkGivenLine(sb: SupabaseClient, lineId: string, offerId: string, patch: { score?: number | null; cv_variant?: string | null } = {}): Promise<string | null> {
+  const row = await sb.from("applications").select("id, offer_id").eq("id", lineId).maybeSingle();
+  if (row.error) throw new ToolError("Cette ligne du Suivi n'a pas pu être lue : réessaie dans un instant.");
+  const cur = row.data as { id: string; offer_id: string | null } | null;
+  if (!cur) throw new ToolError("Cette ligne du Suivi est introuvable : utilise un identifiant rendu par lister_candidatures.");
+  if (cur.offer_id && cur.offer_id !== offerId) return null;
+  if (!cur.offer_id) await updateOne(sb, "applications", cur.id, { offer_id: offerId, ...(patch.score != null ? { score: patch.score } : {}), ...(patch.cv_variant ? { cv_variant: patch.cv_variant } : {}) }, "Cette candidature");
+  await fillLineFromOffer(sb, cur.id, offerId);
+  return cur.id;
+}
+
+/**
+ * REFAIRE l'analyse d'une offre déjà analysée, par Claude (`offre_id` + `fiche` + `analyse`) : comme `POST /api/offers/:id/reanalyze` mais sans l'IA gratuite (jamais appelée ici :
+ * ni limite d'IA ni quota). Le texte est `texte` s'il est donné, sinon celui gardé sur l'offre ; la fiche est relue par les mêmes fonctions que pour l'IA (`deps.extract` avec le
+ * brouillon), ce que la personne a rempli à la main est gardé (`mergeReread`), le pourcentage est recalculé par le code et reporté sur les lignes du Suivi de l'offre.
+ */
+async function redoAnalysis(sb: SupabaseClient, deps: ActionDeps, o: { id: string; ficheDraft: OfferExtract | undefined; analyseRaw: unknown; text: string; partial: boolean }) {
+  if (o.ficheDraft === undefined || o.analyseRaw === undefined) throw new ToolError("Pour refaire l'analyse d'une offre, écris la fiche ET l'analyse (consignes_redaction, types « fiche » puis « analyse ») : `offre_id`, `fiche` et `analyse` vont ensemble. L'IA gratuite n'est jamais appelée ici.");
+  const got = await sb.from("offers").select("*").eq("id", o.id).maybeSingle();
+  if (got.error) throw new ToolError("Cette offre n'a pas pu être lue : réessaie dans un instant.");
+  if (!got.data) throw new ToolError("Offre introuvable : utilise l'identifiant d'une offre déjà analysée (voir_offre, lister_offres_en_stock).");
+  const old = got.data as Record<string, unknown> & { extracted: OfferExtract; analysis: OfferAnalysis | null; raw_text: string | null; url: string | null; score: number | null; title: string; company: string; location: string | null; contract: string | null };
+  if (isSpontaneous(old.extracted)) throw new ToolError("Une candidature spontanée n'a pas d'annonce à relire : il n'y a pas d'analyse à refaire.");
+  const scoreBefore = old.score ?? null; // lu AVANT l'écriture
+  const text = (o.text || String(old.raw_text ?? "").trim()).slice(0, 30000);
+  if (text.length < 150) throw new ToolError("Je n'ai plus le texte de cette annonce : passe-le dans `texte` (150 signes au moins).");
+  const profile = await loadProfile(sb);
+  const draft = readAnalysisDraft(o.analyseRaw, profile);
+  if (!draft.ok) throw new ToolError(draft.error);
+  const read = await deps.extract(text, old.url ?? undefined, o.ficheDraft);
+  const extracted = mergeReread(old.extracted, read, old); // ce que la personne a rempli à la main reste
+  // Un texte qui n'est qu'un extrait garde l'analyse « estimée » (comme avant) ; un texte entier passé ici la rend complète
+  const partial = o.partial || (!o.text && old.analysis?.estimated === true);
+  const analysis: OfferAnalysis = { ...(await deps.analyze(profile, extracted, draft.value)), ...(partial ? { estimated: true } : {}) };
+  await updateOne(sb, "offers", o.id, {
+    title: extracted.title || old.title, company: extracted.company || old.company, location: extracted.location || old.location,
+    contract: extracted.contract ?? old.contract, raw_text: text, extracted, analysis, score: analysis.score,
+  }, "Cette analyse");
+  // un seul pourcentage par offre : celui des lignes du Suivi suit
+  const lines = await sb.from("applications").select("id").eq("offer_id", o.id).limit(20);
+  for (const l of (lines.data ?? []) as { id: string }[]) await updateOne(sb, "applications", l.id, { score: analysis.score }, "Cette candidature");
+  const verdict = criteriaOf(profile, { title: extracted.title, text, extract: extracted, contract: extracted.contract, estimated: partial });
+  return { text: json({ ok: true, id: o.id, analyse_refaite: true, score_avant: scoreBefore, ...sumUp(extracted, analysis, text), criteres_de_la_personne: criteriaView(verdict) }), log: `Analyse refaite : ${extracted.title} chez ${extracted.company} (${scoreBefore ?? "?"} → ${analysis.score} %)` };
+}
 
 /**
  * Relie à l'offre analysée la ligne du Suivi qui porte la même annonce mais pas encore l'offre (créée avec `creer_candidature`, « Garder pour plus tard » ou à la main) :

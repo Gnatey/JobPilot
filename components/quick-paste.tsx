@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { ClipboardPaste, Loader2, Sparkles } from "lucide-react";
 import { analyzeOffer, isUrl, useSteps } from "@/lib/client/analyze";
 import { useFeedback } from "@/components/ui/feedback";
+import { useClaudeLaunch } from "@/components/ask-claude";
 
 /** Le raccourci des paresseuses : colle un lien ou une annonce, appuie sur Entrée, le score arrive. */
 export function QuickPaste({ autoFocus = false }: { autoFocus?: boolean }) {
@@ -13,10 +14,13 @@ export function QuickPaste({ autoFocus = false }: { autoFocus?: boolean }) {
   const [busy, setBusy] = useState(false);
   const step = useSteps(busy);
   const ref = useRef<HTMLTextAreaElement>(null);
+  // Propriétaire dont la routine de Claude est branchée : l'analyse est faite par Claude (page « Analyser une offre » qui prépare et lance la demande) ; tout autre compte : faux
+  const withClaude = useClaudeLaunch();
 
   async function run(value = v) {
     const s = value.trim();
     if (!s || busy) return;
+    if (withClaude) return router.push(`/offres/nouvelle?auto=1#${isUrl(s) ? "u" : "t"}=${encodeURIComponent(s)}`);
     setBusy(true);
     const r = await analyzeOffer(isUrl(s) ? { url: s } : { text: s });
     setBusy(false);

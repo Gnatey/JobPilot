@@ -78,7 +78,7 @@ async function main() {
   const rc = code("app/api/claude/run/route.ts");
   ok("route : le stock est lu AVANT la limite de lancements (cliquer sur un stock vide ne consomme pas l'un des 6 lancements de l'heure)", rc.indexOf("loadSyncWork(") > 0 && rc.indexOf("loadSyncWork(") < rc.indexOf('rateLimit(supabase, "claudeRun")'));
   ok("route : rien à faire = rien n'est lancé (launched: false), avant tout appel à Anthropic", /nothingToDo\(work\)\) return \{ ok: true, launched: false/.test(rc) && rc.indexOf("launched: false") < rc.indexOf("fireRequest("));
-  ok("route : le mode « sync » envoie « sync » à fireRequest (jamais un nombre), « Préparer ma journée » garde son nombre", /fireRequest\(c, sync \? "sync" : n\)/.test(rc) && /return \{ ok: true, n, session_url: r\.sessionUrl \}/.test(rc));
+  ok("route : le mode « sync » envoie « sync » à fireRequest (jamais un nombre), « Préparer ma journée » garde son nombre", /fireRequest\(c, piece \?\? \(sync \? "sync" : n\)\)/.test(rc) && /return \{ ok: true, n, session_url: r\.sessionUrl \}/.test(rc));
   ok("route : un mode inconnu est refusé (400) ; le corps brut d'Anthropic, le jeton et l'adresse ne sont jamais renvoyés", /readMode\(body\?\.mode\)/.test(rc) && /mode === null\) throw new HttpError\(400/.test(rc) && !/console\./.test(rc) && !/\bc\.(token|url)\b|\.token\b/.test(rc));
   ok("route : propriétaire seulement, comme avant (GET et POST)", (route.match(/requireAdminApi\(\)/g) ?? []).length === 2);
 

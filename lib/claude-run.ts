@@ -4,7 +4,8 @@
  * déclencher d'autre). Logique pure, testée par `tests/claude-run.test.ts` : le serveur ne fait que `fetch` avec ce que cette fonction prépare.
  *
  * Règles : l'adresse DOIT être exactement celle de l'endpoint Anthropic (jamais une adresse libre : pas de requête vers un autre serveur avec le jeton) ;
- * le jeton ne sort jamais (ni réponse, ni journal, ni message d'erreur) ; la session lancée ne reçoit qu'un NOMBRE (la demande « encore N »), pas un texte libre.
+ * le jeton ne sort jamais (ni réponse, ni journal, ni message d'erreur) ; la session lancée ne reçoit qu'un NOMBRE (la demande « encore N »), une ligne fixe
+ * (« DEMANDE_SYNCHRO ») ou un mot de quatre + un identifiant d'offre (« DEMANDE_PIECE »), jamais un texte libre.
  */
 
 const FIRE_URL = /^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/trig_[A-Za-z0-9]{8,64}\/fire$/;
@@ -50,15 +51,58 @@ export function askText(n: number): string {
 /** « Tout synchroniser » : la routine travaille sur le STOCK seulement (aucune recherche sur internet), trie, rédige les pièces et met le Suivi à jour. Aucun paramètre. */
 export const SYNC_TEXT = "DEMANDE_SYNCHRO";
 
-/** Mode demandé par le navigateur : « sync » (Tout synchroniser) ou rien (« Préparer ma journée », avec un nombre). Tout autre texte est refusé. */
-export function readMode(v: unknown): "sync" | "ask" | null {
+/**
+ * Ce que les boutons de l'appli peuvent demander à Claude : quatre pièces rédigées pour une offre (mêmes mots que `generer_document` du connecteur) et l'analyse
+ * d'une offre (`analyse` : refaire celle d'une offre, analyser le texte gardé d'une ligne « À analyser », ou une offre de Recommandées).
+ */
+export const PIECE_TYPES = ["cv", "lettre", "message", "preparation", "analyse"] as const;
+export type PieceType = (typeof PIECE_TYPES)[number];
+/** Ce que la session doit lire : une offre (toutes les pièces), une ligne de Suivi ou une recommandation (analyse seulement). Un seul des trois. */
+export type PieceTarget = { offre: string } | { ligne: string } | { reco: string };
+export type Piece = { type: PieceType } & PieceTarget;
+export type TargetKind = "offre" | "ligne" | "reco";
+/** La table qui porte chaque cible (la route vérifie qu'elle est à la personne avant tout lancement). */
+export const TARGET_TABLE: Record<TargetKind, "offers" | "applications" | "recommendations"> = { offre: "offers", ligne: "applications", reco: "recommendations" };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Une demande : un type parmi la liste ET l'identifiant (UUID) d'UNE cible (offre, ligne ou recommandation ; ligne et recommandation seulement pour l'analyse).
+ * Tout autre texte est refusé : rien de libre ne part vers la session.
+ */
+export function readPiece(type: unknown, offre: unknown, ligne?: unknown, reco?: unknown): Piece | null {
+  if (typeof type !== "string" || !(PIECE_TYPES as readonly string[]).includes(type)) return null;
+  const given = ([["offre", offre], ["ligne", ligne], ["reco", reco]] as [TargetKind, unknown][]).filter(([, v]) => v !== undefined && v !== null && v !== "");
+  if (given.length !== 1) return null;
+  const [kind, id] = given[0];
+  if (typeof id !== "string" || !UUID.test(id)) return null;
+  if (kind !== "offre" && type !== "analyse") return null;
+  return { type: type as PieceType, [kind]: id.toLowerCase() } as Piece;
+}
+
+/** Le genre de cible et son identifiant. */
+export function pieceTarget(p: Piece): { kind: TargetKind; id: string } {
+  if ("ligne" in p) return { kind: "ligne", id: p.ligne };
+  if ("reco" in p) return { kind: "reco", id: p.reco };
+  return { kind: "offre", id: p.offre };
+}
+
+/** La ligne de départ d'une demande : un mot de la liste, le genre de cible et un identifiant, rien d'autre. */
+export function pieceText(p: Piece): string {
+  const t = pieceTarget(p);
+  return `DEMANDE_PIECE type=${p.type} ${t.kind}=${t.id}`;
+}
+
+/** Mode demandé par le navigateur : « sync » (Tout synchroniser), « piece » (un bouton de la page d'une offre) ou rien (« Préparer ma journée », avec un nombre). Tout autre texte est refusé. */
+export function readMode(v: unknown): "sync" | "piece" | "ask" | null {
   if (v === undefined || v === null || v === "") return "ask";
   if (v === "sync") return "sync";
+  if (v === "piece") return "piece";
   return null;
 }
 
-/** `ask` = un nombre (« encore N ») ou `"sync"`. */
-export function fireRequest(cfg: { url: string; token: string }, ask: number | "sync"): { url: string; init: RequestInit } {
+/** `ask` = un nombre (« encore N »), `"sync"` ou une pièce (type + offre). */
+export function fireRequest(cfg: { url: string; token: string }, ask: number | "sync" | Piece): { url: string; init: RequestInit } {
   return {
     url: cfg.url,
     init: {
@@ -69,7 +113,7 @@ export function fireRequest(cfg: { url: string; token: string }, ask: number | "
         "anthropic-beta": "experimental-cc-routine-2026-04-01",
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ text: ask === "sync" ? SYNC_TEXT : askText(ask) }),
+      body: JSON.stringify({ text: typeof ask === "number" ? askText(ask) : ask === "sync" ? SYNC_TEXT : pieceText(ask) }),
       redirect: "error",
     },
   };

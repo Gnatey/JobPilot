@@ -8,6 +8,9 @@ import { statusLabel } from "@/lib/types";
 import type { ListItem } from "@/lib/offers-filter";
 import { pickApplication } from "@/lib/app-pick";
 import { OffersWorkspace } from "@/components/offers-workspace";
+import { AskClaudeProvider } from "@/components/ask-claude";
+import { isAdminEmail } from "@/lib/admin";
+import { readRunConfig } from "@/lib/claude-run";
 import { partitionOffers, suiviStatusFor, type SuiviLine } from "@/lib/offers-todo";
 import { fetchAll } from "@/lib/paged";
 import { hasPostedColumn } from "@/lib/posted-db";
@@ -18,7 +21,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Offres & CV" };
 
 export default async function Offres() {
-  const { supabase } = await requireUser();
+  const { supabase, user } = await requireUser();
   const withPosted = await hasPostedColumn(supabase); // date de publication sur le site (mise à jour 7) : lue seulement si la colonne existe
   const [{ data: offers }, { data: apps }, { data: docs }, { data: loose }, { data: waitingRecos }, texts, recoDates] = await Promise.all([
     // toutes les offres : avec `limit(300)`, une vieille offre « À postuler » disparaissait de cette liste dès que 300 offres plus récentes existaient
@@ -89,12 +92,15 @@ export default async function Offres() {
             : "Aucune offre analysée. Colle un lien ou le texte d'une annonce pour obtenir ton score et un CV sur mesure."}
         </Empty>
       ) : (
+        // Propriétaire dont la routine de Claude est branchée : « Tout analyser » lance Claude (route revérifiée côté serveur) ; un simple booléen part au navigateur
+        <AskClaudeProvider available={isAdminEmail(user.email) && readRunConfig({ url: process.env.CLAUDE_ROUTINE_URL, token: process.env.CLAUDE_ROUTINE_TOKEN }).ok}>
         <OffersWorkspace
           items={items}
           lines={(loose ?? []).map((a) => ({ id: a.id as string, title: a.title as string, url: (a.url as string | null) ?? null }))}
           // Offres déjà analysées avec une adresse : « Vérifier les annonces » les relit aussi (une annonce peut disparaître après son analyse)
           offerLines={todo.flatMap((o) => { const url = httpUrlOrNull((o as unknown as { url?: string | null }).url); return url ? [{ id: o.id as string, title: o.title as string, url, kind: "offer" as const, cv: cvCount.get(o.id) ?? 0 }] : []; })}
         />
+        </AskClaudeProvider>
       )}
       {waiting > 0 && (
         <p className="mt-4 text-sm text-muted">
