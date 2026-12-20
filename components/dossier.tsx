@@ -147,7 +147,7 @@ function Rubriques({ items, onEdit, onAdd }: { items: JournalItem[]; onEdit: (e:
 
 type RowSpec = { key: DetailKey; input: "text" | "date" | "select" | "url" | "multiline" };
 const ROWS: RowSpec[] = [
-  { key: "title", input: "text" }, { key: "company", input: "text" }, { key: "applied_at", input: "date" }, { key: "next_action_at", input: "date" },
+  { key: "title", input: "text" }, { key: "company", input: "text" }, { key: "client", input: "text" }, { key: "applied_at", input: "date" }, { key: "next_action_at", input: "date" },
   { key: "location", input: "text" }, { key: "contract", input: "text" }, { key: "salary", input: "text" }, { key: "channel", input: "select" },
   { key: "contact", input: "text" }, { key: "url", input: "url" }, { key: "cv_variant", input: "select" }, { key: "notes", input: "multiline" },
 ];

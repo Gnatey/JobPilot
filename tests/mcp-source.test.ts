@@ -84,7 +84,7 @@ ok("le jeton Gmail n'est jamais rendu à Claude ni écrit dans un journal", !/to
 ok("gmail.readonly reste la seule portée demandée par défaut (lecture seule côté Google)", /gmail\.readonly/.test(readFileSync("lib/gmail.ts", "utf8")) && /const SCOPE = "https:\/\/www\.googleapis\.com\/auth\/gmail\.readonly"/.test(readFileSync("lib/gmail.ts", "utf8")));
 
 // ---------- la mise à jour 12 ----------
-const m12 = sql.slice(sql.indexOf("(mise à jour 12)"));
+const m12 = sql.slice(sql.indexOf("(mise à jour 12)"), sql.indexOf("(mise à jour 13)")); // la 13 (colonne « client ») est testée à part : tests/client-field.test.ts
 ok("la mise à jour 12 existe : une fonction qui ne rend QUE la ligne de la personne du jeton, jeton et adresse seulement", m12.length > 100 && /create or replace function oauth_gmail_token\(\) returns jsonb/.test(m12) && /from gmail_accounts where user_id = auth\.uid\(\)/.test(m12) && /jsonb_build_object\('token', refresh_token, 'email', email\)/.test(m12));
 ok("la fonction est SECURITY DEFINER avec un chemin de recherche fixé, réservée aux personnes connectées", /security definer set search_path = public/.test(m12) && /revoke all on function oauth_gmail_token\(\) from public/i.test(m12) && /grant execute on function oauth_gmail_token\(\) to authenticated/i.test(m12));
 ok("la mise à jour 12 n'ouvre AUCUNE table : pas de politique, pas de grant sur une table, pas de retrait de blocage", !/create policy|drop policy|grant (select|insert|update|delete|all) on|alter table/i.test(m12.replace(/--.*$/gm, "")));

@@ -142,6 +142,8 @@ export type Application = {
   interview_at?: string | null;
   /** « contact » (appel, premier échange : pas de relance) ou « entretien » ; sert de repère pour le plus récent. Colonne de la mise à jour 8. */
   interview_kind?: string | null;
+  /** Client final quand la candidature passe par un cabinet ou une ESN (« Predicteam » pour « Jeety »). Colonne de la mise à jour 13 : absente d'une base pas à jour. */
+  client?: string | null;
   contact: string | null;
   salary: string | null;
   notes: string | null;

@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchMeta, gmailEmail, listJobEmails } from "./gmail";
 import { gmailAccessToken } from "./gmail-token";
 import { isOwnMail, matchApplication, nextStatus } from "./email-match";
+import { withClient } from "./client-col-db";
 import { analyzeOffer, classifyEmails, extractOffer, generateCv } from "./ai";
 import { criteriaRoles, ensureFit } from "./fit-stock";
 import { archiveOld } from "./reco-age-db";
@@ -77,7 +78,9 @@ export async function syncGmail(supabase: SupabaseClient, userId: string) {
   const others = fetched.filter((m) => !isOwnMail(m, own));
   const mine = fetched.filter((m) => isOwnMail(m, own));
 
-  const { data: apps } = await fetchAll((a, b) => supabase.from("applications").select("id, company, title, status, applied_at").eq("user_id", userId).order("id").range(a, b));
+  const appCols = await withClient(supabase, "id, company, title, status, applied_at");
+  type AppRow = { id: string; company: string; title: string; status: string; applied_at: string | null; client?: string | null };
+  const { data: apps } = await fetchAll((a, b) => supabase.from("applications").select(appCols).eq("user_id", userId).order("id").range(a, b) as unknown as PromiseLike<{ data: AppRow[] | null; error?: { message?: string } | null }>);
   const companies = [...new Set((apps ?? []).map((a) => a.company).filter(Boolean))]; // chaque entreprise une fois : la liste part avec chaque paquet d'e-mails
   const metas = prioritize(others, apps ?? []).slice(0, READ_MAX);
 

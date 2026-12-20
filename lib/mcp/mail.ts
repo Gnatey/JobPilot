@@ -88,7 +88,7 @@ async function gmailAccess(sb: SupabaseClient, userId: string, deps: MailDeps): 
 async function cardRefs(sb: SupabaseClient): Promise<CardRef[]> {
   const res = await loadApplications(sb);
   if (res.error) return [];
-  return res.data.map((a) => ({ id: a.id, company: a.company, title: a.title, status: a.status }));
+  return res.data.map((a) => ({ id: a.id, company: a.company, title: a.title, status: a.status, client: a.client ?? null }));
 }
 
 /** Les e-mails déjà notés dans un dossier (marque `gmail:<id>` dans le titre ou le texte d'un élément de dossier). `null` quand la lecture échoue : on ne dit alors rien. */

@@ -139,9 +139,9 @@ export function statusPatch(a: { applied_at?: string | null }, status: StatusId,
 // ---------- Détails modifiables sur place ----------
 
 export const CV_VARIANTS = [["data_bi", "Data BI"], ["ba_amoa", "BA / AMOA"], ["autre", "Autre"]] as const;
-export type DetailKey = "title" | "company" | "applied_at" | "next_action_at" | "location" | "contract" | "salary" | "channel" | "contact" | "url" | "cv_variant" | "notes";
+export type DetailKey = "title" | "company" | "client" | "applied_at" | "next_action_at" | "location" | "contract" | "salary" | "channel" | "contact" | "url" | "cv_variant" | "notes";
 export const DETAIL_LABEL: Record<DetailKey, string> = {
-  title: "Poste", company: "Entreprise", applied_at: "Postulé le", next_action_at: "Relance le", location: "Lieu", contract: "Contrat", salary: "Salaire",
+  title: "Poste", company: "Entreprise", client: "Client", applied_at: "Postulé le", next_action_at: "Relance le", location: "Lieu", contract: "Contrat", salary: "Salaire",
   channel: "Canal", contact: "Contact", url: "Lien de l'annonce", cv_variant: "CV utilisé", notes: "Notes",
 };
 const MAX_DETAIL = 200;

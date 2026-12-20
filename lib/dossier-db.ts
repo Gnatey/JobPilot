@@ -10,6 +10,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isMissingTable } from "./db-missing";
 import { isMissingKindColumn } from "./interview-kind-db";
+import { NEED_CLIENT_COL, clientSearchWord, isMissingClientColumn } from "./client-col-db";
 import { LEGACY_ID, LIMITS, cleanEntry, interviewState, legacyInterview, statusAfterInterview, statusPatch, type DocRow, type Entry, type EntryInput, type HistRow, type MailRow } from "./dossier";
 import type { Application, StatusId } from "./types";
 
@@ -28,6 +29,16 @@ export type DossierData = {
   unread: string[];
 };
 
+/**
+ * Les e-mails de Gmail d'un dossier : ceux rattachés à la candidature, et, quand elle a un client (« Jeety » derrière « Predicteam »), tous ceux déjà rangés qui le citent
+ * (expéditeur, objet ou extrait) : le dossier rassemble ainsi les échanges du cabinet ET du client final. Rien n'est modifié en base : c'est une lecture.
+ */
+function mailsQuery(sb: SupabaseClient, a: Application) {
+  const q = sb.from("emails").select("id, from_addr, subject, snippet, received_at, created_at, category").order("received_at", { ascending: false }).limit(100);
+  const w = clientSearchWord(a.client);
+  return w ? q.or(`application_id.eq.${a.id},from_addr.ilike.%${w}%,subject.ilike.%${w}%,snippet.ilike.%${w}%`) : q.eq("application_id", a.id);
+}
+
 export async function loadDossier(sb: SupabaseClient, id: string): Promise<{ ok: true; data: DossierData } | { ok: false; notFound: boolean; error: string }> {
   const { data: app, error } = await sb.from("applications").select("*").eq("id", id).maybeSingle();
   if (error) return { ok: false, notFound: false, error: "Cette candidature n'a pas pu être lue : réessaie dans un instant." };
@@ -37,7 +48,7 @@ export async function loadDossier(sb: SupabaseClient, id: string): Promise<{ ok:
   const [docs, history, emails, entries] = await Promise.all([
     a.offer_id ? docsQ.or(`application_id.eq.${a.id},offer_id.eq.${a.offer_id}`) : docsQ.eq("application_id", a.id),
     sb.from("status_history").select("from_status, to_status, changed_at").eq("application_id", a.id).order("changed_at", { ascending: false }).limit(100),
-    sb.from("emails").select("id, from_addr, subject, snippet, received_at, created_at, category").eq("application_id", a.id).order("received_at", { ascending: false }).limit(100),
+    mailsQuery(sb, a),
     sb.from("application_entries").select(ENTRY_COLS).eq("application_id", a.id).order("at", { ascending: false }).limit(500),
   ]);
   const unread: string[] = [];
@@ -71,6 +82,7 @@ export async function writeApplication(sb: SupabaseClient, id: string, patch: Pa
   for (let tries = 0; tries < 3; tries++) {
     const { error } = await sb.from("applications").update(row).eq("id", id);
     if (!error) return { error: null, applied: row as Partial<Application> };
+    if ("client" in row && isMissingClientColumn(error)) return { error: NEED_CLIENT_COL, applied: {} };
     if (isMissingKindColumn(error) && "interview_kind" in row) { const { interview_kind, ...rest } = row; void interview_kind; row = rest; continue; }
     if (/interview_at/.test(error.message ?? "") && "interview_at" in row) { const { interview_at, ...rest } = row; void interview_at; row = rest; continue; }
     return { error: "Le changement n'a pas été enregistré : réessaie dans un instant.", applied: {} };

@@ -16,7 +16,7 @@ import { companyTokens, fromAddress } from "./email-match";
 import { knownCompany } from "./offer-dups";
 
 export type MailLite = { from: string; subject: string; snippet: string };
-export type TrackedApp = { company: string; status: string };
+export type TrackedApp = { company: string; status: string; client?: string | null };
 
 const flat = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const wordsOf = (s: string) => flat(s).split(/[^a-z0-9]+/).filter(Boolean);
@@ -52,13 +52,17 @@ export function trackedTokens(apps: TrackedApp[]): string[][] {
   const seen = new Set<string>();
   const out: string[][] = [];
   for (const a of apps) {
-    if (!a.company || FINAL.includes(a.status) || !knownCompany(a.company)) continue;
-    const t = companyTokens(a.company);
-    if (!t.length || t.join("").length < 3) continue;
-    const k = t.join(" ");
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(t);
+    if (FINAL.includes(a.status)) continue;
+    // l'entreprise, et le client final quand il y en a un
+    for (const name of [a.company, a.client ?? ""]) {
+      if (!name || !knownCompany(name)) continue;
+      const t = companyTokens(name);
+      if (!t.length || t.join("").length < 3) continue;
+      const k = t.join(" ");
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(t);
+    }
   }
   return out;
 }

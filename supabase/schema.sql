@@ -489,3 +489,6 @@ create or replace function oauth_guard_version() returns integer
 language sql immutable as $$ select 12 $$;
 revoke all on function oauth_guard_version() from public;
 grant execute on function oauth_guard_version() to authenticated;
+
+-- ===== Client final d'une candidature (mise à jour 13) =====
+alter table public.applications add column if not exists client text;

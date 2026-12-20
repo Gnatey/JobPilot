@@ -280,3 +280,9 @@ create or replace function oauth_guard_version() returns integer
 language sql immutable as $$ select 12 $$;
 revoke all on function oauth_guard_version() from public;
 grant execute on function oauth_guard_version() to authenticated;
+
+-- ===== Client final d'une candidature (mise à jour 13) =====
+-- Quand une candidature passe par un cabinet ou une ESN (« Predicteam »), le client final (« Jeety ») se note dans les Détails du dossier. Les e-mails qui citent ce client
+-- sont alors rangés dans le même dossier (synchro Gmail, lecture du connecteur Claude, e-mails déjà rangés affichés dans le dossier).
+-- Additif et rejouable. Tant que ce bloc n'est pas lancé, le champ répond « il faut d'abord mettre la base à jour » et le reste marche comme avant.
+alter table public.applications add column if not exists client text;

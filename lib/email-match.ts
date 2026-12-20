@@ -4,7 +4,7 @@
  * une candidature passée « Refusée » à tort disparaît du suivi sans que personne le voie).
  */
 
-export type AppRef = { id: string; company: string; title: string; status: string };
+export type AppRef = { id: string; company: string; title: string; status: string; client?: string | null };
 export type MailRef = { company: string; subject: string; snippet: string; jobTitle?: string; category: string };
 export type Match<A extends AppRef = AppRef> = { app: A; exact: boolean; titled: boolean };
 
@@ -61,6 +61,17 @@ export function companyMatch(a: string, b: string): "exact" | "partial" | null {
   return small.every((w) => big.includes(w)) ? "partial" : null;
 }
 
+/**
+ * La carte vise-t-elle cette entreprise ? Par son entreprise, ou par son CLIENT (cabinet ou ESN : « Predicteam » pour « Jeety ») : un e-mail de Jeety rejoint la carte de Predicteam
+ * dont le client est Jeety. Le meilleur des deux rapprochements est gardé.
+ */
+export function appMatch(app: { company: string; client?: string | null }, company: string): "exact" | "partial" | null {
+  const a = companyMatch(app.company, company);
+  if (a === "exact") return a;
+  const c = app.client?.trim() ? companyMatch(app.client, company) : null;
+  return c ?? a;
+}
+
 /* ---------- Intitulé ---------- */
 
 const TITLE_STOP = new Set([
@@ -97,7 +108,7 @@ export function matchApplication<A extends AppRef>(apps: A[], m: MailRef): Match
   if (!m.company.trim()) return null;
   const named = !!m.jobTitle?.trim();
   const found = apps.flatMap((app) => {
-    const k = companyMatch(app.company, m.company);
+    const k = appMatch(app, m.company);
     if (!k) return [];
     const t = titleScore(app.title, m);
     return [{ app, exact: k === "exact", otherJob: named && t.of > 0 && t.hit === 0, ...t }];

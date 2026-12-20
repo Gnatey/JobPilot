@@ -85,7 +85,7 @@ export function handledIds(bodies: (string | null | undefined)[]): Set<string> {
   return out;
 }
 
-export type CardRef = { id: string; company: string; title: string; status: string };
+export type CardRef = { id: string; company: string; title: string; status: string; client?: string | null };
 
 const flat = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const wordsOf = (s: string) => flat(s).split(/[^a-z0-9]+/).filter(Boolean);
@@ -98,11 +98,13 @@ const CLOSED = ["refuse", "abandonne", "expiree"];
  */
 export function candidateCards(m: MailLite, apps: CardRef[], max = 4): CardRef[] {
   const seen = new Set(wordsOf(`${m.from} ${m.subject} ${m.snippet}`));
-  const hits = apps.filter((a) => {
-    if (!a.company || !knownCompany(a.company)) return false;
-    const t = companyTokens(a.company);
-    if (!t.length || t.join("").length < 3) return false;
-    return t.every((w) => seen.has(w)) || domainSaysCompany(m.from, t);
-  });
+  const hits = apps.filter((a) =>
+    [a.company, a.client ?? ""].some((name) => {
+      if (!name || !knownCompany(name)) return false;
+      const t = companyTokens(name);
+      if (!t.length || t.join("").length < 3) return false;
+      return t.every((w) => seen.has(w)) || domainSaysCompany(m.from, t);
+    })
+  );
   return [...hits.filter((a) => !CLOSED.includes(a.status)), ...hits.filter((a) => CLOSED.includes(a.status))].slice(0, max);
 }
