@@ -25,6 +25,8 @@ const MAX_ASKED = 15;
 const UNIT = String.raw`(?:ans?|ann[ée]es?|years?|yrs?)`;
 const rx = (src: string) => new RegExp(src, "g");
 const NUMERIC: RegExp[] = [
+  // « entre 3 et 5 ans d'expérience » : la borne basse (comme « 3 à 5 ans »), jamais le « 5 ans d'expérience » qui suit (paquet 66 : Edenred lu 5 ans à tort)
+  rx(String.raw`entre\s*(\d{1,2})\s*(?:et|à|-|–)\s*\d{1,2}\s*${UNIT}`),
   rx(String.raw`(\d{1,2})\s*(?:\+\s*(?:${UNIT}|d['’ ]exp)|${UNIT}\s+et\s+plus|${UNIT}\s+(?:minimum|mini|min)\b)`),
   rx(String.raw`minimum\s*(?:de\s*)?(\d{1,2})\s*${UNIT}`),
   rx(String.raw`(\d{1,2})\s*(?:à|-|–)\s*\d{1,2}\s*${UNIT}\s*(?:d['’ ]exp|minimum|en|sur|dans|of)`),

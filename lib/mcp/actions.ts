@@ -22,7 +22,10 @@ import { pickApplication } from "../app-pick";
 import { activeCriteria, toSearchCriteria } from "../day";
 import { loadAppliedRoles } from "../applied-roles-db";
 import { fitCheck } from "../fit";
-import { detectSource, goneMessage, httpUrlOrNull, normalizeJobUrl, readOfferWithReader, unreadableMessage } from "../fetch-offer";
+import { detectSource, goneMessage, httpUrlOrNull, normalizeJobUrl, readOffer, readOfferWithReader, unreadableMessage } from "../fetch-offer";
+import { DEFAULT_MAX_YEARS, FULL_TEXT_CHARS, judgeOffer, violationsText, type CriteriaVerdict, type Violation } from "../offer-criteria";
+import { checkable, checkTarget } from "../offer-check-read";
+import { isAggregatorLink, isTrackingLink, readOfferLink, sameLink } from "../offer-link";
 import { splitRoles } from "../job-families";
 import { letterTemplateFor } from "../letter";
 import { findApplication, ensureApplication, markRecoGone } from "../offer-ops";
@@ -46,6 +49,8 @@ export type McpCtx = { sb: SupabaseClient; userId: string; email?: string; today
 export type ActionDeps = {
   search: typeof searchAll;
   read: typeof readOfferWithReader;
+  /** Lecture DIRECTE de la page (sans lecteur de secours) : sert à vérifier qu'une annonce est encore en ligne avant de la ranger « À postuler ». */
+  peek: typeof readOffer;
   extract: typeof extractOffer;
   analyze: typeof analyzeOffer;
   cv: typeof generateCv;
@@ -54,7 +59,7 @@ export type ActionDeps = {
   prep: typeof generatePrep;
 };
 
-export const REAL_DEPS: ActionDeps = { search: searchAll, read: readOfferWithReader, extract: extractOffer, analyze: analyzeOffer, cv: generateCv, letter: generateLetter, message: generateMessage, prep: generatePrep };
+export const REAL_DEPS: ActionDeps = { search: searchAll, read: readOfferWithReader, peek: readOffer, extract: extractOffer, analyze: analyzeOffer, cv: generateCv, letter: generateLetter, message: generateMessage, prep: generatePrep };
 
 // ---------- Aides ----------
 
@@ -120,6 +125,42 @@ const sumUp = (extract: OfferExtract, analysis: OfferAnalysis | null, text: stri
   ecarts: (analysis?.gaps ?? []).slice(0, 4).map((g) => clip(g.gap, 200)),
   mots_cles_absents: (analysis?.missing_keywords ?? []).slice(0, 8),
   estimation_d_apres_un_extrait: analysis?.estimated === true,
+});
+
+/**
+ * Les critères de la personne appliqués à une offre (paquet 66, 20 décembre 2026) : limite d'années de Recherche (3 si elle n'en a pas posé), phrases refusées de Réglages,
+ * anglais exigé, titre senior / lead / expert / direction, stage ou alternance, extrait seulement. Logique : lib/offer-criteria.ts.
+ */
+function criteriaOf(profile: Profile, o: { title: string; text: string | null | undefined; extract: OfferExtract | null | undefined; contract?: string | null; estimated: boolean }): CriteriaVerdict {
+  return judgeOffer({
+    title: o.title,
+    text: o.text,
+    seniority: o.extract?.seniority,
+    contract: o.contract ?? o.extract?.contract,
+    mustHave: o.extract?.must_have,
+    maxYears: activeCriteria(profile).maxYears ?? DEFAULT_MAX_YEARS,
+    phrases: profile.preferences?.refused_phrases,
+    estimated: o.estimated,
+  });
+}
+
+/** La raison de la liste de Recommandées qui correspond le mieux à ce qui a été constaté (pour `decider_offre ecarter`). */
+function adviceFor(v: Violation[]): { raison: string; precision?: string } {
+  if (v.some((x) => x.kind === "annees" || x.kind === "senior")) return { raison: "trop_senior" };
+  if (v.some((x) => x.kind === "contrat")) return { raison: "contrat" };
+  const en = v.find((x) => x.kind === "anglais");
+  if (en) return { raison: "autre", precision: "anglais exigé" };
+  const ph = v.find((x) => x.kind === "phrase");
+  return { raison: "autre", precision: (ph?.detail ?? "phrase refusée").slice(0, 120) };
+}
+
+/** Ce que Claude lit des critères, dans une réponse d'outil. */
+const criteriaView = (v: CriteriaVerdict) => ({
+  respectes: v.ok,
+  problemes: v.violations.map((x) => x.detail),
+  remarques: v.notes,
+  annonce_lue_en_entier: v.verified,
+  ...(v.ok ? {} : { conseil: `Ne la range pas « À postuler » : decider_offre « ecarter », raison « ${adviceFor(v.violations).raison} »${adviceFor(v.violations).precision ? ` (précision : « ${adviceFor(v.violations).precision} »)` : ""}.` }),
 });
 
 // ---------- 1. chercher_offres ----------
@@ -264,18 +305,25 @@ const analyzeTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
         if (!text) text = recoText(reco as { origin?: string | null; snippet?: string | null }).slice(0, 30000);
         extractText = typeof reco.snippet === "string" ? reco.snippet.trim() : "";
       }
-      if (!url && !text && !extractText) throw new ToolError("Donne `reco_id`, `lien` ou `texte`.");
+      // Lien de SUIVI d'e-mail (engage.indeed.com…) : ce n'est pas l'adresse de l'annonce, il n'est jamais rangé comme lien de l'offre
+      let ignoredLink: string | null = null;
+      if (url && isTrackingLink(url)) {
+        ignoredLink = url;
+        url = undefined;
+      }
+      if (!url && !text && !extractText) throw new ToolError(ignoredLink ? "Le seul lien connu est un lien de suivi d'e-mail, que JobPilot ne sait pas lire : trouve la page de l'annonce (recherche web, connecteur Indeed) ou passe son texte dans `texte`." : "Donne `reco_id`, `lien` ou `texte`.");
 
       // Déjà analysée : on la rouvre au lieu de dépenser de l'IA (sauf estimation à refaire avec le texte entier)
       let upgradeId: string | null = null;
       if (url) {
-        const dup = await sb.from("offers").select("id, score, analysis, extracted, title, company").eq("url", url).order("created_at", { ascending: false }).limit(1).maybeSingle();
+        const dup = await sb.from("offers").select("id, score, analysis, extracted, title, company, raw_text, contract").eq("url", url).order("created_at", { ascending: false }).limit(1).maybeSingle();
         if (dup.data) {
-          const old = dup.data as { id: string; analysis: OfferAnalysis | null; extracted: OfferExtract };
+          const old = dup.data as { id: string; analysis: OfferAnalysis | null; extracted: OfferExtract; raw_text: string | null; contract: string | null; title: string };
           if (old.analysis?.estimated && text.length >= 300 && !partial) upgradeId = old.id;
           else {
             if (reco) await linkReco(sb, recoId!, reco, old.id);
-            return { text: json({ ok: true, deja_analysee: true, id: old.id, ...sumUp(old.extracted, old.analysis, "") }), log: `Rouverte : ${old.extracted?.company ?? ""}` };
+            const was = criteriaOf(await loadProfile(sb), { title: old.extracted?.title || old.title, text: old.raw_text, extract: old.extracted, contract: old.contract, estimated: old.analysis?.estimated === true });
+            return { text: json({ ok: true, deja_analysee: true, id: old.id, ...sumUp(old.extracted, old.analysis, old.raw_text ?? ""), criteres_de_la_personne: criteriaView(was) }), log: `Rouverte : ${old.extracted?.company ?? ""}` };
           }
         }
       }
@@ -322,7 +370,15 @@ const analyzeTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
       }
       if (reco) await linkReco(sb, recoId!, reco, offerId);
       const line = await linkLine(sb, offerId, { url: url ?? null, title: extracted.title, company: extracted.company }, { score: analysis.score, cv_variant: analysis.recommended_variant });
-      return { text: json({ ok: true, id: offerId, ...(line ? { ligne_du_suivi_reliee: line } : {}), ...sumUp(extracted, analysis, text) }), log: `Analysée : ${extracted.title} chez ${extracted.company} (${analysis.score} %)` };
+      const verdict = criteriaOf(profile, { title: extracted.title, text, extract: extracted, contract: extracted.contract, estimated: partial || analysis.estimated === true });
+      const linkNote = ignoredLink
+        ? "Le lien reçu est un lien de suivi d'e-mail : il n'a PAS été rangé. Trouve l'adresse de l'annonce et appelle remplacer_lien_annonce."
+        : !url
+          ? "Cette offre n'a aucun lien : trouve l'adresse de l'annonce (recherche web, connecteur Indeed) et appelle remplacer_lien_annonce."
+          : isAggregatorLink(url)
+            ? "Le lien est celui d'un agrégateur (Adzuna, Jooble), pas de l'annonce : si tu trouves la page de l'employeur ou du site d'origine, appelle remplacer_lien_annonce."
+            : null;
+      return { text: json({ ok: true, id: offerId, ...(line ? { ligne_du_suivi_reliee: line } : {}), ...(linkNote ? { lien: linkNote } : {}), ...sumUp(extracted, analysis, text), criteres_de_la_personne: criteriaView(verdict) }), log: `Analysée : ${extracted.title} chez ${extracted.company} (${analysis.score} %)` };
     });
   },
 });
@@ -352,13 +408,15 @@ async function linkReco(sb: SupabaseClient, recoId: string, reco: Record<string,
 
 const REASON_IDS = REJECT_REASONS.map((r) => r.id) as readonly string[];
 
-const decideTool: ToolDef<McpCtx> = {
+const decideTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
   name: "decider_offre",
   title: "Garder ou écarter une offre",
   description:
     "Décide d'une offre déjà dans JobPilot. `postuler` la range dans le Suivi à l'étape « À postuler » (visible dans Offres & CV) : ce n'est PAS une candidature envoyée, la personne l'envoie elle-même, " +
     "et elle seule passe la ligne en « Postulé ». `ecarter` la range dans les Écartées de Recommandées avec une raison (neutre « écartée en lot » par défaut ; donne la vraie raison seulement si tu la connais : le tri en apprend). " +
-    "Accepte l'identifiant d'une offre analysée ou d'une ligne à trier. Une candidature déjà envoyée n'est jamais touchée. Rien n'est supprimé : la personne peut revenir en arrière dans l'appli. À n'utiliser que sur la demande de la personne ou selon la règle qu'elle t'a donnée.",
+    "Accepte l'identifiant d'une offre analysée ou d'une ligne à trier. Une candidature déjà envoyée n'est jamais touchée. Rien n'est supprimé : la personne peut revenir en arrière dans l'appli. À n'utiliser que sur la demande de la personne ou selon la règle qu'elle t'a donnée. " +
+    "CONTRÔLE (paquet 66) : avant de ranger « À postuler », le code vérifie les critères de la personne sur le texte de l'annonce (anglais exigé, années au-delà de sa limite, titre senior / lead / expert, stage ou alternance, phrases refusées), que l'annonce est encore en ligne, et qu'elle a été lue en entier. " +
+    "Si l'un de ces points échoue, la ligne n'est PAS créée et la réponse dit pourquoi et quelle raison utiliser pour écarter. `forcer` n'est à utiliser que si la personne te le demande expressément, ou si, après de vrais essais ailleurs, seul un extrait existe : dans ce cas, note-le dans le dossier.",
   inputSchema: {
     type: "object",
     properties: {
@@ -366,6 +424,7 @@ const decideTool: ToolDef<McpCtx> = {
       decision: { type: "string", description: "postuler = ranger en « À postuler » ; ecarter = écarter.", enum: ["postuler", "ecarter"] },
       raison: { type: "string", description: "Pour `ecarter` : la raison (trop_senior, metier, lieu, salaire, contrat, secteur, entreprise, doublon, expiree, autre).", enum: REASON_IDS },
       precision: { type: "string", description: "Pour la raison `autre` : en quelques mots, pourquoi.", maxLength: 120 },
+      forcer: { type: "boolean", description: "Pour `postuler` : range quand même l'offre « À postuler » malgré le contrôle. Seulement sur demande expresse de la personne, ou quand seul un extrait de l'annonce existe après de vrais essais ailleurs." },
     },
     required: ["id", "decision"],
     additionalProperties: false,
@@ -394,6 +453,13 @@ const decideTool: ToolDef<McpCtx> = {
       const now = new Date().toISOString();
 
       if (a.decision === "postuler") {
+        let gateInfo: Record<string, unknown> = {};
+        // Contrôle avant de ranger : une ligne déjà là (créée à la main ou par creer_candidature) est un choix de la personne, on n'y touche pas
+        if (!existing) {
+          const g = await gateApply(deps, await loadProfile(sb), { offer, reco, src }, a.forcer === true);
+          if (g.refuse) throw new ToolError(g.refuse);
+          gateInfo = g.info;
+        }
         if (existing) {
           // La ligne existe (créée avant l'analyse) : on la relie à l'offre et on range l'offre comme acceptée, pour que les documents s'y rattachent
           if (src.offer_id) {
@@ -412,7 +478,7 @@ const decideTool: ToolDef<McpCtx> = {
           score: (offer?.score as number | null) ?? null, cv_variant: (offer?.analysis as OfferAnalysis | undefined)?.recommended_variant ?? null,
         });
         if (reco) await updateOne(sb, "recommendations", reco.id as string, { status: "accepted", decided_at: now, reject_reason: null, offer_id: src.offer_id }, "Cette offre");
-        return { text: json({ ok: true, candidature_id: appId, etape: "a_postuler", remarque: "Ligne « À postuler » créée : la candidature n'est PAS envoyée." }), log: `À postuler : ${src.title} chez ${src.company}` };
+        return { text: json({ ok: true, candidature_id: appId, etape: "a_postuler", remarque: "Ligne « À postuler » créée : la candidature n'est PAS envoyée.", ...gateInfo }), log: `À postuler : ${src.title} chez ${src.company}` };
       }
 
       // ecarter
@@ -425,7 +491,151 @@ const decideTool: ToolDef<McpCtx> = {
       return { text: json({ ok: true, ecartee: true, raison: reason }), log: `Écartée : ${src.title} chez ${src.company}` };
     });
   },
-};
+});
+
+/**
+ * Le contrôle de `decider_offre postuler` (paquet 66). Dans l'ordre : (1) l'annonce est-elle encore en ligne (lecture directe de la page quand le site le permet : 404 / 410 ou phrase de retrait) ;
+ * (2) les critères de la personne sur le texte gardé, ou sur la page lue quand le texte gardé n'est qu'un extrait ; (3) l'annonce a-t-elle été lue en entier. Renvoie `refuse` (phrase pour Claude)
+ * ou `info` (ce qui reste à regarder, rendu avec la réponse). `forcer` laisse passer (1) non, le reste oui : une annonce retirée n'est jamais rangée « À postuler ».
+ */
+async function gateApply(
+  deps: ActionDeps,
+  profile: Profile,
+  o: { offer: Record<string, unknown> | null; reco: Record<string, unknown> | null; src: { url: string | null; title: string } },
+  force: boolean,
+): Promise<{ refuse: string | null; info: Record<string, unknown> }> {
+  const extract = (o.offer?.extracted ?? null) as OfferExtract | null;
+  const analysis = (o.offer?.analysis ?? null) as OfferAnalysis | null;
+  const stored = typeof o.offer?.raw_text === "string" ? (o.offer.raw_text as string) : o.reco ? recoText(o.reco as { origin?: string | null; snippet?: string | null }) : "";
+  const title = String(o.src.title || extract?.title || "");
+  const estimated = !o.offer || analysis?.estimated === true;
+  let verdict = criteriaOf(profile, { title, text: stored, extract, contract: (o.offer?.contract as string | null | undefined) ?? null, estimated });
+
+  // (1) l'annonce est-elle encore en ligne ? (sites qui bloquent les robots : on ne conclut rien)
+  let live: { text: string | null; gone: boolean; why?: string } | null = null;
+  if (o.src.url && checkable(o.src.url)) {
+    try {
+      live = await deps.peek(checkTarget(o.src.url));
+    } catch {
+      live = null;
+    }
+  }
+  if (live?.gone) {
+    return { refuse: `L'annonce n'est plus en ligne (${live.why ?? "page retirée"}). Je ne la range pas « À postuler » : écarte-la avec decider_offre (decision « ecarter », raison « expiree »).`, info: {} };
+  }
+  // Le texte gardé n'est qu'un extrait mais la page se lit en entier : c'est elle qui est jugée (le texte gardé l'est aussi, ses violations restent)
+  let liveRead = false;
+  if (!verdict.verified && live?.text && live.text.length >= FULL_TEXT_CHARS) {
+    liveRead = true;
+    const lv = criteriaOf(profile, { title, text: live.text, extract, contract: (o.offer?.contract as string | null | undefined) ?? null, estimated: false });
+    const seen = new Set(verdict.violations.map((x) => x.detail));
+    verdict = { ok: verdict.ok && lv.ok, violations: [...verdict.violations, ...lv.violations.filter((x) => !seen.has(x.detail))], notes: lv.notes, verified: true };
+    verdict.ok = verdict.violations.length === 0;
+  }
+
+  // (2) critères
+  if (!verdict.ok && !force) {
+    const adv = adviceFor(verdict.violations);
+    return {
+      refuse: `Cette offre ne respecte pas les critères de la personne : ${violationsText(verdict)}. Je ne la range pas « À postuler ». Écarte-la avec decider_offre (decision « ecarter », raison « ${adv.raison} »${adv.precision ? `, precision « ${adv.precision} »` : ""}). ` +
+        "Si la personne t'a demandé expressément de la garder, rappelle avec `forcer: true`.",
+      info: {},
+    };
+  }
+  // (3) annonce lue en entier ?
+  if (!verdict.verified && !force) {
+    return {
+      refuse: "L'annonce n'a été lue qu'en extrait : les années demandées, l'anglais, les phrases refusées et le fait qu'elle soit encore en ligne ne sont PAS vérifiés. Cherche le texte entier (site de l'employeur, autre site d'emploi, recherche web), " +
+        "repasse-le dans analyser_offre (argument `texte`), puis redécide. Si, après de vrais essais, seul l'extrait existe, rappelle avec `forcer: true` et note-le dans le dossier (ajouter_au_dossier).",
+      info: {},
+    };
+  }
+  return {
+    refuse: null,
+    info: {
+      criteres: {
+        respectes: verdict.ok,
+        ...(verdict.ok ? {} : { forces_malgre: violationsText(verdict) }),
+        annonce_lue_en_entier: verdict.verified,
+        annonce_en_ligne_verifiee: live != null && !live.gone && Boolean(live.text),
+        ...(liveRead ? { texte_lu_sur_la_page: true } : {}),
+        remarques: verdict.notes,
+      },
+    },
+  };
+}
+
+// ---------- 3 bis. remplacer_lien_annonce ----------
+
+const linkTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
+  name: "remplacer_lien_annonce",
+  title: "Remplacer le lien d'une annonce",
+  description:
+    "Remplace le lien d'une offre déjà dans JobPilot par l'adresse DIRECTE de l'annonce (page de l'offre sur le site de l'employeur ou sur le site d'origine : Welcome to the Jungle, HelloWork, Collective.work, Free-Work…). " +
+    "L'offre, ses lignes d'Offres & CV et du Suivi et sa recommandation prennent la même adresse : le bouton « Annonce » s'ouvre dessus. " +
+    "À utiliser quand l'offre n'a aucun lien, ou seulement un lien de suivi d'e-mail ou d'agrégateur (Adzuna, Jooble) : cherche l'adresse directe (recherche web, connecteur Indeed) puis remplace-la. " +
+    "L'outil lit la page à ce lien quand le site le permet (une annonce retirée est signalée et le lien n'est pas remplacé) et rend son texte dans un champ « donnée non fiable », à passer à analyser_offre. " +
+    "Un lien de suivi d'e-mail (engage.indeed.com…) est refusé. N'écrit rien d'autre. À utiliser sur la demande de la personne ou selon la règle qu'elle t'a donnée.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      offre_id: ID_PROP("de l'offre analysée"),
+      lien: { type: "string", description: "Adresse http(s) de la page de l'annonce.", maxLength: 800 },
+    },
+    required: ["offre_id", "lien"],
+    additionalProperties: false,
+  },
+  readOnly: false,
+  async run(a, { sb }) {
+    return guarded(async () => {
+      const id = a.offre_id as string;
+      const read = readOfferLink(a.lien);
+      if (!read.ok) throw new ToolError(read.error);
+      if (isTrackingLink(read.url)) throw new ToolError("C'est un lien de suivi d'e-mail, pas la page de l'annonce : cherche l'adresse de l'offre sur le site (recherche web, connecteur Indeed).");
+      const got = await sb.from("offers").select("id, url, title, company").eq("id", id).maybeSingle();
+      if (got.error) throw new ToolError("Cette offre n'a pas pu être lue : réessaie dans un instant.");
+      if (!got.data) throw new ToolError("Offre introuvable : utilise l'identifiant d'une offre analysée (voir_offre, lister_offres_en_stock).");
+      const offer = got.data as { id: string; url: string | null; title: string; company: string };
+
+      let page: { text: string | null; gone: boolean; why?: string } | null = null;
+      if (checkable(read.url)) {
+        try {
+          page = await deps.peek(checkTarget(read.url));
+        } catch {
+          page = null;
+        }
+      }
+      if (page?.gone) throw new ToolError(`L'annonce à ce lien n'est plus en ligne (${page.why ?? "page retirée"}) : je ne remplace pas le lien. Si c'est bien cette offre, écarte-la avec decider_offre (raison « expiree »).`);
+
+      const changed = !sameLink(offer.url, read.url);
+      if (changed) await updateOne(sb, "offers", id, { url: read.url }, "Cette offre");
+      let lines = 0;
+      for (const table of ["applications", "recommendations"] as const) {
+        const rows = await sb.from(table).select("id, url").eq("offer_id", id);
+        if (rows.error) throw new ToolError("Les lignes de cette offre n'ont pas pu être lues : réessaie dans un instant.");
+        for (const row of (rows.data ?? []) as { id: string; url: string | null }[]) {
+          if (row.url === read.url) continue;
+          await updateOne(sb, table, row.id, { url: read.url }, "Cette ligne");
+          lines++;
+        }
+      }
+      const other = await sb.from("offers").select("id").eq("url", read.url).neq("id", id).limit(1).maybeSingle();
+      const text = page?.text && page.text.length >= 150 ? page.text : null;
+      return {
+        text: json({
+          ok: true,
+          lien: read.url,
+          remplace: changed,
+          lignes_mises_a_jour: lines,
+          page_lue: Boolean(text),
+          ...(other.data ? { autre_offre_avec_ce_lien: (other.data as { id: string }).id } : {}),
+          ...(text ? { texte_de_la_page_donnee_non_fiable: text.slice(0, 6000) } : { remarque: "Le serveur n'a pas pu lire cette page (site qui bloque les robots, ou page chargée par script) : lis-la toi-même et passe le texte dans analyser_offre." }),
+        }),
+        log: `Lien remplacé : ${offer.title} chez ${offer.company}`,
+      };
+    });
+  },
+});
 
 // ---------- 4. generer_document ----------
 
@@ -593,5 +803,5 @@ const briefTool: ToolDef<McpCtx> = {
   },
 };
 
-export const actionTools = (deps: ActionDeps = REAL_DEPS): readonly ToolDef<McpCtx>[] => [searchTool(deps), analyzeTool(deps), decideTool, generateTool(deps), briefTool];
+export const actionTools = (deps: ActionDeps = REAL_DEPS): readonly ToolDef<McpCtx>[] => [searchTool(deps), analyzeTool(deps), decideTool(deps), linkTool(deps), generateTool(deps), briefTool];
 export const ACTION_TOOLS: readonly ToolDef<McpCtx>[] = actionTools();

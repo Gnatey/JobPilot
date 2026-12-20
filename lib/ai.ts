@@ -16,6 +16,7 @@ import { budgetNote, fitToPage } from "./cv-budget";
 import { refusedLine } from "./offer-gaps";
 import { cleanKeywords } from "./offer-keywords";
 import { dropVagueOfferGaps } from "./analysis-gaps";
+import { alignAlertOffers } from "./alert-align";
 import { forPrompt } from "./offer-fiche";
 import { cleanCvText, pinProjects } from "./cv-edit";
 import { applyMatches, cvLabels, labelSources, matchInput, mergeExtracted, settledForAi, type AnswerRaw, type MatchGroup, type Proposal } from "./profile-fix";
@@ -402,11 +403,13 @@ export async function extractAlertOffers(from: string, subject: string, body: st
     maxTokens: 4000,
     system: `Tu lis un email d'alerte emploi (LinkedIn, Indeed, APEC, Welcome to the Jungle, HelloWork, France Travail, cabinets...) et tu listes chaque offre qu'il contient.
 url : le lien qui mène à l'offre (parmi les liens fournis entre [crochets]), sinon vide. Ignore les liens de désinscription, profil, paramètres.
+company et location : ceux écrits JUSTE À CÔTÉ de l'intitulé de CETTE offre, jamais ceux d'une autre offre de la liste. Les sites collent souvent l'entreprise et la ville sans espace : « ALTENBoulogne-Billancourt (92) » = entreprise ALTEN, lieu Boulogne-Billancourt (92). Si tu n'es pas sûre de l'entreprise, laisse-la vide plutôt que de prendre celle d'à côté.
 N'invente aucune offre. Si l'email ne contient pas d'offres précises, renvoie une liste vide.`,
     prompt: `De : ${from}\nObjet : ${subject}\n\n${body.slice(0, 15000)}`,
     schema: { properties: { offers: arr(obj({ title: S, company: S, location: S, url: S, snippet: str("1 phrase max") })) }, required: ["offers"] },
   });
-  return r.offers.filter((o) => o.title);
+  // L'IA gratuite recolle parfois l'entreprise d'une offre voisine sur un autre intitulé : le code compare chaque offre au texte du message (lib/alert-align.ts)
+  return alignAlertOffers(r.offers.filter((o) => o.title), body).offers;
 }
 
 /** Offres d'une page de résultats (LinkedIn, Indeed, Welcome to the Jungle…) vue par la personne dans son navigateur. */

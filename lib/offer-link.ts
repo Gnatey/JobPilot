@@ -36,3 +36,34 @@ export function sameLink(a: string | null | undefined, b: string | null | undefi
   const norm = (v: string | null | undefined) => (v ? normalizeJobUrl(v).replace(/\/+$/, "") : "");
   return norm(a) === norm(b);
 }
+
+/**
+ * Lien de SUIVI d'un e-mail d'alerte (paquet 66, 20 décembre 2026 : deux offres sans bouton « Annonce » dont la seule adresse était un `engage.indeed.com/f/a/…`) :
+ * il redirige vers l'annonce après avoir compté le clic, le serveur ne sait pas le lire et il n'est pas l'adresse de la page. Jamais rangé comme lien d'une offre.
+ * Les liens `emails.hellowork.com` qui se décodent (`untrackUrl`) ne sont PAS concernés : `normalizeJobUrl` les ramène déjà à l'adresse réelle.
+ */
+export function isTrackingLink(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  try {
+    const u = new URL(raw);
+    if (u.hostname === "engage.indeed.com") return true;
+    if (u.hostname === "emails.hellowork.com" && u.pathname.startsWith("/clic/")) return normalizeJobUrl(raw) === raw;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/** Adresse d'un agrégateur (Adzuna, Jooble) : une page de redirection que le serveur ne lit pas, pas l'annonce de l'employeur. À remplacer par le lien direct quand on le trouve. */
+export function isAggregatorLink(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.replace(/^www\./, "");
+    if (/(^|\.)adzuna\.[a-z.]+$/.test(host) && /^\/(?:details|land)\b/.test(u.pathname)) return true;
+    if (/(^|\.)jooble\.org$/.test(host) && /^\/(?:desc|away)\b/.test(u.pathname)) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}

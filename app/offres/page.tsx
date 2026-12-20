@@ -42,6 +42,9 @@ export default async function Offres() {
   const byOffer = new Map<string, { status: string }[]>();
   for (const a of apps ?? []) if (a.offer_id) byOffer.set(a.offer_id, [...(byOffer.get(a.offer_id) ?? []), a]);
   const status = new Map([...byOffer].map(([id, rows]) => [id, pickApplication(rows)!.status]));
+  // Offre sans lien propre (annonce reçue par alerte e-mail) : le bouton « Annonce » reprend le lien de sa ligne de Suivi, au lieu de n'en avoir aucun (paquet 66)
+  const lineUrl = new Map<string, string>();
+  for (const a of apps ?? []) if (a.offer_id && a.url && !lineUrl.has(a.offer_id)) lineUrl.set(a.offer_id, a.url as string);
   // Offre analysée dont la candidature est déjà partie dans Suivi sans lui être reliée (ligne ajoutée à la main, autre analyse de la même annonce) : elle n'a rien à faire ici
   for (const [id, st] of suiviStatusFor((offers ?? []) as unknown as Parameters<typeof suiviStatusFor>[0], (apps ?? []) as unknown as SuiviLine[], status, normalizeJobUrl)) status.set(id, st);
   // Cette page ne garde que ce qu'il reste à faire : offres « À postuler », ou analysées à la main et pas encore tranchées.
@@ -56,7 +59,7 @@ export default async function Offres() {
   };
   const items: ListItem[] = [
     ...todo.map((o): ListItem => ({
-      key: o.id, kind: "offer", href: `/offres/${o.id}`, ad: httpUrlOrNull((o as unknown as { url?: string | null }).url), score: o.score as number | null, rough: Boolean((o as unknown as { estimated?: boolean | null }).estimated), title: o.title as string, company: (o.company as string | null) ?? "",
+      key: o.id, kind: "offer", href: `/offres/${o.id}`, ad: httpUrlOrNull((o as unknown as { url?: string | null }).url) ?? httpUrlOrNull(lineUrl.get(o.id as string)), score: o.score as number | null, rough: Boolean((o as unknown as { estimated?: boolean | null }).estimated), title: o.title as string, company: (o.company as string | null) ?? "",
       sub: [o.company, o.location, (o as unknown as { company_type?: string | null }).company_type].filter(Boolean).join(", "),
       state: status.has(o.id) ? statusLabel(status.get(o.id)!) : null,
       ...datesOf({ offer_id: o.id as string, url: (o as unknown as { url?: string | null }).url ?? null, created_at: o.created_at as string }, `${cvCount.get(o.id) ? `${cvCount.get(o.id)} CV` : "Aucun CV"}`),

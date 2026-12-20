@@ -29,6 +29,7 @@ export function fakeSupabase(seed: Record<string, Row[]> = {}, unique: Record<st
     eq(c: string, v: unknown) { this.filters.push((r) => r[c] === v); return this; }
     /** `or("a.eq.1,b.eq.2")` : seulement les égalités, assez pour les lectures de documents. */
     or(spec: string) { const eqs = spec.split(",").map((p) => p.split(".eq.")); this.filters.push((r) => eqs.some(([c, v]) => String(r[c]) === v)); return this; }
+    neq(c: string, v: unknown) { this.filters.push((r) => r[c] !== v); return this; }
     in(c: string, vs: unknown[]) { this.filters.push((r) => vs.includes(r[c])); return this; }
     /** `like(colonne, "motif%")` : % = n'importe quelle suite de signes, sans majuscules ni minuscules (comme ilike ; assez pour « autre:% »). */
     like(c: string, pattern: string) { const re = new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*")}$`, "i"); this.filters.push((r) => typeof r[c] === "string" && re.test(r[c] as string)); return this; }

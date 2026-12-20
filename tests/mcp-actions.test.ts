@@ -8,6 +8,7 @@ import { actionTools, NEED_UPDATE_11, type ActionDeps, type McpCtx } from "../li
 import { HttpError } from "../lib/supabase/server";
 import type { OfferAnalysis, OfferExtract } from "../lib/types";
 import { extractOffer, analyzeOffer, generateCv, generateLetter, generateMessage, generatePrep } from "../lib/ai";
+import type { readOffer } from "../lib/fetch-offer";
 import type { JobOffer } from "../lib/sources/types";
 
 const U = "user-1";
@@ -24,6 +25,8 @@ const ANALYSIS: OfferAnalysis = {
   breakdown: { hard_skills: BLOCK, experience: BLOCK, domain: BLOCK, education: BLOCK, soft_skills: BLOCK, logistics: BLOCK },
   matched_keywords: ["SQL"], missing_keywords: ["dbt"], strengths: ["Power BI"], gaps: [{ gap: "dbt", how_to_address: "" }], should_apply: "oui", questions_to_expect: [],
 };
+/** Une annonce lue en entier (700 signes et plus) qui ne viole aucun critère. */
+const FULL = "Data Analyst Junior. Nous cherchons un profil junior pour construire des tableaux de bord Power BI et écrire du SQL, en lien avec la direction. Vous rejoignez une équipe de trois personnes. ".repeat(6);
 const LONG = "Data Analyst Junior. Nous cherchons un profil junior pour construire des tableaux de bord Power BI et écrire du SQL. ".repeat(4);
 
 const PROFILE = {
@@ -55,12 +58,13 @@ const seed = (): Record<string, Row[]> => ({
 
 const job = (o: Partial<JobOffer>): JobOffer => ({ key: "az:1", source: "Adzuna", id: "1", title: "Data Analyst", company: "Alpha", location: "Paris", contract: "CDI", salary: "", experience: "", years: null, date: "2026-12-17", url: "https://example.test/alpha", description: "Data analyst : Power BI, SQL, dashboards, reporting et analyse de données pour la direction.", ...o });
 
-type Calls = { search: number; read: number; extract: number; analyze: number; cv: number; letter: number; message: number; prep: number };
+type Calls = { search: number; read: number; peek: number; extract: number; analyze: number; cv: number; letter: number; message: number; prep: number };
 function setup(over: Partial<ActionDeps> = {}, extra: Record<string, Row[]> = {}, rpc: Record<string, (a: unknown) => { data: unknown; error: unknown }> = {}) {
-  const calls: Calls = { search: 0, read: 0, extract: 0, analyze: 0, cv: 0, letter: 0, message: 0, prep: 0 };
+  const calls: Calls = { search: 0, read: 0, peek: 0, extract: 0, analyze: 0, cv: 0, letter: 0, message: 0, prep: 0 };
   const deps: ActionDeps = {
     search: async () => { calls.search++; return { offers: [], sources: [], read: 0, dropped: {} as never, variants: [] } as never; },
     read: async () => { calls.read++; return { text: LONG, gone: false }; },
+    peek: async () => { calls.peek++; return { text: FULL, gone: false }; },
     extract: async () => { calls.extract++; return EXTRACT; },
     analyze: async () => { calls.analyze++; return ANALYSIS; },
     cv: async () => { calls.cv++; return { headline: "Data Analyst Junior", summary: "Profil data.", experiences: [{ company: "SIPIM", role: "Chargée de data", dates: "2026", bullets: ["4 dashboards"] }], education: [], skills: [], projects: [], notes_for_candidate: ["Vérifie le chiffre « 4 dashboards »."] } as never; },
@@ -87,7 +91,7 @@ const writesOf = (log: string[]) => log.filter((l) => !l.startsWith("select "));
 // ---------- catalogue ----------
 {
   const t = setup();
-  ok("cinq outils de travail, noms uniques, schémas fermés", t.tools.length === 5 && new Set(t.tools.map((x) => x.name)).size === 5 && t.tools.every((x) => x.inputSchema.additionalProperties === false));
+  ok("six outils de travail, noms uniques, schémas fermés", t.tools.length === 6 && new Set(t.tools.map((x) => x.name)).size === 6 && t.tools.every((x) => x.inputSchema.additionalProperties === false));
   ok("noms sans « supprimer / effacer / envoyer » ; seule la recherche est en lecture seule", t.tools.every((x) => !/suppr|efface|delete|envoy|retir|send|remove/i.test(x.name)) && t.tools.filter((x) => x.readOnly).map((x) => x.name).sort().join() === "chercher_offres,consignes_redaction");
   ok("les outils qui écrivent disent « sur demande » dans leur description", t.tools.filter((x) => !x.readOnly).every((x) => /demande/i.test(x.description)));
   ok("la description de decider_offre dit que « postuler » n'envoie rien", /PAS une candidature envoyée/.test(t.tools.find((x) => x.name === "decider_offre")!.description));
@@ -204,6 +208,144 @@ const writesOf = (log: string[]) => log.filter((l) => !l.startsWith("select "));
   ok("decider_offre écarter : une candidature déjà envoyée n'est jamais écartée", sent.isError && /déjà été envoyée/.test(sent.text) && t2.tables.offers.find((o) => o.id === O2)?.decision === "accepted");
   ok("decider_offre : identifiant inconnu refusé, raison inconnue refusée", (await t2.call("decider_offre", { id: id(99), decision: "postuler" })).isError && (await t2.call("decider_offre", { id: R1, decision: "ecarter", raison: "gout" })).isError);
   ok("decider_offre : n'a rien effacé", !t.log.some((l) => l.startsWith("delete ")) && !t2.log.some((l) => l.startsWith("delete ")));
+}
+
+// ---------- paquet 66 : le contrôle des critères avant « À postuler », les liens, le verdict d'analyse ----------
+{
+  const FULL_EN = "Product Owner Data. Vous piloterez la feuille de route produit data avec les équipes métier. Niveau d'anglais professionnel exigé pour échanger avec les équipes européennes. Power BI, SQL. ".repeat(5);
+  const FULL_YEARS = "Chef de projet data. Vous pilotez des projets de bout en bout. Nous demandons 5 ans d'expérience minimum sur un poste similaire. Power BI, SQL, gestion de projet. ".repeat(5);
+  const FULL_OK = "Chargé de projet data. Vous coordonnez des projets data avec les métiers. 3 à 5 ans d'expérience, anglais un plus, Power BI et SQL appréciés. ".repeat(6);
+  const mk = (n: number, over: Row): Row => ({ id: id(n), user_id: U, title: "Product Owner Data", company: `Boite${n}`, location: "Paris", contract: "CDI", source: "indeed", url: `https://example.test/p66-${n}`, score: 75, decision: null, raw_text: FULL_OK, extracted: { ...EXTRACT, title: "Product Owner Data", company: `Boite${n}`, seniority: "Non précisé", must_have: ["Power BI"] }, analysis: ANALYSIS, created_at: "2026-12-20T10:00:00Z", ...over });
+  const X_EN = id(31), X_YEARS = id(32), X_OK = id(33), X_SENIOR = id(34), X_EXTRACT = id(35), X_PHRASE = id(36), X_INDEED = id(37), X_CONF = id(38), X_SENIORITY = id(39);
+  const extra = (): Record<string, Row[]> => ({
+    offers: [
+      mk(31, { raw_text: FULL_EN }),
+      mk(32, { raw_text: FULL_YEARS }),
+      mk(33, {}),
+      mk(34, { title: "Senior Data Analyst" }),
+      mk(35, { raw_text: "Extrait d'alerte : Product Owner Data chez Boite35, Paris, CDI, anglais.", analysis: { ...ANALYSIS, estimated: true } }),
+      mk(36, {}),
+      mk(37, { url: "https://fr.indeed.com/viewjob?jk=abcdef1234567890" }),
+      mk(38, { raw_text: "Chargé de projet data confirmé. Profil confirmé en gestion de projets data, Power BI et SQL. ".repeat(10), extracted: { ...EXTRACT, seniority: "Confirmé", must_have: ["Power BI"] } }),
+      mk(39, { extracted: { ...EXTRACT, seniority: "Confirmé (5 à 10 ans)", must_have: ["Power BI"] } }),
+    ],
+  });
+  const decide = async (t: ReturnType<typeof setup>, oid: string, args: Record<string, unknown> = {}) => t.call("decider_offre", { id: oid, decision: "postuler", ...args });
+  const lines = (t: ReturnType<typeof setup>, oid: string) => t.tables.applications.filter((x) => x.offer_id === oid);
+
+  // anglais exigé
+  const t1 = setup({}, extra());
+  const en = await decide(t1, X_EN);
+  ok("decider postuler : anglais professionnel exigé = refusé, aucune ligne créée, rien changé", en.isError && /anglais/i.test(en.text) && lines(t1, X_EN).length === 0 && t1.tables.offers.find((o) => o.id === X_EN)?.decision === null, en.text);
+  ok("decider postuler : le refus dit quelle raison utiliser pour écarter", /decider_offre/.test(en.text) && /ecarter/.test(en.text) && /anglais exigé/.test(en.text));
+  const enForced = await decide(t1, X_EN, { forcer: true });
+  ok("decider postuler : `forcer` range quand même et le dit", enForced.data?.ok === true && /anglais/.test(enForced.data.criteres?.forces_malgre ?? "") && lines(t1, X_EN).length === 1, enForced.text);
+
+  // années
+  const yrs = await decide(setup({}, extra()), X_YEARS);
+  ok("decider postuler : « 5 ans d'expérience minimum » au-delà de la limite de 3 = refusé", yrs.isError && /5 ans/.test(yrs.text) && /trop_senior/.test(yrs.text), yrs.text);
+  const sen = await decide(setup({}, extra()), X_SENIORITY);
+  ok("decider postuler : un niveau « Confirmé (5 à 10 ans) » dans la fiche = refusé", sen.isError && /5 ans/.test(sen.text), sen.text);
+  const conf = setup({}, extra());
+  const cf = await decide(conf, X_CONF);
+  ok("decider postuler : « confirmé » seul n'écarte pas (règle : confirmé = 3 ans)", cf.data?.ok === true && lines(conf, X_CONF).length === 1, cf.text);
+
+  // titre senior
+  const snr = await decide(setup({}, extra()), X_SENIOR);
+  ok("decider postuler : titre « Senior… » = refusé", snr.isError && /senior/i.test(snr.text), snr.text);
+
+  // offre conforme, annonce lue en entier, page en ligne
+  const good = setup({}, extra());
+  const g = await decide(good, X_OK);
+  ok("decider postuler : offre conforme, page en ligne = ligne « À postuler », critères respectés et page vérifiée", g.data?.ok && g.data.etape === "a_postuler" && g.data.criteres?.respectes === true && g.data.criteres.annonce_lue_en_entier === true && g.data.criteres.annonce_en_ligne_verifiee === true && good.calls.peek === 1, g.text);
+  ok("decider postuler : la ligne créée n'est jamais « Postulé »", lines(good, X_OK).every((x) => x.status === "a_postuler" && x.applied_at === null));
+
+  // annonce retirée : jamais rangée, même avec forcer
+  const gone = setup({ peek: (async () => ({ text: null, gone: true, why: "le site répond « page introuvable » (404)" })) as typeof readOffer }, extra());
+  const gn = await decide(gone, X_OK);
+  const gnForced = await decide(gone, X_OK, { forcer: true });
+  ok("decider postuler : annonce retirée (404) = refusé avec la preuve et la raison « expiree »", gn.isError && /plus en ligne/.test(gn.text) && /404/.test(gn.text) && /expiree/.test(gn.text) && lines(gone, X_OK).length === 0, gn.text);
+  ok("decider postuler : une annonce retirée n'est jamais rangée, même avec `forcer`", gnForced.isError && lines(gone, X_OK).length === 0);
+
+  // extrait seulement
+  const unreadable = setup({ peek: (async () => ({ text: null, gone: false })) as typeof readOffer }, extra());
+  const ex = await decide(unreadable, X_EXTRACT);
+  ok("decider postuler : texte gardé = extrait, page illisible = refusé (rien n'est vérifié), la phrase dit quoi faire", ex.isError && /extrait/.test(ex.text) && /analyser_offre/.test(ex.text) && lines(unreadable, X_EXTRACT).length === 0, ex.text);
+  const exForced = await decide(unreadable, X_EXTRACT, { forcer: true });
+  ok("decider postuler : extrait seul + `forcer` = rangé, avec la remarque « lue en extrait seulement »", exForced.data?.ok === true && exForced.data.criteres?.annonce_lue_en_entier === false && /extrait/.test(JSON.stringify(exForced.data.criteres?.remarques)), exForced.text);
+  const liveFull = setup({ peek: (async () => ({ text: FULL_OK, gone: false })) as typeof readOffer }, extra());
+  const lf = await decide(liveFull, X_EXTRACT);
+  ok("decider postuler : texte gardé = extrait mais la page se lit en entier et convient = rangé, texte lu sur la page", lf.data?.ok === true && lf.data.criteres?.texte_lu_sur_la_page === true && lf.data.criteres.annonce_lue_en_entier === true, lf.text);
+  const liveBad = setup({ peek: (async () => ({ text: FULL_EN, gone: false })) as typeof readOffer }, extra());
+  const lb = await decide(liveBad, X_EXTRACT);
+  ok("decider postuler : texte gardé = extrait mais la page lue exige l'anglais = refusé d'après la page", lb.isError && /anglais/i.test(lb.text) && lines(liveBad, X_EXTRACT).length === 0, lb.text);
+
+  // site qui bloque la lecture (Indeed) : la page n'est pas lue, le texte gardé entier suffit
+  const indeed = setup({}, extra());
+  const ind = await decide(indeed, X_INDEED);
+  ok("decider postuler : Indeed (page jamais lue) + texte gardé entier et conforme = rangé sans lecture de la page", ind.data?.ok === true && indeed.calls.peek === 0 && ind.data.criteres?.annonce_en_ligne_verifiee === false, ind.text);
+
+  // phrase refusée de la liste de Réglages
+  const phrases = setup({}, extra(), { oauth_profile: () => ({ data: { ...PROFILE, preferences: { max_years: 3, refused_phrases: ["feuille de route produit"] } }, error: null }) });
+  const ph = await decide(phrases, X_EN);
+  ok("decider postuler : une phrase refusée de la liste est signalée avec le texte exact", ph.isError && /feuille de route produit/.test(ph.text), ph.text);
+
+  // ligne déjà au Suivi (choix de la personne) : jamais contrôlée ni touchée
+  const withLine = setup({}, { ...extra(), applications: [app({ id: id(41), company: "Boite31", title: "Product Owner Data", status: "a_postuler", offer_id: X_EN, url: "https://example.test/p66-31" })] });
+  const wl = await decide(withLine, X_EN);
+  ok("decider postuler : une ligne déjà dans le Suivi (créée par la personne) n'est pas contrôlée de nouveau", wl.data?.ok === true && wl.data.deja_dans_le_suivi === true && withLine.calls.peek === 0, wl.text);
+  ok("decider écarter : jamais contrôlé", (await decide(setup({}, extra()), X_EN, { decision: "ecarter", raison: "autre", precision: "anglais exigé" })).data?.ok === true);
+
+  // analyser_offre rend le verdict
+  const an = setup({ extract: async () => ({ ...EXTRACT, title: "Product Owner Data", must_have: ["Anglais courant"] }) });
+  const a1 = await an.call("analyser_offre", { texte: FULL_EN, lien: "https://example.test/p66-an" });
+  ok("analyser_offre : rend les critères de la personne (anglais exigé = problème, conseil d'écarter)", a1.data?.criteres_de_la_personne?.respectes === false && /anglais/.test(a1.data.criteres_de_la_personne.problemes.join()) && /ecarter/.test(a1.data.criteres_de_la_personne.conseil) && a1.data.criteres_de_la_personne.annonce_lue_en_entier === true, a1.text);
+  const a2 = await setup().call("analyser_offre", { texte: FULL_OK, extrait_seulement: true, lien: "https://example.test/p66-ex" });
+  ok("analyser_offre : un extrait donne « annonce_lue_en_entier: false » et la remarque de chercher le texte entier", a2.data?.criteres_de_la_personne?.annonce_lue_en_entier === false && /texte entier/.test(JSON.stringify(a2.data.criteres_de_la_personne.remarques)), a2.text);
+  const a3 = await setup().call("analyser_offre", { lien: "https://example.test/o1" });
+  ok("analyser_offre : une offre rouverte rend aussi ses critères", a3.data?.deja_analysee === true && a3.data.criteres_de_la_personne != null);
+
+  // lien de suivi d'e-mail : jamais rangé, la réponse demande le vrai lien
+  const trk = setup();
+  const tk = await trk.call("analyser_offre", { texte: FULL_OK, lien: "https://engage.indeed.com/f/a/Abc123-xyz" });
+  const rowTk = trk.tables.offers.find((o) => o.id === tk.data?.id);
+  ok("analyser_offre : un lien de suivi d'e-mail (engage.indeed.com) n'est PAS rangé comme lien de l'offre", tk.data?.ok === true && rowTk && rowTk.url === null, JSON.stringify([tk.text, rowTk?.url]));
+  ok("analyser_offre : la réponse demande de trouver l'adresse de l'annonce et d'appeler remplacer_lien_annonce", /remplacer_lien_annonce/.test(String(tk.data?.lien)));
+  const noLink = await setup().call("analyser_offre", { texte: FULL_OK });
+  ok("analyser_offre : une offre sans aucun lien le dit aussi", /remplacer_lien_annonce/.test(String(noLink.data?.lien)));
+  const agg = await setup().call("analyser_offre", { texte: FULL_OK, lien: "https://www.adzuna.fr/details/6008352193" });
+  ok("analyser_offre : un lien d'agrégateur (Adzuna) est gardé mais signalé comme à remplacer", /agrégateur/.test(String(agg.data?.lien)));
+  ok("analyser_offre : un lien de suivi seul, sans texte, = phrase claire (rien d'écrit)", (await setup().call("analyser_offre", { lien: "https://engage.indeed.com/f/a/Abc123-xyz" })).isError);
+
+  // remplacer_lien_annonce
+  const L1 = id(51);
+  const linkSeed = (): Record<string, Row[]> => ({
+    offers: [mk(51, { url: null }), mk(52, { url: "https://www.collective.work/jobs/fr/chef-de-projet-xyz" })],
+    applications: [app({ id: id(53), company: "Boite51", title: "Chef de projet", status: "a_postuler", offer_id: L1, url: "https://engage.indeed.com/f/a/Abc123-xyz" })],
+    recommendations: [{ id: id(54), user_id: U, status: "analyzed", origin: "email", title: "Chef de projet", company: "Boite51", dedupe_key: "em:51", url: "https://engage.indeed.com/f/a/Abc123-xyz", offer_id: L1, received_at: "2026-12-19T08:00:00Z" }],
+  });
+  const lk = setup({}, linkSeed());
+  const r1 = await lk.call("remplacer_lien_annonce", { offre_id: L1, lien: "https://www.collective.work/jobs/fr/chef-de-projet-infrastructures?utm_source=xtramile&application=direct" });
+  ok("remplacer_lien_annonce : l'offre, sa ligne de Suivi et sa recommandation prennent la même adresse (suivi nettoyé)", r1.data?.ok === true && r1.data.remplace === true && r1.data.lignes_mises_a_jour === 2
+    && lk.tables.offers.find((o) => o.id === L1)?.url === "https://www.collective.work/jobs/fr/chef-de-projet-infrastructures?application=direct"
+    && lk.tables.applications.find((x) => x.id === id(53))?.url === lk.tables.offers.find((o) => o.id === L1)?.url
+    && lk.tables.recommendations.find((x) => x.id === id(54))?.url === lk.tables.offers.find((o) => o.id === L1)?.url, r1.text);
+  ok("remplacer_lien_annonce : le texte de la page lue est rendu dans un champ « donnée non fiable »", r1.data?.page_lue === true && typeof r1.data.texte_de_la_page_donnee_non_fiable === "string" && lk.calls.peek === 1);
+  const again = await lk.call("remplacer_lien_annonce", { offre_id: L1, lien: "https://www.collective.work/jobs/fr/chef-de-projet-infrastructures?application=direct" });
+  ok("remplacer_lien_annonce : rejouable, rien n'est réécrit la deuxième fois", again.data?.ok === true && again.data.remplace === false && again.data.lignes_mises_a_jour === 0);
+  ok("remplacer_lien_annonce : un lien de suivi d'e-mail est refusé", (await setup({}, linkSeed()).call("remplacer_lien_annonce", { offre_id: L1, lien: "https://engage.indeed.com/f/a/zzz" })).isError);
+  ok("remplacer_lien_annonce : javascript:, deux adresses collées et texte libre refusés", (await Promise.all(["javascript:alert(1)", "https://a.test/x https://b.test/y", "pas une adresse"].map((l) => setup({}, linkSeed()).call("remplacer_lien_annonce", { offre_id: L1, lien: l })))).every((x) => x.isError));
+  ok("remplacer_lien_annonce : offre inconnue refusée", (await setup({}, linkSeed()).call("remplacer_lien_annonce", { offre_id: id(99), lien: "https://www.collective.work/jobs/fr/x" })).isError);
+  const goneLink = setup({ peek: (async () => ({ text: null, gone: true, why: "le site répond « page introuvable » (404)" })) as typeof readOffer }, linkSeed());
+  const gl = await goneLink.call("remplacer_lien_annonce", { offre_id: L1, lien: "https://www.collective.work/jobs/fr/retiree" });
+  ok("remplacer_lien_annonce : une annonce retirée à ce lien = le lien n'est pas remplacé, la phrase dit d'écarter l'offre", gl.isError && /expiree/.test(gl.text) && goneLink.tables.offers.find((o) => o.id === L1)?.url === null);
+  const blocked = setup({ peek: (async () => ({ text: null, gone: false })) as typeof readOffer }, linkSeed());
+  const bl = await blocked.call("remplacer_lien_annonce", { offre_id: L1, lien: "https://www.collective.work/jobs/fr/illisible" });
+  ok("remplacer_lien_annonce : page illisible par le serveur = lien remplacé quand même, avec la consigne de la lire soi-même", bl.data?.ok === true && bl.data.page_lue === false && /analyser_offre/.test(bl.data.remarque), bl.text);
+  const dup = await setup({}, linkSeed()).call("remplacer_lien_annonce", { offre_id: L1, lien: "https://www.collective.work/jobs/fr/chef-de-projet-xyz" });
+  ok("remplacer_lien_annonce : le lien d'une AUTRE offre est signalé", dup.data?.ok === true && dup.data.autre_offre_avec_ce_lien === id(52), dup.text);
+  ok("remplacer_lien_annonce : n'efface rien, n'écrit que offres, candidatures et recommandations", !lk.log.some((l) => l.startsWith("delete ")) && writesOf(lk.log).every((l) => /^update (offers|applications|recommendations)$/.test(l)), writesOf(lk.log).join());
+  ok("remplacer_lien_annonce : décrit comme une écriture « sur demande » et refuse les champs inconnus", /demande/i.test(lk.tools.find((x) => x.name === "remplacer_lien_annonce")!.description) && (await lk.call("remplacer_lien_annonce", { offre_id: L1, lien: "https://www.collective.work/jobs/fr/z", user_id: "x" })).isError);
 }
 
 // ---------- generer_document ----------
