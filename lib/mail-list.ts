@@ -6,7 +6,7 @@
  * et rend à Claude des listes et des textes : c'est Claude qui trie, lit et décide. Ce fichier ne fait que construire la recherche Gmail, nettoyer les en-têtes et
  * rapprocher un e-mail des candidatures qu'il cite.
  */
-import { JOB_QUERY } from "./gmail";
+import { JOB_QUERY, NOT_ROUTINE } from "./gmail";
 import { companyTokens } from "./email-match";
 import { domainSaysCompany, type MailLite } from "./mail-priority";
 import { knownCompany } from "./offer-dups";
@@ -41,7 +41,7 @@ export function cleanSearch(s: unknown): string {
  */
 export function buildQuery(o: { type?: MailType; days?: number; search?: unknown }): string {
   const days = Math.min(MAX_DAYS, Math.max(1, Math.round(o.days ?? DEFAULT_DAYS)));
-  const parts = [`newer_than:${days}d`, "-in:sent", "-in:drafts", "-in:trash", "-in:spam", "-from:me"];
+  const parts = [`newer_than:${days}d`, "-in:sent", "-in:drafts", "-in:trash", "-in:spam", "-from:me", NOT_ROUTINE];
   if (o.type === "alertes") parts.push(`(${ALERT_WORDS} OR from:(${ALERT_DOMAINS.join(" OR ")}))`);
   if (o.type === "recruteurs") parts.push(JOB_QUERY, "-category:promotions", "-category:social");
   const free = cleanSearch(o.search);

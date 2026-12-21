@@ -205,10 +205,10 @@ export default function Recherche() {
     setClaudeSent(null);
     if (!more && (dirty || savedSig === null || savedQuota !== quota) && !(await saveCriteria(true))) return setWorking(null);
     const lines: string[] = [];
-    // Pour le propriétaire : Claude prépare la journée (stock d'abord, puis Recommandées et recherche). Le travail dure plusieurs minutes, le résultat arrive par e-mail
-    // et dans Offres & CV. Si le lancement n'a pas abouti, rien n'est parti : la préparation habituelle ci-dessous prend le relais, et le message le dit.
+    // Pour le propriétaire : Claude prépare la journée (stock d'abord, puis Recommandées et recherche). Le travail dure plusieurs minutes, le résultat arrive
+    // dans Offres & CV. Si le lancement n'a pas abouti, rien n'est parti : la préparation habituelle ci-dessous prend le relais, et le message le dit.
     if (!more && withClaude) {
-      setPhase("Je lance Claude…");
+      setPhase("Préparation de ta journée…");
       const asked = Math.min(quota, MAX_MORE);
       const l = await launchClaude(asked);
       if (l.ok) {
@@ -216,7 +216,7 @@ export default function Recherche() {
         setPhase(null);
         return setClaudeSent({ n: l.n, asked: quota, url: l.url });
       }
-      lines.push(`Claude n'a pas pu être lancé (${l.error.replace(/\.$/, "")}) : je passe par la recherche habituelle de JobPilot.`);
+      lines.push(`Le lancement automatique n'a pas abouti (${l.error.replace(/\.$/, "")}) : je passe par la recherche habituelle de JobPilot.`);
     }
     if (!more) {
       setPhase("Lecture de tes alertes e-mail…");
@@ -439,7 +439,7 @@ export default function Recherche() {
               </div>
               <p className="mt-3 max-w-[70ch] text-sm text-muted">
                 {withClaude
-                  ? <>Claude prépare ta journée, jusqu'à {Math.min(quota, MAX_MORE)} candidatures prêtes : il pioche d'abord dans ton stock d'Offres &amp; CV, puis dans Recommandées, puis cherche sur les sites d'emploi. Il n'envoie rien. Le résultat arrive par e-mail ; compte plusieurs minutes.</>
+                  ? <>Prépare ta journée, jusqu'à {Math.min(quota, MAX_MORE)} candidatures prêtes : je pioche d'abord dans ton stock d'Offres &amp; CV, puis dans Recommandées, puis je cherche sur les sites d'emploi. Rien n'est envoyé : les candidatures arrivent dans Offres &amp; CV.</>
                   : <>Lit tes alertes e-mail, cherche sur les sites d'emploi, vérifie les annonces (disparues, trop d'années demandées, phrases refusées dans Réglages : écartées), puis range les meilleures dans Recommandées, jusqu'à {quota} offres. Rien ne se lance tout seul le matin.</>}{" "}
                 <button type="button" className="link" onClick={() => show("alertes")}>Pas encore d'alertes ? Crée-les dans l'onglet Alertes.</button>
               </p>
@@ -449,9 +449,8 @@ export default function Recherche() {
             {notice && <p className="rounded-xl bg-marigold/10 p-3 text-sm" role="status">{notice}</p>}
             {claudeSent && (
               <p className="rounded-xl bg-marigold/10 p-3 text-sm" role="status">
-                C'est lancé : Claude prépare {plural(claudeSent.n, "candidature", "candidatures")}{claudeSent.asked > claudeSent.n ? ` (30 au plus à la fois, tu en avais demandé ${claudeSent.asked})` : ""}.
-                Il pioche d'abord dans ton stock d'Offres &amp; CV, puis dans Recommandées, puis cherche si besoin. Compte plusieurs minutes : le résultat arrive par e-mail et les offres apparaissent dans Offres &amp; CV.{" "}
-                {claudeSent.url && <a className="link" href={claudeSent.url} target="_blank" rel="noopener noreferrer">Suivre la session (s'ouvre dans un nouvel onglet)</a>}
+                Préparation de {plural(claudeSent.n, "candidature", "candidatures")}{claudeSent.asked > claudeSent.n ? ` (30 au plus à la fois, tu en avais demandé ${claudeSent.asked})` : ""}.
+                Le stock d'Offres &amp; CV passe d'abord, puis Recommandées, puis la recherche si besoin. Les offres apparaissent dans Offres &amp; CV.
               </p>
             )}
           </form>

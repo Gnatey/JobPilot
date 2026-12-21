@@ -8,7 +8,9 @@ import { useFeedback } from "@/components/ui/feedback";
 import { analyzeOffer, isUrl, useSteps } from "@/lib/client/analyze";
 import { Bookmarklet } from "@/components/settings-controls";
 import { OfferModeTabs } from "@/components/offer-mode-tabs";
-import { useClaudeLaunch, launchPiece } from "@/components/ask-claude";
+import { BulkLinks } from "@/components/bulk-links";
+import { useClaudeLaunch, launchPiece, fetchLineOffer } from "@/components/ask-claude";
+import { WAIT_STEP_MS, waitExpired } from "@/lib/claude-wait";
 
 /** Le poste donné à une offre collée sans lien ni titre : le même que `UNTITLED` de lib/offer-keep.ts (ce module tire du code serveur, il ne s'importe pas ici ; un test les compare). */
 const UNTITLED = "Annonce à analyser";
@@ -37,12 +39,14 @@ function Form() {
   const appId = params.get("app"); // ligne d'Offres & CV ouverte : « Garder » range le texte SUR cette ligne
   // Propriétaire dont la routine de Claude est branchée : « Analyser » lance Claude (jamais l'IA gratuite) ; tout autre compte reçoit toujours faux
   const withClaude = useClaudeLaunch();
-  const [launchedNote, setLaunchedNote] = useState<{ n: number; url: string | null } | null>(null);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   /**
    * Analyser avec Claude. Vrai = c'est traité (lancé, ou offre déjà analysée ouverte) ; faux = rien n'est parti de façon sûre : l'IA gratuite prend le relais et on le dit.
    * Le texte ou le lien est d'abord rangé sur une ligne « À analyser » (SANS IA : « Garder »), puis la session de Claude lit CETTE ligne ; une recommandation dont la page
-   * se lit (aucun texte collé) est lue directement. Rien n'est instantané : le résultat arrive dans Offres & CV et par e-mail.
+   * se lit (aucun texte collé) est lue directement. Comme l'IA gratuite : l'écran reste « en cours » puis ouvre l'offre analysée dès que Claude l'a rangée
+   * (la ligne reçoit son offre) ; une recommandation lue directement n'a pas de ligne à suivre : elle arrive dans Offres & CV.
    */
   const viaClaude = useCallback(async (u: string, t: string): Promise<boolean> => {
     const reco = params.get("reco");
@@ -55,7 +59,7 @@ function Form() {
         body: JSON.stringify({ app_id: appId || undefined, url: u || undefined, text: t || undefined, title: title || (u || appId ? undefined : UNTITLED), company: company || undefined }),
       }).catch(() => null);
       const j = res ? await res.json().catch(() => ({})) : {};
-      if (!res?.ok) { toast(`Je n'ai pas pu préparer l'offre pour Claude : ${j.error ?? "réessaie."} J'essaie avec l'IA gratuite.`, { tone: "info", ms: 7000 }); return false; }
+      if (!res?.ok) { toast(`Je n'ai pas pu préparer l'offre : ${j.error ?? "réessaie."} J'essaie avec l'IA gratuite.`, { tone: "info", ms: 7000 }); return false; }
       if (j.outcome === "analyzed" && j.id) { toast("Cette offre était déjà analysée, je te l'ouvre.", { tone: "info" }); router.replace(`/offres/${j.id}`); return true; }
       const line = (j.appId as string | undefined) ?? appId ?? undefined;
       if (!line || !["kept", "exists"].includes(j.outcome) || j.text === "short") {
@@ -65,10 +69,17 @@ function Form() {
       target = { ligne: line };
     }
     const l = await launchPiece("analyse", target);
-    if (!l.ok) { toast(`Claude n'a pas pu être lancé : ${l.error} J'essaie avec l'IA gratuite.`, { tone: "info", ms: 7000 }); return false; }
-    setBusy(false);
-    setLaunchedNote((x) => ({ n: (x?.n ?? 0) + 1, url: l.url }));
-    setUrl(""); setText(""); setTitle(""); setCompany(""); setNeedText(false);
+    if (!l.ok) { toast(`Le lancement automatique n'a pas abouti : ${l.error} J'essaie avec l'IA gratuite.`, { tone: "info", ms: 7000 }); return false; }
+    if (!("ligne" in target)) { setBusy(false); setNote("Analyse en cours : l'offre arrive dans Offres & CV."); return true; }
+    // On suit la ligne jusqu'à ce qu'elle porte son offre, puis on ouvre l'offre comme le fait l'analyse habituelle
+    const started = Date.now();
+    while (alive.current && !waitExpired(started, Date.now())) {
+      await new Promise((r) => setTimeout(r, WAIT_STEP_MS));
+      if (!alive.current) return true;
+      const offerId = await fetchLineOffer(target.ligne);
+      if (offerId) { router.replace(`/offres/${offerId}${params.get("then") === "cv" ? "?go=cv" : ""}`); return true; }
+    }
+    if (alive.current) { setBusy(false); setErr("Ça n'a pas abouti. L'offre reste dans Offres & CV : tu peux relancer."); }
     return true;
   }, [params, appId, title, company, router, toast]);
 
@@ -212,7 +223,7 @@ function Form() {
 
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn btn-primary btn-xl w-full sm:w-auto" disabled={!canRun}>
-          {busy ? <><Loader2 size={18} className="animate-spin" /> {withClaude ? "Lancement de Claude" : step}…</> : <><Sparkles size={18} /> {withClaude ? "Faire analyser par Claude" : "Analyser et calculer mon score"}</>}
+          {busy ? <><Loader2 size={18} className="animate-spin" /> {withClaude ? "Analyse de l'offre" : step}…</> : <><Sparkles size={18} /> Analyser et calculer mon score</>}
         </button>
         <button type="button" className="btn btn-xl w-full sm:w-auto" disabled={!canKeep} onClick={keep}>
           {keeping ? <><Loader2 size={18} className="animate-spin" /> Je garde…</> : <><Bookmark size={18} /> Garder pour plus tard</>}
@@ -223,15 +234,8 @@ function Form() {
           ? <>« Garder » n'utilise aucune action IA : le texte reste sur cette ligne d'<Link href="/offres" className="link">Offres & CV</Link>. Tu le retrouveras en la rouvrant, et « Tout analyser » le lira.</>
           : <>« Garder » n'utilise aucune action IA : l'offre va dans <Link href="/offres" className="link">Offres & CV</Link> (à analyser) avec son texte, et tu l'analyseras quand tu veux, seule ou avec d'autres cochées.</>}
       </p>
-      {launchedNote && (
-        <div className="rounded-xl border border-marigold/60 bg-marigold/10 p-3 text-sm" role="status">
-          <p className="font-semibold">C'est lancé : Claude analyse {launchedNote.n > 1 ? `ces ${launchedNote.n} offres` : "cette offre"}.</p>
-          <p className="mt-1">Compte quelques minutes : une session de Claude démarre, l'offre arrive dans <Link href="/offres" className="link font-semibold">Offres & CV</Link> avec son score, et un e-mail te le dit à la fin. Tu peux en coller une autre.</p>
-          {launchedNote.url && <a className="link mt-1 inline-block font-semibold" href={launchedNote.url} target="_blank" rel="noopener noreferrer">Voir la session de Claude</a>}
-        </div>
-      )}
       {kept > 0 && <p className="rounded-xl bg-good/10 p-3 text-sm" role="status">{kept} offre{kept > 1 ? "s" : ""} gardée{kept > 1 ? "s" : ""} pendant cette visite. Tu peux en coller une autre, ou <Link href="/offres" className="link font-semibold">ouvrir Offres & CV</Link>.</p>}
-      {busy && <p className="text-sm text-muted">{withClaude ? "Je prépare la demande pour Claude. Tu peux rester sur la page." : "Environ 20 secondes. Tu peux rester sur la page."}</p>}
+      {busy && <p className="text-sm text-muted">{withClaude ? "Tu peux rester sur la page." : "Environ 20 secondes. Tu peux rester sur la page."}</p>}
       {err && <p className="rounded-xl bg-bad/10 p-3 text-sm text-bad" role="alert">{err}</p>}
       {note && <p className="rounded-xl bg-marigold/10 p-3 text-sm" role="status">{note}</p>}
       <p className="text-sm text-muted">LinkedIn, Indeed et Glassdoor protègent souvent leurs pages. Dans ce cas, copie le texte de l'annonce : 5 secondes, ou utilise le favori ci-dessus qui le fait en un clic.</p>
@@ -249,6 +253,7 @@ export default function Nouvelle() {
         <Bookmarklet />
       </section>
       <Suspense><Form /></Suspense>
+      <BulkLinks />
     </>
   );
 }

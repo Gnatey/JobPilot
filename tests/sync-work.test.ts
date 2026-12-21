@@ -18,9 +18,9 @@ ok("rien à faire : stock vide ET aucune ligne « À postuler » (rien n'est lan
 ok("countStock : une offre qui a une ligne de Suivi n'est pas dans le stock ; les liens vides ou absents ne comptent pas", countStock(["a", "b", "c"], ["b", null, undefined, ""]) === 2 && countStock([], ["a"]) === 0 && countStock(["a"], []) === 1);
 const msgFull = launchedMessage({ stock: 3, toSort: 2, lines: 4 });
 const msgEmpty = launchedMessage({ stock: 0, toSort: 0, lines: 4 });
-ok("message de lancement (stock non vide) : dit ce que Claude fait, le bilan par e-mail, et ne dit pas « stock vide »", /Claude est lancé/.test(msgFull) && /5 offres/.test(msgFull) && /par e-mail/.test(msgFull) && !/stock d'offres est vide/.test(msgFull));
-ok("message de lancement (stock vide) : Claude est lancé pour les lignes ET on dit d'aller dans Recherche", /Claude est lancé/.test(msgEmpty) && msgEmpty.includes(EMPTY_STOCK_HINT) && /Recherche/.test(EMPTY_STOCK_HINT) && /Préparer ma journée/.test(EMPTY_STOCK_HINT));
-ok("« 1 offre » au singulier", /trie 1 offre \(/.test(launchedMessage({ stock: 1, toSort: 0, lines: 0 })));
+ok("message de lancement (stock non vide) : dit ce qui est en cours et où arrivent les candidatures, sans parler d'e-mail ni de « lancé », et ne dit pas « stock vide »", /Tri de 5 offres/.test(msgFull) && !/Claude/.test(msgFull) && /5 offres/.test(msgFull) && /Offres & CV/.test(msgFull) && !/e-?mail|C'est lancé|quelques minutes/i.test(msgFull) && !/stock d'offres est vide/.test(msgFull));
+ok("message de lancement (stock vide) : les lignes sont vérifiées ET on dit d'aller dans Recherche", /Vérification de tes lignes/.test(msgEmpty) && !/Claude/.test(msgEmpty) && !/e-?mail/i.test(msgEmpty) && msgEmpty.includes(EMPTY_STOCK_HINT) && /Recherche/.test(EMPTY_STOCK_HINT) && /Préparer ma journée/.test(EMPTY_STOCK_HINT));
+ok("« 1 offre » au singulier", /Tri de 1 offre \(/.test(launchedMessage({ stock: 1, toSort: 0, lines: 0 })));
 
 // ---------- lecture en base (fausse base)
 const U = "user-1", OTHER = "user-2";
@@ -78,7 +78,7 @@ async function main() {
   const rc = code("app/api/claude/run/route.ts");
   ok("route : le stock est lu AVANT la limite de lancements (cliquer sur un stock vide ne consomme pas l'un des 6 lancements de l'heure)", rc.indexOf("loadSyncWork(") > 0 && rc.indexOf("loadSyncWork(") < rc.indexOf('rateLimit(supabase, "claudeRun")'));
   ok("route : rien à faire = rien n'est lancé (launched: false), avant tout appel à Anthropic", /nothingToDo\(work\)\) return \{ ok: true, launched: false/.test(rc) && rc.indexOf("launched: false") < rc.indexOf("fireRequest("));
-  ok("route : le mode « sync » envoie « sync » à fireRequest (jamais un nombre), « Préparer ma journée » garde son nombre", /fireRequest\(c, piece \?\? \(sync \? "sync" : n\)\)/.test(rc) && /return \{ ok: true, n, session_url: r\.sessionUrl \}/.test(rc));
+  ok("route : le mode « sync » envoie « sync » à fireRequest (jamais un nombre), « Préparer ma journée » garde son nombre", /fireRequest\(c, piece \?\? \(links \? "links" : sync \? "sync" : n\)\)/.test(rc) && /return \{ ok: true, n, session_url: r\.sessionUrl \}/.test(rc));
   ok("route : un mode inconnu est refusé (400) ; le corps brut d'Anthropic, le jeton et l'adresse ne sont jamais renvoyés", /readMode\(body\?\.mode\)/.test(rc) && /mode === null\) throw new HttpError\(400/.test(rc) && !/console\./.test(rc) && !/\bc\.(token|url)\b|\.token\b/.test(rc));
   ok("route : propriétaire seulement, comme avant (GET et POST)", (route.match(/requireAdminApi\(\)/g) ?? []).length === 2);
 

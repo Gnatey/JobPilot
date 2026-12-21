@@ -6,6 +6,7 @@ import { ALERT_DOMAINS, MARKER, buildQuery, candidateCards, cleanSearch, decodeM
 // ---------- la recherche ----------
 {
   const q = buildQuery({});
+  ok("jamais les rapports de la routine de Claude (ils citent des entreprises : ce ne sont pas des réponses de recruteurs)", ["recruteurs", "alertes", "tous"].every((t) => buildQuery({ type: t as "tous" }).includes("-from:mail.anthropic.com")), q);
   ok("par défaut : 2 derniers jours, jamais les envoyés, brouillons, corbeille, spam ni mes propres messages", /newer_than:2d/.test(q) && ["-in:sent", "-in:drafts", "-in:trash", "-in:spam", "-from:me"].every((x) => q.includes(x)), q);
   ok("« tous » n'ajoute aucun filtre de sujet", !/from:\(|candidature|alerte/.test(buildQuery({ type: "tous" })));
   const rec = buildQuery({ type: "recruteurs", days: 5 });

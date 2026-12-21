@@ -67,8 +67,14 @@ export type GmailMeta = { id: string; threadId: string; from: string; subject: s
 export const JOB_QUERY =
   '(candidature OR postuler OR postulé OR entretien OR recrutement OR recruteur OR "votre profil" OR "votre candidature" OR application OR interview OR poste OR "offre d\'emploi" OR "job" OR "talent")';
 
+/**
+ * Les rapports de la routine de Claude arrivent dans la même boîte (no-reply-claude@mail.anthropic.com) et citent des entreprises et des candidatures : ils ne sont JAMAIS
+ * des réponses de recruteurs. Ils sont exclus de toute lecture (synchro de l'appli et connecteur) pour qu'aucun rapport ne soit relu comme un refus ou une invitation.
+ */
+export const NOT_ROUTINE = "-from:mail.anthropic.com";
+
 export async function listJobEmails(token: string, sinceDays: number, max = 150): Promise<GmailMeta[]> {
-  const q = `${JOB_QUERY} newer_than:${sinceDays}d -in:sent -category:promotions -category:social`;
+  const q = `${JOB_QUERY} newer_than:${sinceDays}d -in:sent -category:promotions -category:social ${NOT_ROUTINE}`;
   const ids: { id: string; threadId: string }[] = [];
   let pageToken: string | undefined;
   do {

@@ -93,16 +93,20 @@ export function pieceText(p: Piece): string {
   return `DEMANDE_PIECE type=${p.type} ${t.kind}=${t.id}`;
 }
 
-/** Mode demandé par le navigateur : « sync » (Tout synchroniser), « piece » (un bouton de la page d'une offre) ou rien (« Préparer ma journée », avec un nombre). Tout autre texte est refusé. */
-export function readMode(v: unknown): "sync" | "piece" | "ask" | null {
+/** « Plusieurs liens d'un coup » (Analyser une offre) : UNE session analyse toutes les lignes « À analyser » (celles que la personne vient de ranger), rien d'autre. Aucun paramètre. */
+export const LINKS_TEXT = "DEMANDE_LIENS";
+
+/** Mode demandé par le navigateur : « sync » (Tout synchroniser), « piece » (un bouton de la page d'une offre), « links » (plusieurs liens collés) ou rien (« Préparer ma journée », avec un nombre). Tout autre texte est refusé. */
+export function readMode(v: unknown): "sync" | "piece" | "links" | "ask" | null {
   if (v === undefined || v === null || v === "") return "ask";
   if (v === "sync") return "sync";
   if (v === "piece") return "piece";
+  if (v === "links") return "links";
   return null;
 }
 
-/** `ask` = un nombre (« encore N »), `"sync"` ou une pièce (type + offre). */
-export function fireRequest(cfg: { url: string; token: string }, ask: number | "sync" | Piece): { url: string; init: RequestInit } {
+/** `ask` = un nombre (« encore N »), `"sync"`, `"links"` ou une pièce (type + cible). */
+export function fireRequest(cfg: { url: string; token: string }, ask: number | "sync" | "links" | Piece): { url: string; init: RequestInit } {
   return {
     url: cfg.url,
     init: {
@@ -113,7 +117,7 @@ export function fireRequest(cfg: { url: string; token: string }, ask: number | "
         "anthropic-beta": "experimental-cc-routine-2026-04-01",
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ text: typeof ask === "number" ? askText(ask) : ask === "sync" ? SYNC_TEXT : pieceText(ask) }),
+      body: JSON.stringify({ text: typeof ask === "number" ? askText(ask) : ask === "sync" ? SYNC_TEXT : ask === "links" ? LINKS_TEXT : pieceText(ask) }),
       redirect: "error",
     },
   };

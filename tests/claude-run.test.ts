@@ -70,9 +70,9 @@ ok("plus de carte « Demander à Claude » : un seul bouton, « Préparer ma jou
 ok("sans autorisation le crochet rend faux (autre compte, ou routine non branchée) : la préparation habituelle", /useContext\(Ctx\)/.test(comp) && /createContext\(false\)/.test(comp));
 ok("la page ne lance Claude que dans « Préparer ma journée », jamais pour « Voir d'autres offres du même type » (more)", /if \(!more && withClaude\)/.test(pageCode) && (pageCode.match(/launchClaude\(/g) ?? []).length === 1);
 ok("le nombre demandé est borné à ce que la route accepte (30), le nombre visé s'affiche si on le réduit", /Math\.min\(quota, MAX_MORE\)/.test(pageCode) && /claudeSent\.asked > claudeSent\.n/.test(pageCode));
-ok("lancement raté : rien n'est parti, la préparation habituelle prend le relais (pas de return après l'échec) et le message le dit", (() => { const i = pageCode.indexOf("if (l.ok)"); const j = pageCode.indexOf("lines.push(`Claude n'a pas pu"); return i > 0 && j > i && !/return[^;]*;\s*lines\.push\(`Claude/.test(pageCode); })());
+ok("lancement raté : rien n'est parti, la préparation habituelle prend le relais (pas de return après l'échec) et le message le dit", (() => { const i = pageCode.indexOf("if (l.ok)"); const j = pageCode.indexOf("lines.push(`Le lancement automatique n'a pas"); return i > 0 && j > i && !/return[^;]*;\s*lines\.push\(`Le lancement/.test(pageCode); })());
 ok("l'enregistrement des critères et du nombre par jour passe AVANT le lancement", pageCode.indexOf("saveCriteria(true)") > 0 && pageCode.indexOf("saveCriteria(true)") < pageCode.indexOf("launchClaude("));
-ok("le composant n'appelle que notre route, jamais Anthropic ; le lien de session s'ouvre sans référent", /fetch\("\/api\/claude\/run"/.test(comp) && !/anthropic/.test(comp.replace(/\/\*[\s\S]*?\*\//g, "")) && /rel="noopener noreferrer"/.test(page) && /claudeSent\.url/.test(page));
+ok("le composant n'appelle que notre route, jamais Anthropic ; aucun lien de session ni mention d'e-mail à l'écran", /fetch\("\/api\/claude\/run"/.test(comp) && !/anthropic/.test(comp.replace(/\/\*[\s\S]*?\*\//g, "")) && !/claudeSent\.url|claude\.ai\/code|par e-?mail|e-?mail te/i.test(page));
 ok("la page n'a ni adresse ni jeton : seulement un booléen venu du gabarit", !/CLAUDE_ROUTINE|sk-ant|api\.anthropic/.test(page));
 
 done();

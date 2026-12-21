@@ -20,7 +20,7 @@ const MAX_PASSES = 3;
 /**
  * Lit les réponses de recruteurs dans Gmail (suivi), analyse les meilleures offres. Les recherches d'offres se lancent depuis l'onglet Recherche. Si le temps manque, reprend tout seul là où ça s'est arrêté.
  * Pour le propriétaire dont la routine de Claude est branchée (`useClaudeLaunch`), le clic lance d'abord Claude sur le STOCK seulement (jamais de recherche sur internet) : il trie, rédige les pièces
- * et met le Suivi à jour, le bilan arrive par e-mail. Rien à faire (stock vide, rien à trier, aucune ligne « À postuler ») ou lancement raté : la synchro habituelle ci-dessous prend le relais, et le message le dit.
+ * et met le Suivi à jour. Rien à faire (stock vide, rien à trier, aucune ligne « À postuler ») ou lancement raté : la synchro habituelle ci-dessous prend le relais, et le message le dit.
  */
 export function SyncButton({ label = "Tout synchroniser", primary = false }: { label?: string; primary?: boolean }) {
   const [busy, setBusy] = useState(false);
@@ -38,7 +38,7 @@ export function SyncButton({ label = "Tout synchroniser", primary = false }: { l
         toast(launchedMessage(l.counts), { tone: "ok", ms: 14000, ...(l.url ? { action: { label: "Voir la session", run: () => { window.open(l.url!, "_blank", "noopener,noreferrer"); } } } : {}) });
         return;
       }
-      lead = l.kind === "nothing" ? `${EMPTY_STOCK_HINT} ` : `Claude n'a pas pu être lancé (${l.error.replace(/\.$/, "")}) : je lis tes e-mails comme d'habitude. `;
+      lead = l.kind === "nothing" ? `${EMPTY_STOCK_HINT} ` : `Le lancement automatique n'a pas abouti (${l.error.replace(/\.$/, "")}) : je lis tes e-mails comme d'habitude. `;
     }
     let scanned = 0, updated = 0, prepared = 0, skipped = false, last: Result = {};
     for (let i = 1; i <= MAX_PASSES; i++) {

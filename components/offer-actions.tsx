@@ -2,14 +2,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FileText, Mail, MessageSquare, MessagesSquare, Check, Send, Recycle, X, Undo2, Loader2, RefreshCw, SlidersHorizontal, Trash2, ScanSearch, Sparkles } from "lucide-react";
+import { FileText, Mail, MessageSquare, MessagesSquare, Check, Send, Recycle, X, Undo2, Loader2, RefreshCw, SlidersHorizontal, Trash2, ScanSearch } from "lucide-react";
 import { TEMPLATES, templateLabel, rejectLabelInline } from "@/lib/types";
 import { ReasonChips } from "@/components/reason-chips";
 import { fmtDate } from "@/lib/format";
 import { useFeedback } from "@/components/ui/feedback";
 import { refreshBadges } from "@/components/nav";
 import { OfferFiche } from "@/components/offer-fiche";
-import { useClaudeLaunch, launchPiece } from "@/components/ask-claude";
+import { useClaudeLaunch, launchPiece, fetchProgress } from "@/components/ask-claude";
+import { WAIT_STEP_MS, WAIT_TEXT, DONE_TEXT, countDocs, isDone, waitExpired, readPending, type WaitKind, type PendingWait } from "@/lib/claude-wait";
 import type { Fiche } from "@/lib/offer-fiche";
 
 type Doc = { id: string; kind: string; variant: string | null; template: string | null; created_at: string; reused_from: string | null };
@@ -25,6 +26,9 @@ const PIECE: Record<Kind, { type: "cv" | "lettre" | "message" | "preparation" | 
   prep: { type: "preparation", name: "la préparation d'entretien" },
   analyse: { type: "analyse", name: "une nouvelle analyse de l'offre" },
 };
+/** La clé du bandeau d'attente (`busy`) pour chaque demande ; l'analyse garde « reanalyse », comme avant. */
+const BUSY_KEY: Record<Kind, string> = { cv: "cv", lettre: "lettre", message: "message", prep: "prep", analyse: "reanalyse" };
+const pendingKey = (offerId: string) => `jp-claude-wait:${offerId}`;
 const BUSY_TEXT: Record<string, string> = { cv: "Rédaction du CV… (20 s environ)", lettre: "Rédaction de la LM…", message: "Rédaction du message…", prep: "Préparation de l'entretien…", reanalyse: "Nouvelle analyse de l'offre… (20 s environ)" };
 
 export function OfferActions(props: {
@@ -44,8 +48,8 @@ export function OfferActions(props: {
   rawText?: string;
   /** Candidature spontanée : pas d'annonce, donc ni analyse ni score à refaire ; le CV et la lettre se génèrent comme pour une offre. */
   spontaneous?: boolean;
-  /** Le pourcentage actuel : quand il change, une demande faite à Claude est arrivée et on peut en refaire une. */
-  score?: number | null;
+  /** L'empreinte de l'analyse actuelle (`analysisStamp`) : ce que l'écran compare pour savoir que Claude a refait l'analyse. */
+  analysisStamp?: string;
 }) {
   const router = useRouter();
   const params = useSearchParams();
@@ -59,31 +63,57 @@ export function OfferActions(props: {
   const auto = useRef(false);
   // Propriétaire dont la routine de Claude est branchée : les boutons de pièces lancent Claude (jamais l'IA gratuite) ; tout autre compte reçoit toujours faux
   const withClaude = useClaudeLaunch();
-  const [launching, setLaunching] = useState(false);
-  const [sent, setSent] = useState<Kind[]>([]);
-  const [claudeNote, setClaudeNote] = useState<{ kind: Kind; url: string | null } | null>(null);
+  // Une demande en cours chez Claude : même bandeau que l'IA gratuite, la page se met à jour toute seule quand c'est rendu
+  const [waiting, setWaiting] = useState<PendingWait | null>(null);
 
-  // Une pièce est arrivée : on peut en demander une autre (et la note « c'est lancé » n'a plus lieu d'être)
+  const beginWait = useCallback((kind: WaitKind) => {
+    const w: PendingWait = { offerId: props.offerId, kind, since: Date.now(), base: { docs: countDocs(props.docs), stamp: props.analysisStamp ?? "" } };
+    try { sessionStorage.setItem(pendingKey(props.offerId), JSON.stringify(w)); } catch { /* le stockage de l'onglet est facultatif */ }
+    setReuse(null);
+    setWaiting(w);
+    setBusy(BUSY_KEY[kind]);
+  }, [props.offerId, props.docs, props.analysisStamp]);
+
+  // On revient sur la page pendant qu'une demande est en cours : l'attente reprend
   useEffect(() => {
-    setSent((x) => (x.length ? [] : x));
-    setClaudeNote(null);
-  }, [props.docs.length, props.score]);
+    let raw: string | null = null;
+    try { raw = sessionStorage.getItem(pendingKey(props.offerId)); } catch { /* idem */ }
+    const p = readPending(raw, props.offerId, Date.now());
+    if (p) { setWaiting(p); setBusy(BUSY_KEY[p.kind]); }
+    else if (raw) { try { sessionStorage.removeItem(pendingKey(props.offerId)); } catch { /* idem */ } }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  /** Lance Claude pour ce bouton. Vrai = c'est parti (rien d'autre à faire) ; faux = rien n'est parti de façon sûre, l'IA gratuite prend le relais et on le dit. */
-  const viaClaude = useCallback(async (kind: Kind): Promise<boolean> => {
-    setLaunching(true);
-    const l = await launchPiece(PIECE[kind].type, { offre: props.offerId });
-    setLaunching(false);
-    if (l.ok) {
+  useEffect(() => {
+    if (!waiting) return;
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const end = (done: boolean) => {
+      try { sessionStorage.removeItem(pendingKey(props.offerId)); } catch { /* idem */ }
+      setWaiting(null);
       setBusy(null);
-      setReuse(null);
-      setSent((x) => [...x, kind]);
-      setClaudeNote({ kind, url: l.url });
-      return true;
-    }
-    toast(`Claude n'a pas pu être lancé : ${l.error} J'essaie avec l'IA gratuite.`, { tone: "info" });
+      if (done) { toast(DONE_TEXT[waiting.kind], { tone: "info" }); router.refresh(); }
+      else toast("Ça n'a pas abouti. Tu peux relancer.", { tone: "info" });
+    };
+    const tick = async () => {
+      if (stop) return;
+      if (waitExpired(waiting.since, Date.now())) return end(false);
+      const now = await fetchProgress(props.offerId);
+      if (stop) return;
+      if (now && isDone(waiting.kind, waiting.base, now)) return end(true);
+      timer = setTimeout(tick, WAIT_STEP_MS);
+    };
+    timer = setTimeout(tick, WAIT_STEP_MS);
+    return () => { stop = true; clearTimeout(timer); };
+  }, [waiting, props.offerId, router, toast]);
+
+  /** Lance Claude pour ce bouton. Vrai = c'est parti (le bandeau d'attente prend la suite) ; faux = rien n'est parti de façon sûre, l'IA gratuite prend le relais et on le dit. */
+  const viaClaude = useCallback(async (kind: Kind): Promise<boolean> => {
+    const l = await launchPiece(PIECE[kind].type, { offre: props.offerId });
+    if (l.ok) { beginWait(kind); return true; }
+    toast(`Le lancement automatique n'a pas abouti : ${l.error} J'essaie avec l'IA gratuite.`, { tone: "info" });
     return false;
-  }, [props.offerId, toast]);
+  }, [props.offerId, toast, beginWait]);
 
   const generate = useCallback(async (kind: Exclude<Kind, "analyse">, extra: Record<string, unknown> = {}) => {
     setBusy(kind);
@@ -195,18 +225,7 @@ export function OfferActions(props: {
     <div className="mb-10 rounded-2xl border border-line bg-surface p-4 shadow-sm md:p-5">
       {busy && ["cv", "lettre", "message", "prep", "reanalyse"].includes(busy) && (
         <div className="mb-4 flex items-center gap-3 rounded-xl bg-marigold/14 px-4 py-3 text-sm font-semibold" role="status">
-          <Loader2 size={18} className="animate-spin" /> {launching ? "Lancement de Claude…" : BUSY_TEXT[busy]}
-        </div>
-      )}
-
-      {claudeNote && (
-        <div className="mb-4 rounded-xl border border-marigold/60 bg-marigold/10 px-4 py-3 text-sm" role="status">
-          <p className="flex items-center gap-2 font-semibold"><Sparkles size={16} /> C'est lancé : Claude {claudeNote.kind === "analyse" ? "refait" : "rédige"} {PIECE[claudeNote.kind].name}.</p>
-          <p className="mt-1">Compte quelques minutes : une session de Claude démarre, {claudeNote.kind === "analyse" ? "le pourcentage et l'analyse de cette page changent" : "le document arrive dans la liste ci-dessous"} et un e-mail te le dit à la fin.</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <button className="btn btn-sm" onClick={() => router.refresh()}><RefreshCw size={14} /> Actualiser la page</button>
-            {claudeNote.url && <a className="btn btn-sm btn-ghost" href={claudeNote.url} target="_blank" rel="noopener noreferrer">Voir la session de Claude</a>}
-          </div>
+          <Loader2 size={18} className="animate-spin" /> {waiting ? WAIT_TEXT[waiting.kind] : BUSY_TEXT[busy]}
         </div>
       )}
 
@@ -214,14 +233,14 @@ export function OfferActions(props: {
         {hasCv && cvDoc ? (
           <>
             <Link href={`/documents/${cvDoc.id}`} className="btn btn-primary btn-xl"><FileText size={18} /> Ouvrir mon CV</Link>
-            <button className="btn btn-xl" onClick={() => generate("cv", { force_new: true })} disabled={!!busy || sent.includes("cv")} title={withClaude ? "Claude rédige une nouvelle version (quelques minutes)" : "Générer une nouvelle version"}><RefreshCw size={16} /> Autre version</button>
+            <button className="btn btn-xl" onClick={() => generate("cv", { force_new: true })} disabled={!!busy} title="Générer une nouvelle version"><RefreshCw size={16} /> Autre version</button>
           </>
         ) : (
-          <button className="btn btn-primary btn-xl" onClick={() => generate("cv")} disabled={!!busy || sent.includes("cv")}><FileText size={18} /> Générer mon CV</button>
+          <button className="btn btn-primary btn-xl" onClick={() => generate("cv")} disabled={!!busy}><FileText size={18} /> Générer mon CV</button>
         )}
-        <button className="btn btn-xl" onClick={() => generate("lettre")} disabled={!!busy || sent.includes("lettre")}><Mail size={18} /> LM</button>
-        <button className="btn btn-xl" onClick={() => generate("message")} disabled={!!busy || sent.includes("message")} title="Un court texte à envoyer en message privé (LinkedIn…), quand l'annonce dit de contacter en MP"><MessageSquare size={18} /> Message (MP)</button>
-        <button id="prep" className="btn btn-xl" onClick={() => generate("prep")} disabled={!!busy || sent.includes("prep")}><MessagesSquare size={18} /> Préparer l'entretien</button>
+        <button className="btn btn-xl" onClick={() => generate("lettre")} disabled={!!busy}><Mail size={18} /> LM</button>
+        <button className="btn btn-xl" onClick={() => generate("message")} disabled={!!busy} title="Un court texte à envoyer en message privé (LinkedIn…), quand l'annonce dit de contacter en MP"><MessageSquare size={18} /> Message (MP)</button>
+        <button id="prep" className="btn btn-xl" onClick={() => generate("prep")} disabled={!!busy}><MessagesSquare size={18} /> Préparer l'entretien</button>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
@@ -245,8 +264,8 @@ export function OfferActions(props: {
           </>
         )}
         <div className="ml-auto flex flex-wrap items-center gap-1">
-        {props.fiche && <OfferFiche offerId={props.offerId} initial={props.fiche} rawText={props.rawText} url={props.reanalyseUrl} />}
-        {!props.spontaneous && <button className="btn btn-sm btn-ghost text-muted hover:text-ink" onClick={reanalyse} disabled={!!busy || sent.includes("analyse")} title={withClaude ? "Claude relit l'annonce et refait l'analyse avec ton profil actuel (quelques minutes). Ce que tu as corrigé dans la fiche est gardé." : "Relire l'annonce et refaire l'analyse avec ton profil actuel (une analyse du quota du jour). Ce que tu as corrigé dans la fiche est gardé."}><ScanSearch size={15} /> Refaire l'analyse</button>}
+        {props.fiche && <OfferFiche offerId={props.offerId} initial={props.fiche} rawText={props.rawText} url={props.reanalyseUrl} locked={!!waiting} onClaude={() => beginWait("analyse")} />}
+        {!props.spontaneous && <button className="btn btn-sm btn-ghost text-muted hover:text-ink" onClick={reanalyse} disabled={!!busy} title={withClaude ? "Relire l'annonce et refaire l'analyse avec ton profil actuel. Ce que tu as corrigé dans la fiche est gardé." : "Relire l'annonce et refaire l'analyse avec ton profil actuel (une analyse du quota du jour). Ce que tu as corrigé dans la fiche est gardé."}><ScanSearch size={15} /> Refaire l'analyse</button>}
         <details className="relative text-sm">
           <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-full px-3 py-1.5 text-muted hover:bg-paper"><SlidersHorizontal size={14} /> Réglages du CV</summary>
           <div className="absolute right-0 z-10 mt-1 grid w-[min(92vw,26rem)] gap-3 rounded-2xl border border-line bg-surface p-4 shadow-lift sm:grid-cols-2">

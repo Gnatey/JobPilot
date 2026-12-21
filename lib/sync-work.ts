@@ -36,10 +36,10 @@ export const EMPTY_STOCK_HINT = "Ton stock d'offres est vide : pour en avoir d'a
 
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
 
-/** Ce que la personne lit juste après le lancement (Claude travaille plusieurs minutes, le bilan arrive par e-mail). */
+/** Ce que la personne lit juste après le lancement (le travail dure plusieurs minutes ; rien n'est envoyé par e-mail). */
 export function launchedMessage(w: SyncWork): string {
   const what = stockIsEmpty(w)
-    ? "il vérifie tes lignes « À postuler », rédige les pièces qui manquent et met ton Suivi à jour"
-    : `il trie ${plural(w.stock + w.toSort, "offre", "offres")} (stock et Recommandées), vérifie les annonces, rédige les pièces et met ton Suivi à jour`;
-  return `Claude est lancé : ${what}. Le bilan arrive par e-mail ; les candidatures prêtes sont dans Offres & CV.${stockIsEmpty(w) ? ` ${EMPTY_STOCK_HINT}` : ""}`;
+    ? "Vérification de tes lignes « À postuler », rédaction des pièces qui manquent et mise à jour de ton Suivi"
+    : `Tri de ${plural(w.stock + w.toSort, "offre", "offres")} (stock et Recommandées), vérification des annonces, rédaction des pièces et mise à jour de ton Suivi`;
+  return `${what} en cours. Les candidatures prêtes arrivent dans Offres & CV.${stockIsEmpty(w) ? ` ${EMPTY_STOCK_HINT}` : ""}`;
 }

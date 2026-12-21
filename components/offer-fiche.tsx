@@ -8,7 +8,7 @@ import { useFeedback } from "@/components/ui/feedback";
 import { useClaudeLaunch, launchPiece } from "@/components/ask-claude";
 
 const BUSY: Record<string, string> = {
-  claude: "Lancement de Claude…",
+  claude: "Lancement…",
   save: "Enregistrement…",
   link: "Enregistrement du lien…",
   readlink: "Lecture de la page à ce lien, puis nouvelle analyse… (30 s environ)",
@@ -29,7 +29,7 @@ type Reply = { error?: string; score?: number; before?: number | null; changed?:
  * (route `link`, sans IA) change l'adresse de l'offre et de ses lignes ; « Lire l'annonce à ce lien » (reanalyze, `source: "link"`) lit alors cette page,
  * remplit la fiche et refait l'analyse (lib/offer-link.ts).
  */
-export function OfferFiche({ offerId, initial, rawText = "", url = null, className = "btn btn-sm btn-ghost text-muted hover:text-ink" }: { offerId: string; initial: Fiche; rawText?: string; url?: string | null; className?: string }) {
+export function OfferFiche({ offerId, initial, rawText = "", url = null, className = "btn btn-sm btn-ghost text-muted hover:text-ink", locked = false, onClaude }: { offerId: string; initial: Fiche; rawText?: string; url?: string | null; className?: string; locked?: boolean; onClaude?: () => void }) {
   const router = useRouter();
   const params = useSearchParams();
   const { toast } = useFeedback();
@@ -41,8 +41,6 @@ export function OfferFiche({ offerId, initial, rawText = "", url = null, classNa
   const [busy, setBusy] = useState<"save" | "link" | "readlink" | "analyse" | "reread" | "claude" | null>(null);
   // Propriétaire dont la routine de Claude est branchée : refaire l'analyse lance Claude (jamais l'IA gratuite) ; tout autre compte reçoit toujours faux
   const withClaude = useClaudeLaunch();
-  const [launched, setLaunched] = useState(false);
-  useEffect(() => setLaunched(false), [initial]); // la page s'est rafraîchie avec une nouvelle fiche : on peut en demander une autre
   const [err, setErr] = useState<string | null>(null);
   const asked = useRef(false);
   const base = useMemo(() => toForm(initial), [initial]);
@@ -88,21 +86,19 @@ export function OfferFiche({ offerId, initial, rawText = "", url = null, classNa
   }
 
   /**
-   * Propriétaire : Claude refait l'analyse à la place de l'IA gratuite. Vrai = c'est parti (la fenêtre se ferme) ; faux = rien n'est parti de façon sûre :
-   * l'IA gratuite prend le relais et on le dit. Rien n'est instantané : une session de Claude démarre, le résultat arrive sur la page et par e-mail.
+   * Propriétaire : Claude refait l'analyse à la place de l'IA gratuite. Vrai = c'est parti (la fenêtre se ferme, le bandeau d'attente de la page prend la suite et la
+   * page se met à jour toute seule) ; faux = rien n'est parti de façon sûre : l'IA gratuite prend le relais et on le dit.
    */
-  async function viaClaude(done: string): Promise<boolean> {
+  async function viaClaude(): Promise<boolean> {
     setBusy("claude");
     const l = await launchPiece("analyse", { offre: offerId });
     setBusy(null);
     if (!l.ok) {
-      toast(`Claude n'a pas pu être lancé : ${l.error} J'essaie avec l'IA gratuite.`, { tone: "info", ms: 7000 });
+      toast(`Le lancement automatique n'a pas abouti : ${l.error} J'essaie avec l'IA gratuite.`, { tone: "info", ms: 7000 });
       return false;
     }
-    setLaunched(true);
-    router.refresh();
     setOpen(false);
-    toast(`${done ? `${done} ` : ""}C'est lancé : Claude refait la fiche et l'analyse. Compte quelques minutes ; la page change et un e-mail te le dit.`, { tone: "info", ms: 9000 });
+    onClaude?.();
     return true;
   }
 
@@ -134,7 +130,7 @@ export function OfferFiche({ offerId, initial, rawText = "", url = null, classNa
   async function readLink() {
     if (linkDirty && !(await saveLink())) return;
     setErr(null);
-    if (withClaude && (await viaClaude(""))) return;
+    if (withClaude && (await viaClaude())) return;
     setBusy("readlink");
     const r = await call(`/api/offers/${offerId}/reanalyze`, { method: "POST", body: { source: "link" } });
     setBusy(null);
@@ -150,7 +146,7 @@ export function OfferFiche({ offerId, initial, rawText = "", url = null, classNa
     const titleChanged = saved.changed?.includes("title");
 
     if (reanalyse) {
-      if (withClaude && (await viaClaude("Fiche enregistrée."))) {
+      if (withClaude && (await viaClaude())) {
         if (titleChanged) toast("Le nouveau poste sera sur les prochains CV : « Autre version » en écrit un avec lui.", { tone: "info", ms: 9000 });
         return;
       }
@@ -185,7 +181,7 @@ export function OfferFiche({ offerId, initial, rawText = "", url = null, classNa
       setBusy("claude");
       const st = await call(`/api/offers/${offerId}/reanalyze`, { method: "POST", body: { text, store: true } });
       if (st.error) { setBusy(null); return setErr(note ? `${note} ${st.error}` : st.error); }
-      if (await viaClaude(note ? `${note} Annonce enregistrée.` : "Annonce enregistrée.")) return;
+      if (await viaClaude()) return;
     }
     setBusy("reread");
     const r = await call(`/api/offers/${offerId}/reanalyze`, { method: "POST", body: { text } });
@@ -228,7 +224,7 @@ export function OfferFiche({ offerId, initial, rawText = "", url = null, classNa
               </label>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <button type="button" className="btn btn-sm" onClick={submitLink} disabled={!!busy || !linkDirty || !link.trim()}>Enregistrer le lien</button>
-                <button type="button" className="btn btn-sm btn-ghost" onClick={readLink} disabled={!!busy || launched || !link.trim()} title={withClaude ? "Claude lit la page à ce lien, remplit la fiche et refait l'analyse (quelques minutes)" : "Lit la page à ce lien, remplit la fiche et refait l'analyse. Compte pour une analyse dans ton quota du jour"}>Lire l'annonce à ce lien</button>
+                <button type="button" className="btn btn-sm btn-ghost" onClick={readLink} disabled={!!busy || locked || !link.trim()} title={withClaude ? "Lit la page à ce lien, remplit la fiche et refait l'analyse" : "Lit la page à ce lien, remplit la fiche et refait l'analyse. Compte pour une analyse dans ton quota du jour"}>Lire l'annonce à ce lien</button>
               </div>
               <p id="lien-aide" className="mt-1 text-xs text-muted">
                 Colle par exemple l'adresse de la page officielle de l'entreprise. Elle remplace l'ancienne sur l'offre, dans Offres & CV et dans Suivi. Rien n'est lu tant que tu ne cliques pas sur « Lire l'annonce à ce lien ».
@@ -254,11 +250,11 @@ export function OfferFiche({ offerId, initial, rawText = "", url = null, classNa
             </div>
 
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              <button type="button" className="btn btn-primary" onClick={reread} disabled={!!busy || launched || n < MIN_PASTED} title={withClaude ? "Claude relit l'annonce et refait la fiche et l'analyse (quelques minutes)" : "Compte pour une analyse dans ton quota du jour"}>Relire et refaire l'analyse</button>
+              <button type="button" className="btn btn-primary" onClick={reread} disabled={!!busy || locked || n < MIN_PASTED} title={withClaude ? "Relit l'annonce et refait la fiche et l'analyse" : "Compte pour une analyse dans ton quota du jour"}>Relire et refaire l'analyse</button>
               <button type="button" className="btn btn-ghost ml-auto" onClick={() => setOpen(false)} disabled={!!busy}>Fermer</button>
             </div>
             <p className="mt-2 text-xs text-muted">
-              {withClaude ? "C'est Claude qui refait l'analyse (quelques minutes, e-mail à la fin)." : "Une analyse de ton quota du jour."} Ce que tu as corrigé à la main dans la fiche est gardé, jamais écrasé par la relecture.
+              {withClaude ? "" : "Une analyse de ton quota du jour."} Ce que tu as corrigé à la main dans la fiche est gardé, jamais écrasé par la relecture.
               {dirty && " Tes corrections en cours (plus bas) seront enregistrées d'abord."}
             </p>
 
@@ -299,7 +295,7 @@ export function OfferFiche({ offerId, initial, rawText = "", url = null, classNa
 
               <div className="mt-5 flex flex-wrap items-center gap-2">
                 <button type="submit" className="btn" disabled={!!busy}>Enregistrer la fiche</button>
-                <button type="button" className="btn" onClick={() => submit(true)} disabled={!!busy || launched} title={withClaude ? "Enregistre la fiche puis Claude refait l'analyse (quelques minutes). Ce que tu as écrit ici est gardé" : "Repart de la fiche corrigée, sans relire l'annonce. Compte pour une analyse dans ton quota du jour"}>Enregistrer et refaire l'analyse</button>
+                <button type="button" className="btn" onClick={() => submit(true)} disabled={!!busy || locked} title={withClaude ? "Enregistre la fiche puis refait l'analyse. Ce que tu as écrit ici est gardé" : "Repart de la fiche corrigée, sans relire l'annonce. Compte pour une analyse dans ton quota du jour"}>Enregistrer et refaire l'analyse</button>
               </div>
             </details>
           </form>

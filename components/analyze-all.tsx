@@ -43,10 +43,10 @@ export function AnalyzeAll({ count, ref, locked = false, onBusy }: { count: numb
       setBusy(false);
       onBusy?.(false);
       if (l.kind === "launched") {
-        return toast(`C'est lancé : Claude analyse les lignes « À analyser », trie et met ton Suivi à jour, en une seule session${ids ? " (il traite toutes les lignes, pas seulement celles que tu as cochées)" : ""}. Compte quelques minutes : les offres arrivent dans cette liste et un e-mail te le dit.`, { tone: "info", ms: 12000 });
+        return toast(`Analyse des lignes « À analyser », tri et mise à jour de ton Suivi${ids ? " (toutes les lignes sont traitées, pas seulement celles que tu as cochées)" : ""} : les offres arrivent dans cette liste.`, { tone: "info", ms: 9000 });
       }
       if (l.kind === "nothing") return toast("Rien à analyser.", { tone: "info" });
-      toast(`Claude n'a pas pu être lancé : ${l.error} J'essaie avec l'IA gratuite.`, { tone: "info", ms: 7000 });
+      toast(`Le lancement automatique n'a pas abouti : ${l.error} J'essaie avec l'IA gratuite.`, { tone: "info", ms: 7000 });
     }
     const only = ids ? new Set(ids) : null;
     cancel.current = false;
@@ -127,7 +127,7 @@ export function AnalyzeAll({ count, ref, locked = false, onBusy }: { count: numb
         <>
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" className="btn btn-primary" onClick={() => start()} disabled={busy || locked}><Sparkles size={16} /> Tout analyser ({count})</button>
-            <p className="min-w-0 flex-1 basis-60 text-sm text-muted">{withClaude ? "Claude les analyse toutes en une session (quelques minutes, e-mail à la fin)." : "Une à une, les mieux notées d'abord. Je m'arrête quand les IA gratuites sont à leur limite : tu reprends plus tard d'un clic."}</p>
+            <p className="min-w-0 flex-1 basis-60 text-sm text-muted">{withClaude ? "Toutes les lignes sont analysées d'un coup." : "Une à une, les mieux notées d'abord. Je m'arrête quand les IA gratuites sont à leur limite : tu reprends plus tard d'un clic."}</p>
           </div>
           {run?.finished && (
             <div className="mt-3 border-t border-line pt-3 text-sm" role="status" aria-live="polite">

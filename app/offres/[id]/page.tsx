@@ -11,6 +11,7 @@ import { OfferActions } from "@/components/offer-actions";
 import { AskClaudeProvider } from "@/components/ask-claude";
 import { isAdminEmail } from "@/lib/admin";
 import { readRunConfig } from "@/lib/claude-run";
+import { analysisStamp } from "@/lib/claude-wait";
 import { statusLabel, templateLabel, TEMPLATES, type OfferAnalysis, type OfferExtract } from "@/lib/types";
 import { pickApplication } from "@/lib/app-pick";
 import { ficheOf, withColumns } from "@/lib/offer-fiche";
@@ -148,7 +149,7 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
         docs={docs ?? []}
         analysed={analysed || spontaneous}
         spontaneous={spontaneous}
-        score={offer.score ?? null}
+        analysisStamp={analysisStamp(offer.analysis, offer.score)}
         reanalyseUrl={offer.url}
         fiche={analysed ? fiche : undefined}
         rawText={analysed ? String(offer.raw_text ?? "") : undefined}

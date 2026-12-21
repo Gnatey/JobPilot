@@ -4,7 +4,7 @@ import { handle } from "@/lib/http";
 import { rateLimit } from "@/lib/rate-limit";
 import { HttpError } from "@/lib/supabase/server";
 import { readRunConfig, readMore, readMode, readPiece, pieceTarget, TARGET_TABLE, fireRequest, readFireResponse } from "@/lib/claude-run";
-import { loadSyncWork } from "@/lib/sync-work-db";
+import { loadSyncWork, countLooseLines } from "@/lib/sync-work-db";
 import { nothingToDo, stockIsEmpty, type SyncWork } from "@/lib/sync-work";
 
 export const maxDuration = 30;
@@ -23,6 +23,7 @@ export async function GET() {
 /**
  * Lance la routine « JobPilot du matin » à la demande. Trois demandes, réservées au propriétaire :
  *  - « encore N » (1 à 30, 10 par défaut) : « Préparer ma journée » ;
+ *  - `mode: "links"` : « Plusieurs liens d'un coup » (Analyser une offre) : UNE session analyse les lignes « À analyser » que la personne vient de ranger ; rien n'est lancé s'il n'y en a aucune ;
  *  - `mode: "piece"` + `type` (cv, lettre, message, preparation, analyse) + UNE cible (`offre`, ou `ligne` / `reco` pour une analyse) : un bouton de la page d'une offre
  *    ou de « Analyser une offre ». La cible doit être celle de la personne (lue ici, avant la limite) ; la session reçoit seulement le type et l'identifiant,
  *    et rédige UNE pièce ou UNE analyse avec le connecteur ;
@@ -38,9 +39,10 @@ export async function POST(request: Request) {
     const mode = readMode(body?.mode);
     if (mode === null) throw new HttpError(400, "Demande inconnue.");
     const sync = mode === "sync";
+    const links = mode === "links";
     const piece = mode === "piece" ? readPiece(body?.type, body?.offre, body?.ligne, body?.reco) : null;
     if (mode === "piece" && !piece) throw new HttpError(400, "Demande inconnue : pièce, offre, ligne ou recommandation non reconnue.");
-    const n = sync || piece ? 0 : readMore(body?.n);
+    const n = sync || links || piece ? 0 : readMore(body?.n);
     if (n === null) throw new HttpError(400, "Choisis un nombre entre 1 et 30.");
     const c = config();
     if (!c.ok) throw new HttpError(409, c.why === "absent" ? "Le lancement par bouton n'est pas encore branché : voir Administration › Clés." : "Le lancement par bouton est mal réglé : vérifie les deux variables dans Administration › Clés.");
@@ -49,6 +51,11 @@ export async function POST(request: Request) {
       work = await loadSyncWork(supabase, user.id);
       if (nothingToDo(work)) return { ok: true, launched: false, stock_empty: true, counts: work };
     }
+    if (links) {
+      // Rien à analyser = rien n'est lancé (aucune session consommée, la limite n'est pas touchée)
+      const loose = await countLooseLines(supabase, user.id);
+      if (loose === 0) return { ok: true, launched: false, loose: 0 };
+    }
     if (piece) {
       // La cible (offre, ligne de Suivi ou recommandation) doit être la sienne : lue AVANT la limite (un identifiant faux ne consomme rien) et avant tout appel à Anthropic
       const target = pieceTarget(piece);
@@ -56,10 +63,12 @@ export async function POST(request: Request) {
       if (found.error) throw new HttpError(500, "Cette demande n'a pas pu être vérifiée : réessaie dans un instant.");
       if (!found.data) throw new HttpError(404, "Introuvable.");
       await rateLimit(supabase, "claudePiece");
+    } else if (links) {
+      await rateLimit(supabase, "claudePiece");
     } else {
       await rateLimit(supabase, "claudeRun");
     }
-    const { url, init } = fireRequest(c, piece ?? (sync ? "sync" : n));
+    const { url, init } = fireRequest(c, piece ?? (links ? "links" : sync ? "sync" : n));
     let res: Response;
     try {
       res = await fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
@@ -71,6 +80,7 @@ export async function POST(request: Request) {
     if (!r.ok) throw new HttpError(r.status, r.message);
     if (work) return { ok: true, launched: true, stock_empty: stockIsEmpty(work), counts: work, session_url: r.sessionUrl };
     if (piece) return { ok: true, piece, session_url: r.sessionUrl };
+    if (links) return { ok: true, launched: true, session_url: r.sessionUrl };
     return { ok: true, n, session_url: r.sessionUrl };
   });
 }

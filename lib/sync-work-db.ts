@@ -7,6 +7,16 @@ import { countStock, type SyncWork } from "./sync-work";
 
 const unreadable = () => new HttpError(500, "Ton stock d'offres n'a pas pu être lu : réessaie dans un instant.");
 
+/**
+ * Les lignes « À analyser » : « À postuler » SANS offre analysée (celles que « Garder » range, avec leur lien ou leur texte). Sert à « Plusieurs liens d'un coup » : rien n'est lancé
+ * quand il n'y en a aucune. Lecture seule, aucune IA.
+ */
+export async function countLooseLines(supabase: SupabaseClient, userId: string): Promise<number> {
+  const r = await supabase.from("applications").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "a_postuler").is("offer_id", null);
+  if (r.error) throw new HttpError(500, "Tes lignes à analyser n'ont pas pu être lues : réessaie dans un instant.");
+  return r.count ?? 0;
+}
+
 export async function loadSyncWork(supabase: SupabaseClient, userId: string): Promise<SyncWork> {
   // Les offres « À trier » de plus de 3 semaines sont rangées en Masquées partout où la liste se lit : elles ne comptent donc pas ici (jamais d'erreur, rien n'est supprimé)
   await archiveOld(supabase, userId);
