@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { requireAdminApi } from "@/lib/admin-guard";
 import { handle } from "@/lib/http";
 import { rateLimit } from "@/lib/rate-limit";
@@ -6,6 +6,12 @@ import { HttpError } from "@/lib/supabase/server";
 import { readRunConfig, readMore, readMode, readPiece, pieceTarget, TARGET_TABLE, fireRequest, readFireResponse } from "@/lib/claude-run";
 import { loadSyncWork, countLooseLines } from "@/lib/sync-work-db";
 import { nothingToDo, stockIsEmpty, type SyncWork } from "@/lib/sync-work";
+import { Deadline, withDeadline } from "@/lib/budget";
+import { refillPool } from "@/lib/pool-db";
+import { POOL_PAGES_LAUNCH, waitAtMost } from "@/lib/pool";
+
+/** Temps accordé au remplissage du vivier avant de lancer Claude (la fonction dure 30 s au plus, l'appel à Anthropic jusqu'à 15 s) ; au-delà, il se termine après la réponse. */
+const POOL_WAIT_MS = 9_000;
 
 export const maxDuration = 30;
 
@@ -22,7 +28,8 @@ export async function GET() {
 
 /**
  * Lance la routine « JobPilot du matin » à la demande. Trois demandes, réservées au propriétaire :
- *  - « encore N » (1 à 30, 10 par défaut) : « Préparer ma journée » ;
+ *  - « encore N » (1 à 30, 10 par défaut) : « Préparer ma journée ». Avant de lancer Claude, le VIVIER de Recommandées est rempli par le code s'il est sous 50 offres (sites d'offres, une page, sans IA ni jeton de Claude :
+ *    lib/pool-db.ts) ; jamais bloquant : une panne ou un délai dépassé n'empêche pas le lancement ;
  *  - `mode: "links"` : « Plusieurs liens d'un coup » (Analyser une offre) : UNE session analyse les lignes « À analyser » que la personne vient de ranger ; rien n'est lancé s'il n'y en a aucune ;
  *  - `mode: "piece"` + `type` (cv, lettre, message, preparation, analyse) + UNE cible (`offre`, ou `ligne` / `reco` pour une analyse) : un bouton de la page d'une offre
  *    ou de « Analyser une offre ». La cible doit être celle de la personne (lue ici, avant la limite) ; la session reçoit seulement le type et l'identifiant,
@@ -67,6 +74,12 @@ export async function POST(request: Request) {
       await rateLimit(supabase, "claudePiece");
     } else {
       await rateLimit(supabase, "claudeRun");
+    }
+    if (!piece && !links && !sync) {
+      // Le vivier d'abord : Claude prend ses candidates dans Recommandées, qu'il vaut mieux trouver pleine. Réservé au propriétaire (ce point d'entrée l'est déjà), sans effet au-dessus de 50 offres.
+      const refill = withDeadline(Deadline.in(24_000), () => refillPool(supabase, user.id, { alerts: false, verify: false, pages: POOL_PAGES_LAUNCH, maxRequests: 6 })).catch(() => null);
+      await waitAtMost(refill, POOL_WAIT_MS);
+      after(() => refill); // si le délai est dépassé, le remplissage se termine après la réponse
     }
     const { url, init } = fireRequest(c, piece ?? (links ? "links" : sync ? "sync" : n));
     let res: Response;

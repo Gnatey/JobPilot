@@ -70,5 +70,5 @@ ok("Gmail : les e-mails de la routine (no-reply-claude@mail.anthropic.com) sont 
 
 // --- la routine ne dit plus d'envoyer d'e-mail
 const doc = read("docs/routine-du-matin.md");
-ok("routine version 7 : aucun rapport « par e-mail » ; le dernier message est lu dans la session ; ses propres rapports ne sont jamais des e-mails de recruteurs", /version 7/.test(doc.split("\n")[0]) && !/il part par e-mail/.test(doc) && /no-reply-claude@mail\.anthropic\.com/.test(doc) && /ne changent? AUCUNE étape|ne change AUCUNE étape/.test(doc));
+ok("routine version 9 : aucun rapport « par e-mail » ; le dernier message est lu dans la session ; ses propres rapports ne sont jamais des e-mails de recruteurs", /version 9/.test(doc.split("\n")[0]) && !/il part par e-mail/.test(doc) && /no-reply-claude@mail\.anthropic\.com/.test(doc) && /ne changent? AUCUNE étape|ne change AUCUNE étape/.test(doc));
 done();

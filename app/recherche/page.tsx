@@ -205,7 +205,7 @@ export default function Recherche() {
     setClaudeSent(null);
     if (!more && (dirty || savedSig === null || savedQuota !== quota) && !(await saveCriteria(true))) return setWorking(null);
     const lines: string[] = [];
-    // Pour le propriétaire : Claude prépare la journée (stock d'abord, puis Recommandées et recherche). Le travail dure plusieurs minutes, le résultat arrive
+    // Pour le propriétaire : Claude prépare la journée (stock d'Offres & CV, puis Recommandées, puis alertes e-mail, puis internet). Le travail dure plusieurs minutes, le résultat arrive
     // dans Offres & CV. Si le lancement n'a pas abouti, rien n'est parti : la préparation habituelle ci-dessous prend le relais, et le message le dit.
     if (!more && withClaude) {
       setPhase("Préparation de ta journée…");
@@ -439,7 +439,7 @@ export default function Recherche() {
               </div>
               <p className="mt-3 max-w-[70ch] text-sm text-muted">
                 {withClaude
-                  ? <>Prépare ta journée, jusqu'à {Math.min(quota, MAX_MORE)} candidatures prêtes : je pioche d'abord dans ton stock d'Offres &amp; CV, puis dans Recommandées, puis je cherche sur les sites d'emploi. Rien n'est envoyé : les candidatures arrivent dans Offres &amp; CV.</>
+                  ? <>Prépare ta journée, jusqu'à {Math.min(quota, MAX_MORE)} candidatures prêtes : je choisis les plus pertinentes parmi tes offres déjà reçues (ton stock d'Offres &amp; CV, puis Recommandées, que JobPilot garde remplie autour de 100 offres), puis dans tes alertes e-mail, puis sur internet (tous les sites d'emploi et les sites officiels des entreprises) tant qu'il en manque. Seules les offres retenues sont analysées. Rien n'est envoyé : les candidatures arrivent dans Offres &amp; CV.</>
                   : <>Lit tes alertes e-mail, cherche sur les sites d'emploi, vérifie les annonces (disparues, trop d'années demandées, phrases refusées dans Réglages : écartées), puis range les meilleures dans Recommandées, jusqu'à {quota} offres. Rien ne se lance tout seul le matin.</>}{" "}
                 <button type="button" className="link" onClick={() => show("alertes")}>Pas encore d'alertes ? Crée-les dans l'onglet Alertes.</button>
               </p>
@@ -450,7 +450,7 @@ export default function Recherche() {
             {claudeSent && (
               <p className="rounded-xl bg-marigold/10 p-3 text-sm" role="status">
                 Préparation de {plural(claudeSent.n, "candidature", "candidatures")}{claudeSent.asked > claudeSent.n ? ` (30 au plus à la fois, tu en avais demandé ${claudeSent.asked})` : ""}.
-                Le stock d'Offres &amp; CV passe d'abord, puis Recommandées, puis la recherche si besoin. Les offres apparaissent dans Offres &amp; CV.
+                Dans l'ordre : ton stock d'Offres &amp; CV, tes offres de Recommandées (les plus pertinentes d'abord), tes alertes e-mail, puis internet (tous les sites d'emploi et les sites officiels des entreprises) tant qu'il en manque. Seules les offres retenues sont analysées ; elles apparaissent dans Offres &amp; CV.
               </p>
             )}
           </form>

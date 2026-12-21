@@ -89,7 +89,7 @@ ok("Offres & CV : « Tout analyser » est enveloppé pour le propriétaire seule
 
 // --- la copie du texte de la routine
 const doc = read("docs/routine-du-matin.md");
-ok("la copie du texte de la routine connaît la ligne DEMANDE_PIECE et le mode 4", doc.includes("DEMANDE_PIECE type=<type> <genre>=<identifiant>") && /MODE 4/.test(doc) && /CINQ MODES/.test(doc) && /version 7/.test(doc) && !/il part par e-mail/.test(doc));
+ok("la copie du texte de la routine connaît la ligne DEMANDE_PIECE et le mode 4", doc.includes("DEMANDE_PIECE type=<type> <genre>=<identifiant>") && /MODE 4/.test(doc) && /CINQ MODES/.test(doc) && /version 9/.test(doc) && !/il part par e-mail/.test(doc));
 ok("mode 4 : UNE chose, rien d'autre (ni courrier, ni tri, ni recherche, ni statut, ni décision)", /attend UNE chose/.test(doc) && /Pas de courrier, pas de tri, pas de recherche/.test(doc) && /pas de changement de statut, pas de décision \(jamais decider_offre\)/.test(doc));
 ok("mode 4 : les pièces passent par generer_document AVEC contenu, jamais sans (l'IA gratuite)", /generer_document avec offre_id, type et contenu \(jamais sans contenu/.test(doc));
 ok("mode 4 : les trois genres d'analyse sont décrits (offre, ligne, reco) avec les arguments du connecteur", /analyser_offre avec offre_id, fiche et analyse/.test(doc) && /ligne_id = l'identifiant/.test(doc) && /analyser_offre avec reco_id, texte, fiche et analyse/.test(doc) && /voir_candidature avec l'identifiant/.test(doc));

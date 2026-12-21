@@ -15,7 +15,7 @@ export function useClaudeLaunch(): boolean {
 
 export type Launch = { ok: true; n: number; url: string | null } | { ok: false; error: string };
 
-/** Lance la routine de Claude pour N candidatures prêtes (stock d'abord, puis Recommandées et recherche). N'appelle que notre route : jamais Anthropic depuis le navigateur. */
+/** Lance la routine de Claude pour N candidatures prêtes (stock, Recommandées, alertes e-mail, puis internet). N'appelle que notre route : jamais Anthropic depuis le navigateur. */
 export async function launchClaude(n: number): Promise<Launch> {
   const r = (await fetch("/api/claude/run", {
     method: "POST",
