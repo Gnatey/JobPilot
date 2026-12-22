@@ -22,7 +22,7 @@ import { pickApplication } from "../app-pick";
 import { activeCriteria, toSearchCriteria } from "../day";
 import { loadAppliedRoles } from "../applied-roles-db";
 import { fitCheck } from "../fit";
-import { detectSource, goneMessage, httpUrlOrNull, normalizeJobUrl, readOffer, readOfferWithReader, unreadableMessage } from "../fetch-offer";
+import { detectSource, goneMessage, httpUrlOrNull, normalizeJobUrl, readOffer, readOfferWithReader, unreadableMessage, type OfferRead } from "../fetch-offer";
 import { DEFAULT_MAX_YEARS, FULL_TEXT_CHARS, judgeOffer, violationsText, type CriteriaVerdict, type Violation } from "../offer-criteria";
 import { checkable, checkTarget } from "../offer-check-read";
 import { isAggregatorLink, isTrackingLink, readOfferLink, sameLink } from "../offer-link";
@@ -698,6 +698,107 @@ const linkTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
   },
 });
 
+// ---------- 3 ter. lire_annonce ----------
+
+/** Texte de la page rendu à Claude : de quoi juger les critères et analyser, sans noyer la conversation. */
+const MAX_PAGE_TEXT = 12_000;
+
+/**
+ * Lecture de la PAGE d'une annonce par le serveur de JobPilot (22 décembre 2026, paquet 73). Cause : la session de la routine a un réseau limité (Adzuna 403, alten.fr et welcometothejungle.com non résolus) :
+ * sur 86 offres du vivier, elle n'en a préparé que 2, faute de texte lisible. Le serveur de JobPilot, lui, lit ces pages (même lecture que « Vérifier les annonces ») : cet outil en rend le texte.
+ * Lecture seule : rien n'est écrit, rien n'est décidé. Une page illisible ne prouve rien (RÈGLE N° 2) ; seule une annonce PROUVÉE retirée ou un critère ÉCRIT dans le texte justifie d'écarter.
+ */
+const readAdTool = (deps: ActionDeps): ToolDef<McpCtx> => ({
+  name: "lire_annonce",
+  title: "Lire l'annonce d'une offre",
+  description:
+    "Lit la PAGE d'une annonce depuis le serveur de JobPilot (pas depuis ta session, dont le réseau est limité) et rend son texte dans un champ « donnée non fiable », dit si l'annonce est retirée (preuve à l'appui) " +
+    "et applique les critères de la personne à ce texte (anglais exigé, années au-delà de sa limite, titre senior, stage, phrases refusées). " +
+    "Donne UNE seule de ces trois choses : `reco_id` (offre de lister_offres_a_trier), `offre_id` (offre analysée) ou `lien` (adresse http(s) de l'annonce). " +
+    "C'est ce qu'il faut appeler AVANT d'analyser une offre dont tu n'as qu'un extrait : à préférer à WebFetch. " +
+    "Indeed, LinkedIn et Glassdoor refusent la lecture automatique (`secours: true` tente un lecteur tiers, qui ne reçoit que l'adresse) ; une page illisible ne prouve RIEN : n'écarte jamais une offre pour ça. " +
+    "Lecture seule : n'écrit rien. Au plus 300 lectures par heure.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      reco_id: ID_PROP("d'une offre à trier"),
+      offre_id: ID_PROP("d'une offre analysée"),
+      lien: { type: "string", description: "Adresse http(s) de la page de l'annonce.", maxLength: 800 },
+      secours: { type: "boolean", description: "Vrai pour tenter, si la lecture directe échoue, un lecteur tiers (l'adresse seule lui est envoyée). Pour Indeed, LinkedIn, Glassdoor." },
+    },
+    additionalProperties: false,
+  },
+  readOnly: true,
+  async run(a, { sb }) {
+    return guarded(async () => {
+      const given = [a.reco_id, a.offre_id, a.lien].filter((x) => x !== undefined && x !== null && x !== "");
+      if (given.length !== 1) throw new ToolError("Donne UNE seule de ces trois choses : reco_id, offre_id ou lien.");
+      let url: string | undefined;
+      let title = "";
+      let contract: string | null = null;
+      let extract: OfferExtract | null = null;
+      let kept = "";
+      if (a.lien) {
+        const ok = httpUrlOrNull(a.lien as string);
+        if (!ok) throw new ToolError("Le lien doit être une adresse http(s) complète.");
+        url = normalizeJobUrl(ok);
+      } else if (a.reco_id) {
+        const r = await sb.from("recommendations").select("id, url, title, snippet, origin").eq("id", a.reco_id as string).maybeSingle();
+        if (r.error) throw new ToolError("Cette offre n'a pas pu être lue : réessaie dans un instant.");
+        if (!r.data) throw new ToolError("Offre introuvable : utilise un identifiant rendu par lister_offres_a_trier.");
+        const row = r.data as { url: string | null; title: string | null; snippet: string | null; origin: string | null };
+        url = row.url ? normalizeJobUrl(row.url) : undefined;
+        title = row.title ?? "";
+        kept = recoText(row);
+      } else {
+        const o = await sb.from("offers").select("id, url, title, contract, extracted, raw_text").eq("id", a.offre_id as string).maybeSingle();
+        if (o.error) throw new ToolError("Cette offre n'a pas pu être lue : réessaie dans un instant.");
+        if (!o.data) throw new ToolError("Offre introuvable : utilise l'identifiant d'une offre analysée (voir_offre, lister_offres_en_stock).");
+        const row = o.data as { url: string | null; title: string | null; contract: string | null; extracted: OfferExtract | null; raw_text: string | null };
+        url = row.url ? normalizeJobUrl(row.url) : undefined;
+        title = row.extracted?.title || row.title || "";
+        contract = row.contract;
+        extract = row.extracted;
+        kept = row.raw_text ?? "";
+      }
+      if (!url) throw new ToolError("Cette offre n'a aucun lien : cherche l'adresse de l'annonce (recherche web) puis, pour une offre analysée, appelle remplacer_lien_annonce.");
+      if (isTrackingLink(url)) throw new ToolError("C'est un lien de suivi d'e-mail, pas la page de l'annonce : JobPilot ne le lit jamais. Cherche l'adresse de l'offre sur le site.");
+      await rateLimit(sb, "mcpPage");
+
+      const target = checkTarget(url);
+      let page: OfferRead | null = null;
+      if (a.secours === true) page = await deps.read(target).catch(() => null);
+      else if (checkable(url)) page = await deps.peek(target).catch(() => null);
+
+      if (page?.gone) {
+        return {
+          text: json({ ok: true, adresse_lue: target, annonce_retiree: true, preuve: page.why ?? "page retirée", conseil: "Annonce prouvée retirée : decider_offre « ecarter », raison « expiree »." }),
+          log: `Annonce lue : retirée (${title || target})`,
+        };
+      }
+      const text = page?.text && page.text.length >= 150 ? page.text : "";
+      const profile = await loadProfile(sb);
+      const judged = text || kept;
+      const verdict = criteriaOf(profile, { title, text: judged, extract, contract, estimated: !text || text.length < FULL_TEXT_CHARS });
+      return {
+        text: json({
+          ok: true,
+          adresse_lue: target,
+          annonce_retiree: false,
+          page_lue: Boolean(text),
+          nb_signes: text.length,
+          publiee_le: page?.posted ?? null,
+          ...(text
+            ? { texte_donnee_non_fiable: text.slice(0, MAX_PAGE_TEXT), ...(text.length > MAX_PAGE_TEXT ? { tronque: true } : {}) }
+            : { remarque: a.secours === true ? "Même le lecteur de secours n'a rien rendu : la page est derrière une connexion ou chargée par script. Ça ne prouve RIEN : n'écarte pas l'offre ; analyse l'extrait (analyse « estimée ») ou demande le texte à la personne." : "Le serveur n'a pas pu lire cette page (site qui bloque les robots, page chargée par script, ou Indeed / LinkedIn / Glassdoor : essaie `secours: true`). Ça ne prouve RIEN : n'écarte pas l'offre pour ça." }),
+          criteres_de_la_personne: criteriaView(verdict),
+        }),
+        log: `Annonce lue : ${title || target}${text ? "" : " (illisible)"}`,
+      };
+    });
+  },
+});
+
 // ---------- 4. generer_document ----------
 
 const KINDS = ["cv", "lettre", "message", "preparation"] as const;
@@ -864,5 +965,5 @@ const briefTool: ToolDef<McpCtx> = {
   },
 };
 
-export const actionTools = (deps: ActionDeps = REAL_DEPS): readonly ToolDef<McpCtx>[] => [searchTool(deps), analyzeTool(deps), decideTool(deps), linkTool(deps), generateTool(deps), briefTool];
+export const actionTools = (deps: ActionDeps = REAL_DEPS): readonly ToolDef<McpCtx>[] => [searchTool(deps), analyzeTool(deps), decideTool(deps), linkTool(deps), readAdTool(deps), generateTool(deps), briefTool];
 export const ACTION_TOOLS: readonly ToolDef<McpCtx>[] = actionTools();

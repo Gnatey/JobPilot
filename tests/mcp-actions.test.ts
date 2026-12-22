@@ -91,8 +91,8 @@ const writesOf = (log: string[]) => log.filter((l) => !l.startsWith("select "));
 // ---------- catalogue ----------
 {
   const t = setup();
-  ok("six outils de travail, noms uniques, schémas fermés", t.tools.length === 6 && new Set(t.tools.map((x) => x.name)).size === 6 && t.tools.every((x) => x.inputSchema.additionalProperties === false));
-  ok("noms sans « supprimer / effacer / envoyer » ; seule la recherche est en lecture seule", t.tools.every((x) => !/suppr|efface|delete|envoy|retir|send|remove/i.test(x.name)) && t.tools.filter((x) => x.readOnly).map((x) => x.name).sort().join() === "chercher_offres,consignes_redaction");
+  ok("sept outils de travail, noms uniques, schémas fermés", t.tools.length === 7 && new Set(t.tools.map((x) => x.name)).size === 7 && t.tools.every((x) => x.inputSchema.additionalProperties === false));
+  ok("noms sans « supprimer / effacer / envoyer » ; seules la recherche, la lecture d'annonce et les consignes sont en lecture seule", t.tools.every((x) => !/suppr|efface|delete|envoy|retir|send|remove/i.test(x.name)) && t.tools.filter((x) => x.readOnly).map((x) => x.name).sort().join() === "chercher_offres,consignes_redaction,lire_annonce");
   ok("les outils qui écrivent disent « sur demande » dans leur description", t.tools.filter((x) => !x.readOnly).every((x) => /demande/i.test(x.description)));
   ok("la description de decider_offre dit que « postuler » n'envoie rien", /PAS une candidature envoyée/.test(t.tools.find((x) => x.name === "decider_offre")!.description));
 }
@@ -346,6 +346,66 @@ const writesOf = (log: string[]) => log.filter((l) => !l.startsWith("select "));
   ok("remplacer_lien_annonce : le lien d'une AUTRE offre est signalé", dup.data?.ok === true && dup.data.autre_offre_avec_ce_lien === id(52), dup.text);
   ok("remplacer_lien_annonce : n'efface rien, n'écrit que offres, candidatures et recommandations", !lk.log.some((l) => l.startsWith("delete ")) && writesOf(lk.log).every((l) => /^update (offers|applications|recommendations)$/.test(l)), writesOf(lk.log).join());
   ok("remplacer_lien_annonce : décrit comme une écriture « sur demande » et refuse les champs inconnus", /demande/i.test(lk.tools.find((x) => x.name === "remplacer_lien_annonce")!.description) && (await lk.call("remplacer_lien_annonce", { offre_id: L1, lien: "https://www.collective.work/jobs/fr/z", user_id: "x" })).isError);
+
+  // lire_annonce (paquet 73) : le serveur lit la page, la session de la routine n'a pas de réseau
+  const RA = id(61);
+  const hits = { peek: 0, read: 0 };
+  const pageOf = (text: string | null, over: Record<string, unknown> = {}) => (async () => { hits.peek++; return { text, gone: false, ...over }; }) as unknown as typeof readOffer;
+  const readSeed = (): Record<string, Row[]> => ({
+    offers: [mk(61, { url: "https://www.collective.work/jobs/fr/lire-61" })],
+    recommendations: [
+      { id: id(62), user_id: U, status: "new", origin: "search", title: "Product Owner IA", company: "Alten", dedupe_key: "jb:62", url: "https://fr.jooble.org/away/62", snippet: "Product Owner IA : feuille de route produit, Power BI, SQL, tableaux de bord pour la direction.", received_at: "2026-12-21T08:00:00Z", offer_id: null, quick_score: 53 },
+      { id: id(63), user_id: U, status: "new", origin: "search", title: "Data Analyst", company: "Indeedco", dedupe_key: "in:63", url: "https://fr.indeed.com/viewjob?jk=63", snippet: "Data Analyst : SQL, Power BI et reporting avec les métiers, deux ans d'expérience demandés ici.", received_at: "2026-12-21T08:00:00Z", offer_id: null, quick_score: 60 },
+      { id: id(64), user_id: U, status: "new", origin: "email", title: "Chef de projet", company: "Suivi", dedupe_key: "em:64", url: "https://engage.indeed.com/f/a/Abc123-xyz", snippet: "Chef de projet data.", received_at: "2026-12-21T08:00:00Z", offer_id: null, quick_score: 40 },
+    ],
+  });
+  hits.peek = 0; hits.read = 0;
+  const ra = setup({ peek: pageOf(FULL_OK, { posted: "2026-12-20T00:00:00Z" }) }, readSeed());
+  const r61 = await ra.call("lire_annonce", { reco_id: id(62) });
+  ok("lire_annonce : le serveur lit la page d'une offre du vivier (peek), rend son texte en « donnée non fiable » et sa date", r61.data?.ok === true && r61.data.page_lue === true && typeof r61.data.texte_donnee_non_fiable === "string" && r61.data.texte_donnee_non_fiable.startsWith("Chargé de projet data") && r61.data.publiee_le === "2026-12-20T00:00:00Z" && hits.peek === 1 && hits.read === 0, r61.text.slice(0, 300));
+  ok("lire_annonce : critères de la personne rendus (3 ans, anglais un plus = respectés, annonce lue en entier)", r61.data?.criteres_de_la_personne?.respectes === true && r61.data.criteres_de_la_personne.annonce_lue_en_entier === true && r61.data.annonce_retiree === false, JSON.stringify(r61.data?.criteres_de_la_personne));
+  ok("lire_annonce : lecture seule : aucune écriture en base, aucune IA", writesOf(ra.log).length === 0 && ra.calls.extract === 0 && ra.calls.analyze === 0);
+  const rEn = await setup({ peek: pageOf(FULL_EN) }, readSeed()).call("lire_annonce", { reco_id: id(62) });
+  ok("lire_annonce : anglais exigé écrit dans l'annonce = problème et conseil d'écarter avec la raison", rEn.data?.criteres_de_la_personne?.respectes === false && /anglais/i.test(rEn.data.criteres_de_la_personne.problemes.join()) && /ecarter/.test(rEn.data.criteres_de_la_personne.conseil), JSON.stringify(rEn.data?.criteres_de_la_personne));
+  const rYrs = await setup({ peek: pageOf("Product Owner IA. Vous pilotez la feuille de route produit. Minimum 5 ans d'expérience sur un poste équivalent. ".repeat(8)) }, readSeed()).call("lire_annonce", { reco_id: id(62) });
+  ok("lire_annonce : 5 ans demandés (limite 3) = problème", rYrs.data?.criteres_de_la_personne?.respectes === false && /5 an/.test(rYrs.data.criteres_de_la_personne.problemes.join()), JSON.stringify(rYrs.data?.criteres_de_la_personne));
+  const rGone = await setup({ peek: pageOf(null, { gone: true, why: "le site répond « page introuvable » (404)" }) }, readSeed()).call("lire_annonce", { reco_id: id(62) });
+  ok("lire_annonce : annonce prouvée retirée = la preuve et le conseil d'écarter (expiree), pas de texte", rGone.data?.annonce_retiree === true && /404/.test(rGone.data.preuve) && /expiree/.test(rGone.data.conseil) && rGone.data.texte_donnee_non_fiable === undefined, rGone.text);
+  const rBlind = await setup({ peek: pageOf(null) }, readSeed()).call("lire_annonce", { reco_id: id(62) });
+  ok("lire_annonce : page illisible = « ne prouve RIEN », l'offre n'est pas à écarter, critères jugés sur l'extrait gardé (annonce non lue en entier)", rBlind.data?.page_lue === false && /ne prouve RIEN/i.test(rBlind.data.remarque) && rBlind.data.annonce_retiree === false && rBlind.data.criteres_de_la_personne?.respectes === true && rBlind.data.criteres_de_la_personne.annonce_lue_en_entier === false, rBlind.text.slice(0, 300));
+  hits.peek = 0; hits.read = 0;
+  const inSet = setup({ read: (async () => { hits.read++; return { text: FULL_OK, gone: false }; }) as never, peek: (async () => { hits.peek++; return { text: null, gone: false }; }) as never }, readSeed());
+  const rInd = await inSet.call("lire_annonce", { reco_id: id(63) });
+  ok("lire_annonce : Indeed n'est pas lu en direct (aucune requête), la réponse propose le lecteur de secours", rInd.data?.page_lue === false && /secours/.test(rInd.data.remarque) && hits.peek === 0 && hits.read === 0, rInd.text.slice(0, 300));
+  const rSec = await inSet.call("lire_annonce", { reco_id: id(63), secours: true });
+  ok("lire_annonce : secours = lecteur de secours (read), l'adresse seule lui est envoyée, le texte lu est rendu", rSec.data?.page_lue === true && hits.read === 1 && hits.peek === 0, rSec.text.slice(0, 300));
+  hits.peek = 0; hits.read = 0;
+  const rTrk = setup({ peek: pageOf(FULL_OK) }, readSeed());
+  const tr = await rTrk.call("lire_annonce", { reco_id: id(64) });
+  ok("lire_annonce : un lien de suivi d'e-mail n'est JAMAIS lu (la lecture ouvrirait un compte)", tr.isError && /suivi d'e-mail/.test(tr.text) && hits.peek === 0 && hits.read === 0);
+  const rOff = setup({ peek: pageOf(FULL_OK) }, readSeed());
+  const ro = await rOff.call("lire_annonce", { offre_id: RA });
+  ok("lire_annonce : une offre analysée se lit par son adresse (offre_id)", ro.data?.ok === true && ro.data.adresse_lue === "https://www.collective.work/jobs/fr/lire-61" && ro.data.page_lue === true, ro.text.slice(0, 300));
+  const rLink = setup({ peek: pageOf(FULL_OK) }, readSeed());
+  const rl = await rLink.call("lire_annonce", { lien: "https://www.welcometothejungle.com/fr/companies/x/jobs/po-ia?utm_source=y" });
+  ok("lire_annonce : un lien direct se lit aussi, nettoyé de ses paramètres de suivi", rl.data?.ok === true && !String(rl.data.adresse_lue).includes("utm_") && rl.data.page_lue === true, rl.text.slice(0, 300));
+  const bad = await Promise.all([
+    setup({}, readSeed()).call("lire_annonce", {}),
+    setup({}, readSeed()).call("lire_annonce", { reco_id: id(62), lien: "https://a.test/x" }),
+    setup({}, readSeed()).call("lire_annonce", { reco_id: id(99) }),
+    setup({}, readSeed()).call("lire_annonce", { offre_id: id(99) }),
+    setup({}, readSeed()).call("lire_annonce", { lien: "javascript:alert(1)" }),
+    setup({}, readSeed()).call("lire_annonce", { lien: "pas une adresse" }),
+    setup({}, readSeed()).call("lire_annonce", { reco_id: "pas-un-uuid" }),
+    setup({}, readSeed()).call("lire_annonce", { reco_id: id(62), extra: 1 }),
+  ]);
+  ok("lire_annonce : aucun argument, deux à la fois, identifiant inconnu ou faux, adresse non http(s), champ inconnu : refusés", bad.every((x) => x.isError), bad.map((x) => x.isError).join());
+  hits.peek = 0; hits.read = 0;
+  const limitedRead = setup({ peek: pageOf(FULL_OK) }, readSeed(), { rate_limit: () => ({ data: false, error: null }) });
+  const lr = await limitedRead.call("lire_annonce", { reco_id: id(62) });
+  ok("lire_annonce : limite horaire atteinte = phrase claire, aucune page lue", lr.isError && /Trop de tentatives/.test(lr.text) && hits.peek === 0);
+  const ladTool = ra.tools.find((x) => x.name === "lire_annonce")!;
+  ok("lire_annonce : déclaré en LECTURE SEULE, schéma fermé, dit qu'une page illisible ne prouve rien et de la préférer à WebFetch", ladTool.readOnly === true && ladTool.inputSchema.additionalProperties === false && /ne prouve RIEN/.test(ladTool.description) && /WebFetch/.test(ladTool.description));
 }
 
 // ---------- generer_document ----------

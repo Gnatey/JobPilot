@@ -30,6 +30,8 @@ export const LIMITS = {
   mcpAi: { max: 80, windowSec: 3600 },
   /** Lectures de la boîte Gmail par le connecteur Claude (lister ou lire un e-mail : chacune parle à Google). */
   mcpMail: { max: 300, windowSec: 3600 },
+  /** Connecteur Claude, `lire_annonce` : chaque appel lit une page d'un site d'emploi ou d'entreprise depuis le serveur (la session de la routine n'atteint presque aucun site). */
+  mcpPage: { max: 300, windowSec: 3600 },
   /** Décision sur la page de consentement du connecteur (autoriser / refuser) : quelques essais suffisent. */
   oauthDecision: { max: 20, windowSec: 600 },
 } as const;
