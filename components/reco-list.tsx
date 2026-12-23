@@ -275,9 +275,10 @@ export function RecoList({ recos, rest = NO_REST, rules, decided, reasons }: { r
             : tab === "accepted" ? "Aucune offre acceptée pour l'instant." : tab === "hidden" ? "Aucune offre masquée : tout ce qui arrive correspond à ce que tu as demandé." : "Aucune offre écartée."}
         </Empty>
       ) : (
-        <ul className="list 2xl:grid 2xl:grid-cols-2 2xl:gap-3 2xl:!border-0 2xl:!bg-transparent 2xl:!overflow-visible">
+        <div className="@container">
+        <ul className="list @4xl:grid @4xl:grid-cols-2 @4xl:gap-3 @4xl:!border-0 @4xl:!bg-transparent @4xl:!overflow-visible">
           {list.map((r) => (
-            <li key={r.id} className="px-4 py-4 2xl:rounded-2xl 2xl:border 2xl:border-line 2xl:bg-surface">
+            <li key={r.id} className="px-4 py-4 @4xl:rounded-2xl @4xl:border @4xl:border-line @4xl:bg-surface">
               <div className="flex items-start gap-3.5">
                 {selectable && (
                   <input
@@ -341,6 +342,7 @@ export function RecoList({ recos, rest = NO_REST, rules, decided, reasons }: { r
             </li>
           ))}
         </ul>
+        </div>
       )}
 
       {chosen.length > 0 && (
