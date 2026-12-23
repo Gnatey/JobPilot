@@ -2,7 +2,7 @@
  * Lecture du corps d'un message Gmail (format « full »), partagée par la lecture des alertes (`lib/mail-offers.ts`) et la vérification des e-mails de
  * recruteurs de la synchro (`lib/sync.ts`, `lib/mail-text.ts`). Sans IA.
  */
-import * as cheerio from "cheerio";
+import { appendText, attr, body, byTag, parseHtml, removeTags, text } from "./html";
 import { HttpError } from "./supabase/server";
 
 export type Part = { mimeType?: string; body?: { data?: string }; parts?: Part[] };
@@ -20,13 +20,13 @@ function findPart(p: Part, mime: string): string | null {
 export function bodyText(payload: Part): string {
   const html = findPart(payload, "text/html");
   if (html) {
-    const $ = cheerio.load(html);
-    $("style, script").remove();
-    $("a").each((_, a) => {
-      const href = $(a).attr("href");
-      if (href?.startsWith("http")) $(a).append(` [${href}] `);
-    });
-    return $("body").text().replace(/\s{2,}/g, " ").trim();
+    const doc = parseHtml(html);
+    removeTags(doc, "style", "script");
+    for (const a of byTag(doc, "a")) {
+      const href = attr(a, "href");
+      if (href?.startsWith("http")) appendText(a, ` [${href}] `);
+    }
+    return text(body(doc)).replace(/\s{2,}/g, " ").trim();
   }
   return findPart(payload, "text/plain") ?? "";
 }
@@ -37,9 +37,9 @@ export function plainText(payload: Part): string {
   if (plain && plain.trim()) return plain;
   const html = findPart(payload, "text/html");
   if (!html) return "";
-  const $ = cheerio.load(html);
-  $("style, script, head").remove();
-  return $("body").text();
+  const doc = parseHtml(html);
+  removeTags(doc, "style", "script", "head");
+  return text(body(doc));
 }
 
 export async function fetchBody(token: string, id: string): Promise<string> {

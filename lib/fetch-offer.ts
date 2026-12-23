@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { attr, body, byTag, findAll, fragmentText, parseHtml, removeTags, text as textOf } from "./html";
 import { safeGet } from "./safe-fetch";
 import { readViaReader } from "./offer-reader";
 import { parsePosted, postedFromText } from "./posted";
@@ -71,35 +71,36 @@ export async function readOffer(url: string, get: Getter = safeGet): Promise<Off
     if (res.status === 410) return { text: null, gone: true, why: "le site répond « annonce supprimée » (410)" };
     if (res.status < 200 || res.status >= 300) return { text: null, gone: false };
     const html = res.body;
-    const $ = cheerio.load(html);
+    const doc = parseHtml(html);
 
     // Données structurées JobPosting (schema.org) si présentes : la source la plus propre
     let ld = "";
     let posted: string | null = null;
-    $('script[type="application/ld+json"]').each((_, el) => {
+    for (const el of findAll(doc, (n) => n.tagName === "script" && attr(n, "type") === "application/ld+json")) {
       try {
-        const json = JSON.parse($(el).text());
+        const json = JSON.parse(textOf(el));
         const items = Array.isArray(json) ? json : json["@graph"] ?? [json];
         for (const it of items) {
           if (it?.["@type"] === "JobPosting") {
             posted ??= parsePosted(it.datePosted);
             // `validThrough` (date limite) n'est PAS une preuve : beaucoup de sites la laissent dépassée sur une annonce toujours en ligne
-            const desc = cheerio.load(String(it.description ?? "")).text();
+            const desc = fragmentText(String(it.description ?? ""));
             ld += `${it.title ?? ""}\nEntreprise : ${it.hiringOrganization?.name ?? ""}\nLieu : ${
               it.jobLocation?.address?.addressLocality ?? it.jobLocation?.[0]?.address?.addressLocality ?? ""
             }\nContrat : ${it.employmentType ?? ""}\n\n${desc}`;
           }
         }
       } catch {}
-    });
+    }
 
-    posted ??= parsePosted($('[itemprop="datePosted"]').first().attr("content") ?? $('[itemprop="datePosted"]').first().attr("datetime") ?? $('[itemprop="datePosted"]').first().text());
-    $("script, style, noscript, nav, footer, header, svg, iframe, form").remove();
-    const main = $("main").text() || $("article").text() || $("body").text();
+    const dp = findAll(doc, (n) => attr(n, "itemprop") === "datePosted")[0];
+    if (dp) posted ??= parsePosted(attr(dp, "content") ?? attr(dp, "datetime") ?? textOf(dp));
+    removeTags(doc, "script", "style", "noscript", "nav", "footer", "header", "svg", "iframe", "form");
+    const main = textOf(byTag(doc, "main")) || textOf(byTag(doc, "article")) || textOf(body(doc));
     const text = main.replace(/\s+\n/g, "\n").replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 
     // Une page « offre expirée » est courte : on la reconnaît avant de la jeter comme illisible
-    const notice = goneNotice(`${$("title").text()}\n${text}`);
+    const notice = goneNotice(`${textOf(byTag(doc, "title"))}\n${text}`);
     if (notice) return { text: null, gone: true, why: `la page dit « ${notice} »` };
 
     if (ld.trim().length > 200) return { text: ld, gone: false, ...found(posted ?? postedFromText(text)) };
